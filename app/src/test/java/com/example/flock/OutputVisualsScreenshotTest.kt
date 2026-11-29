@@ -33,6 +33,7 @@ import kotlin.math.sin
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h14000dp-mdpi", sdk = [34])
 class OutputVisualsScreenshotTest {
+    init { com.example.flock.ui.screens.OutputThreads.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined }
 
     @get:Rule val rule = createComposeRule()
 

@@ -115,6 +115,36 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     private val _dailyRows = MutableStateFlow<List<DailyDataEntity>>(emptyList())
     val dailyRows: StateFlow<List<DailyDataEntity>> = _dailyRows.asStateFlow()
     /** The active flock's event log (v58), newest first. */
+    /** The controller's readings for the day shown, and the newest one at all (v66: from the sheet's Sensors tab). */
+    private val _daySensors = MutableStateFlow<List<com.example.flock.data.SensorReadingEntity>>(emptyList())
+    val daySensors: StateFlow<List<com.example.flock.data.SensorReadingEntity>> = _daySensors.asStateFlow()
+    private val _latestSensor = MutableStateFlow<com.example.flock.data.SensorReadingEntity?>(null)
+    val latestSensor: StateFlow<com.example.flock.data.SensorReadingEntity?> = _latestSensor.asStateFlow()
+    private var sensorJob: Job? = null
+    private var sensorPollJob: Job? = null
+
+    /** Follows the readings of the selected day (farm time, midnight to midnight) and the newest one. */
+    private fun watchSensors() {
+        val flock = _activeFlock.value ?: return
+        val sid = _selectedSpreadsheetId.value
+        val zone = try { java.time.ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() }
+        val date = try { java.time.LocalDate.parse(flock.startDate).plusDays(_selectedDay.value.toLong()) } catch (e: Exception) { return }
+        val from = date.atStartOfDay(zone).toEpochSecond()
+        val to = date.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1
+        sensorJob?.cancel()
+        sensorJob = viewModelScope.launch {
+            launch { repository.sensorsFlow(sid, from, to).collect { _daySensors.value = it } }
+            launch { repository.latestSensorFlow(sid).collect { _latestSensor.value = it } }
+        }
+        // new rows of the Sensors tab every 2 minutes (the controller's cycle) while a farm is open
+        if (sensorPollJob?.isActive != true) sensorPollJob = viewModelScope.launch {
+            while (true) {
+                runCatching { repository.refreshSensors(_selectedSpreadsheetId.value) }
+                kotlinx.coroutines.delay(120_000)
+            }
+        }
+    }
+
     private val _flockEvents = MutableStateFlow<List<com.example.flock.data.FlockEventEntity>>(emptyList())
     val flockEvents: StateFlow<List<com.example.flock.data.FlockEventEntity>> = _flockEvents.asStateFlow()
 
@@ -386,8 +416,11 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
             // a flock has no fixed last day: make sure it has a row for every day it has lived (and tomorrow)
             repository.recomputeFlock(spreadsheetId, flockId)
             val curDay = repository.calculateCurrentDay(flock.startDate, _farm.value.timeZone)
-            val clampedDay = curDay.coerceIn(0, repository.lastDayFor(flock, _farm.value.timeZone))
+            // v66: a closed batch opens on its last day, and has no days after it
+            val last = repository.lastDayFor(flock, _farm.value.timeZone, repository.dayRows(spreadsheetId, flockId))
+            val clampedDay = if (flock.status == "closed") last else curDay.coerceIn(0, last)
             _selectedDay.value = clampedDay
+            watchSensors()
 
             // the event log
             launch { repository.eventsFlow(spreadsheetId, flockId).collect { _flockEvents.value = it } }
@@ -417,10 +450,11 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectDay(day: Int) {
         val flock = _activeFlock.value ?: return
-        val clamped = day.coerceIn(0, repository.lastDayFor(flock, _farm.value.timeZone))
+        val clamped = day.coerceIn(0, repository.lastDayFor(flock, _farm.value.timeZone, _dailyRows.value))
         _selectedDay.value = clamped
         _currentDayEntry.value = _dailyRows.value.firstOrNull { it.dayNumber == clamped }
         updateLockStatus()
+        watchSensors()
     }
 
     private fun updateLockStatus() {

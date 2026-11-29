@@ -1166,6 +1166,25 @@ class SheetsSyncManager(
         } catch (e: Exception) { Log.w(TAG, "pushEvents: ${e.message}"); false }
     }
 
+    /**
+     * The Sensors tab (v66), read on from the last row this phone has: [overlap] rows before it are read again, so a row
+     * the uploader completed later (the outside weather filled in) is picked up too. Returns the rows read (0: no tab yet).
+     */
+    suspend fun pullSensors(spreadsheetId: String, overlap: Int = 300): Int = withContext(Dispatchers.IO) {
+        val authHeader = authManager.getAuthHeader() ?: return@withContext 0
+        try {
+            val last = db.sensorDao().lastRow(spreadsheetId) ?: 0
+            val from = maxOf(2, last - overlap)
+            val res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId,
+                listOf(a1(SheetSchema.SENSORS_TAB, "1:1"), a1(SheetSchema.SENSORS_TAB, "A$from:BZ")))
+            if (!res.isSuccessful) return@withContext 0                    // no Sensors tab yet: 400
+            val vr = res.body()?.valueRanges.orEmpty()
+            val rows = SheetSchema.parseSensors(spreadsheetId, vr.getOrNull(0)?.values?.firstOrNull(), vr.getOrNull(1)?.values, from)
+            rows.chunked(500).forEach { db.sensorDao().upsert(it) }
+            rows.size
+        } catch (e: Exception) { Log.w(TAG, "pullSensors: ${e.message}"); 0 }
+    }
+
     /** The sheet's Events tab (null: no tab yet, or it could not be read). */
     suspend fun pullEvents(spreadsheetId: String): List<FlockEventEntity>? = withContext(Dispatchers.IO) {
         val authHeader = authManager.getAuthHeader() ?: return@withContext null
@@ -1348,6 +1367,8 @@ class SheetsSyncManager(
             c.tasks.forEach { db.taskDao().insertTask(it) }
             // --- the event log (v58): the other phones' events join this phone's (by id; nothing is overwritten) ---
             runCatching { pullEvents(spreadsheetId)?.let { if (it.isNotEmpty()) db.flockEventDao().insertAll(it) } }
+            // --- the controller's readings (v66): written to the sheet by the desktop uploader, read on from the last row ---
+            runCatching { pullSensors(spreadsheetId) }
 
             // An older layout is brought up to date here, once (a snapshot of the old sheet stays in Drive).
             if (SheetSchema.upgradeReasons(raw).isEmpty()) layoutOk += spreadsheetId

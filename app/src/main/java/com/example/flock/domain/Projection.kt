@@ -42,7 +42,9 @@ object Projection {
         val day: Int, val weightG: Double?,
         /** feed expected to be entered that day (eaten the day before): house kg, per bird, running total per bird */
         val feedKg: Double?, val feedPerBirdG: Double?, val cumFeedPerBirdG: Double?,
-        val fcr: Double?, val deaths: Double?, val cumMortPct: Double?, val live: Double?
+        val fcr: Double?, val deaths: Double?, val cumMortPct: Double?, val live: Double?,
+        /** what was held at its safe limit ([Safety]): "weight", "feed", "fcr", "deaths" (v66) */
+        val held: Set<String> = emptySet()
     )
 
     /**
@@ -56,7 +58,9 @@ object Projection {
      */
     fun history(
         days: List<DayIn>, entry: Int, lastEntered: Int, grow: (Double, Double) -> Double, startG: Double,
-        stdMortPct: (Int) -> Double, carrySd: Double
+        stdMortPct: (Int) -> Double, carrySd: Double,
+        /** the breed's weight (g), feed a bird a day (g) and FCR for a flock day: the yardsticks of [Safety] (v66) */
+        stdWeightG: ((Int) -> Double)? = null, stdFeedG: ((Int) -> Double)? = null, stdFcr: ((Int) -> Double)? = null
     ): List<DayOut> {
         val by = days.associateBy { it.day }
         val out = ArrayList<DayOut>(days.size)
@@ -80,7 +84,9 @@ object Projection {
             // weight: the last weighing carried along the growth curve
             // (v63: after a lifting, from the average of the birds left — the heavier or lighter ones went on the trucks)
             val w0 = known.lastOrNull { it.afterLiftG != null || it.weightG != null }
-            val weight = if (w0 != null) grow((w0.afterLiftG ?: w0.weightG)!!, (n - w0.day).toDouble()) else grow(startG, n.toDouble())
+            val held = mutableSetOf<String>()
+            val weight0 = if (w0 != null) grow((w0.afterLiftG ?: w0.weightG)!!, (n - w0.day).toDouble()) else grow(startG, n.toDouble())
+            val weight = stdWeightG?.let { st -> Safety.weight(weight0, st(n)).also { if (it.held) held += "weight" }.value } ?: weight0
 
             // deaths: the flock's own recent daily rate (newer days count more), the standard until it has one
             var rate: Double? = null
@@ -90,7 +96,7 @@ object Projection {
                 val r = x.deaths * 100.0 / before
                 rate = if (rate == null) r else 0.7 * rate + 0.3 * r
             }
-            val dayRate = rate ?: stdMortPct(n)
+            val dayRate = Safety.dailyMortPct(rate ?: stdMortPct(n), stdMortPct(n)).also { if (it.held) held += "deaths" }.value
             val liveBase = (base?.live ?: entry).toDouble()
             val liveBefore = liveBase * (1 - dayRate / 100).pow(ahead - 1)
             val deaths = liveBefore * dayRate / 100
@@ -115,14 +121,16 @@ object Projection {
                 val birds = liveBase * (1 - dayRate / 100).pow((m - 1 - k).coerceAtLeast(0))
                 if (birds > 0) betweenPb += (by[m - 1]?.planKg ?: 0.0) * (if (f.learning) 1.0 else f.ratio) * 1000 / birds
             }
-            val perBird = feedKg?.let { if (ateYesterday > 0) it * 1000 / ateYesterday else null }
+            val perBird0 = feedKg?.let { if (ateYesterday > 0) it * 1000 / ateYesterday else null }
+            val perBird = perBird0?.let { pb -> stdFeedG?.let { st -> Safety.feed(pb, st(n)).also { if (it.held) held += "feed" }.value } ?: pb }
             val soldKg = base?.liftedKg ?: 0.0
             val madeKg = live * weight / 1000 + soldKg
+            val fcr = Safety.finite(cumFeed?.let { if (madeKg > 0) it / madeKg else null })?.let { f ->
+                stdFcr?.let { st -> Safety.fcr(f, st(n)).also { if (it.held) held += "fcr" }.value } ?: f }
             out += DayOut(
-                n, weight, feedKg, perBird,
-                perBird?.let { (cumPbAt[k] ?: 0.0) + betweenPb + it },
-                cumFeed?.let { if (madeKg > 0) it / madeKg else null },
-                deaths, cumMort, live
+                n, weight, Safety.finite(feedKg), Safety.finite(perBird),
+                Safety.finite(perBird?.let { (cumPbAt[k] ?: 0.0) + betweenPb + it }),
+                fcr, Safety.finite(deaths), Safety.finite(cumMort)?.coerceIn(0.0, 100.0), Safety.finite(live)?.coerceAtLeast(0.0), held
             )
         }
         return out

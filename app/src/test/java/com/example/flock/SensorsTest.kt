@@ -1,0 +1,133 @@
+package com.example.flock
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.flock.data.FlockDatabase
+import com.example.flock.data.FlockRepository
+import com.example.flock.data.SensorReadingEntity
+import com.example.flock.domain.Safety
+import com.example.flock.sync.SheetSchema
+import com.example.flock.ui.screens.linkState
+import com.example.flock.ui.screens.readingAt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** v66: the controller's readings (Sensors tab), a closed batch's days, and the safe limits of the projections. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SensorsTest {
+    /** The uploader's columns, exactly as tools/flockit_sheets.py writes them (copied when this test was written). */
+    private val uploaderHeaders = listOf<Any?>("Time", "Epoch", "Seq", "Boot", "Status", "Fresh", "Note", "FlockId", "FlockDay", "AvgTemp", "TargetTemp", "FeltTemp", "Chill", "Humidity", "TargetHum", "HeaterOn", "Heaters", "VentLevel", "OnSec", "CycleSec", "AirM3h", "Age", "Birds", "Placed", "Running", "Fans", "Light", "TempAlarm", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "Pressure", "GpsTemp", "GpsRh", "GpsAt", "GpsSource", "Uploaded")
+    private fun row(vararg kv: Pair<String, Any>): List<Any?> = uploaderHeaders.map { h -> kv.toMap()[h] ?: "" }
+
+    @Test fun theSensorsTabIsReadByName() {
+        val rows = listOf(
+            row("Time" to "2026-11-29 20:54:03", "Epoch" to 1795997043.0, "Seq" to 8.0, "Status" to "ok", "Fresh" to "1 2 3",
+                "FlockId" to "F1", "FlockDay" to 0.0, "AvgTemp" to 22.8, "TargetTemp" to 34.5, "FeltTemp" to 22.4, "Chill" to 0.4,
+                "Humidity" to 71.0, "TargetHum" to 60.0, "HeaterOn" to 1.0, "Heaters" to "1", "VentLevel" to 1.0, "OnSec" to 30.0,
+                "CycleSec" to 300.0, "AirM3h" to 7400.0, "Age" to 0.0, "Birds" to 15400.0, "Placed" to "15400", "Running" to 0.0,
+                "Fans" to "-", "Light" to "1", "TempAlarm" to 2.0, "T3" to 22.8, "Pressure" to 0.0, "GpsTemp" to 19.4, "GpsRh" to 82.0,
+                "GpsAt" to "21:00", "GpsSource" to "open-meteo 15 min"),
+            row("Epoch" to 1796000000.0, "Status" to "offline", "Note" to "board not reachable since 21:40"),
+            row("Time" to "no epoch: skipped"))
+        val r = SheetSchema.parseSensors("S", uploaderHeaders, rows, 2)
+        assertEquals(2, r.size)
+        val a = r[0]
+        assertEquals(1795997043L, a.epoch); assertEquals(8L, a.seq); assertEquals("ok", a.status); assertTrue(a.isReading)
+        assertEquals(22.8, a.avgTemp!!, 1e-9); assertEquals(34.5, a.targetTemp!!, 1e-9); assertEquals(71.0, a.humidity!!, 1e-9)
+        assertEquals(60.0, a.targetHum!!, 1e-9); assertEquals(1, a.heaterOn); assertEquals(1, a.ventLevel); assertEquals(30, a.onSec)
+        assertEquals(300, a.cycleSec); assertEquals(0.4, a.chill!!, 1e-9); assertEquals(0, a.age); assertEquals(15400, a.birds)
+        assertEquals(15400, a.placed); assertEquals(19.4, a.gpsTemp!!, 1e-9); assertEquals(82.0, a.gpsRh!!, 1e-9)
+        assertEquals(";;22.8;;;;;", a.temps); assertEquals(2, a.sheetRow); assertEquals("F1", a.flockId)
+        assertEquals("offline", r[1].status); assertFalse(r[1].isReading); assertEquals(3, r[1].sheetRow)
+        // the columns in another order (moved by hand in the sheet): still read by name
+        assertEquals(22.8, SheetSchema.parseSensors("S", uploaderHeaders.reversed(), listOf(rows[0].reversed()), 2)[0].avgTemp!!, 1e-9)
+        assertTrue(SheetSchema.parseSensors("S", null, null, 2).isEmpty())
+    }
+
+    @Test fun theLinkSaysWhetherReadingsComeIn() {
+        val z = java.time.ZoneId.of("Asia/Kolkata")
+        val now = 1796000000L
+        val live = SensorReadingEntity("S", now - 90, "ok", avgTemp = 22.0)
+        assertTrue(linkState(live, now, z).good); assertTrue(linkState(live, now, z).text.startsWith("live"))
+        val old = live.copy(epoch = now - 20 * 60)
+        assertFalse(linkState(old, now, z).good); assertTrue(linkState(old, now, z).text.startsWith("connection lost"))
+        val off = SensorReadingEntity("S", now - 60, "offline", note = "board not reachable")
+        assertFalse(linkState(off, now, z).good); assertTrue(linkState(off, now, z).text.startsWith("offline"))
+        assertFalse(linkState(null, now, z).good)
+        // the reading at a time: the last at or before it; connection marks are not readings
+        val day = listOf(SensorReadingEntity("S", 100, "ok", avgTemp = 1.0), SensorReadingEntity("S", 200, "gap"), SensorReadingEntity("S", 300, "ok", avgTemp = 3.0))
+        assertEquals(1.0, readingAt(day, 250)!!.avgTemp!!, 0.0); assertEquals(3.0, readingAt(day, 999)!!.avgTemp!!, 0.0)
+        assertEquals(1.0, readingAt(day, 50)!!.avgTemp!!, 0.0)
+        assertNull(readingAt(listOf(SensorReadingEntity("S", 1, "offline")), 5))
+    }
+
+    @Test fun readingsAreKeptOnceAndFollowedByDay() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(ctx, FlockDatabase::class.java).allowMainThreadQueries().build()
+        val repo = FlockRepository(db)
+        val dao = db.sensorDao()
+        val a = (0 until 10).map { SensorReadingEntity("S", 1000L + it * 120, "ok", avgTemp = 20.0 + it, sheetRow = 2 + it) }
+        dao.upsert(a); dao.upsert(a.take(3).map { it.copy(gpsTemp = 18.0) })            // read again with the weather filled in
+        assertEquals(11, dao.lastRow("S"))
+        val got = repo.sensorsFlow("S", 1000, 1000 + 4 * 120).first()
+        assertEquals(5, got.size); assertEquals(18.0, got[0].gpsTemp!!, 0.0)
+        assertEquals(29.0, repo.latestSensorFlow("S").first()!!.avgTemp!!, 0.0)
+        db.close()
+    }
+
+    @Test fun aClosedBatchHasNoMoreDays() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(ctx, FlockDatabase::class.java).allowMainThreadQueries().build()
+        val repo = FlockRepository(db)
+        val rows = KgfFlock.computed(44)
+        val f = KgfFlock.flock
+        assertTrue(repo.lastDayFor(f, KgfFlock.farm.timeZone, rows) > 44)                          // running: up to the calendar's next day
+        assertEquals(44, repo.lastDayFor(f.copy(status = "closed"), KgfFlock.farm.timeZone, rows))  // closed: its last entered day
+        db.close()
+    }
+
+    @Test fun projectionsStayInsideTheSafeLimits() {
+        // a weighing typed 10 times too heavy, a feed entry 10 times too big, a day of 600 dead
+        val base = KgfFlock.rows(lastDay = 30, upTo = 29)
+        val wd = base.last { it.dayNumber in 15..24 && it.w1 != null }.dayNumber        // a weighing day
+        val bad = base.map {
+            when (it.dayNumber) {
+                wd -> it.copy(w1 = it.w1?.times(10), w2 = it.w2?.times(10), w3 = it.w3?.times(10), w4 = it.w4?.times(10), w5 = it.w5?.times(10))
+                25 -> it.copy(feedBagsUsed = it.feedBagsUsed * 10, feedUsedBreakdown = "")
+                27 -> it.copy(mortality = 600, savedFields = "M")
+                else -> it
+            }
+        }
+        val c = com.example.flock.data.FlockCalc.compute(KgfFlock.flock, KgfFlock.farm, KgfFlock.config, bad, KgfFlock.kgOf)
+        val p = com.example.flock.data.FlockCalc.projections(KgfFlock.flock, KgfFlock.farm, c, KgfFlock.kgOf).associateBy { it.day }
+        for (d in 1..30) {
+            val x = p[d] ?: continue
+            val std = com.example.flock.engine.PhysiologicalEngine.bwFromDay(d.toDouble(), "Ross308")
+            listOfNotNull(x.weightG, x.feedKg, x.feedPerBirdG, x.fcr, x.deaths, x.live, x.cumMortPct).forEach { assertTrue("day $d finite", it.isFinite()) }
+            assertTrue("day $d weight ${x.weightG}", x.weightG!! in std * Safety.WEIGHT_LO - 1e-6..std * Safety.WEIGHT_HI + 1e-6)
+            x.live?.let { assertTrue(it >= 0) }
+        }
+        assertTrue("the weight after the bad weighing is held: ${p[wd + 1]!!.held}", "weight" in p[wd + 1]!!.held)
+        assertTrue("the day of 600 dead is not carried on in full: ${p[28]!!.deaths} ${p[28]!!.held}", "deaths" in p[28]!!.held)
+        // what a held value is, plainly
+        assertEquals(Safety.Held(1.5 * 1000, true), Safety.weight(9000.0, 1000.0))
+        assertEquals(Safety.Held(1100.0, false), Safety.weight(1100.0, 1000.0))
+        assertEquals(null, Safety.finite(Double.NaN))
+        // the clock's view of that flock: finite everywhere
+        val o = com.example.flock.ui.screens.OutputData(KgfFlock.flock, KgfFlock.farm, c.first { it.dayNumber == wd + 1 }, c, KgfFlock.feedTypes, null, emptyList(), false, false)
+        val z = java.time.ZoneId.of(KgfFlock.farm.timeZone)
+        val v = o.nowView(java.time.LocalDate.parse(o.e.date).atTime(18, 0).atZone(z))
+        assertTrue(v.weightG.isFinite() && (v.fcr?.isFinite() ?: true) && v.live.isFinite())
+        // the flock's own curve stays inside its range too
+        assertTrue(o.bwOwn!! <= com.example.flock.engine.CompanyStandard.bw(wd + 1)!! * Safety.WEIGHT_HI + 1e-6)
+    }
+}

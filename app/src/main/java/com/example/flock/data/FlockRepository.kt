@@ -58,6 +58,17 @@ class FlockRepository(
     private val dailyDataDao = database.dailyDataDao()
     private val taskDao = database.taskDao()
     private val eventDao = database.flockEventDao()
+    private val sensorDao = database.sensorDao()
+
+    /** The controller's readings between two moments (unix seconds), and the newest one (v66). */
+    fun sensorsFlow(spreadsheetId: String, from: Long, to: Long): Flow<List<SensorReadingEntity>> = sensorDao.between(spreadsheetId, from, to)
+    fun latestSensorFlow(spreadsheetId: String): Flow<SensorReadingEntity?> = sensorDao.latest(spreadsheetId)
+    /** New rows of the Sensors tab since the last read (a few rows: cheap enough to ask every 2 minutes). */
+    suspend fun refreshSensors(spreadsheetId: String): Int {
+        val s = sync ?: return 0
+        if (!s.isOnline()) return 0
+        return s.pullSensors(spreadsheetId, overlap = 30)
+    }
 
     /** The flock's event log (v58), newest first; farm-wide events (settings) are kept with flockId "". */
     fun eventsFlow(spreadsheetId: String, flockId: String): Flow<List<FlockEventEntity>> = eventDao.eventsFlow(spreadsheetId, flockId)
@@ -389,8 +400,19 @@ class FlockRepository(
     fun lastDayFor(flock: FlockEntity, timeZone: String): Int =
         max(flock.harvestAge, calculateCurrentDay(flock.startDate, timeZone) + 1).coerceIn(1, PhysiologicalEngine.MAX_FLOCK_DAY)
 
+    /**
+     * The last day a flock can be opened on (v66). A closed batch ends on its last day with an entry: the calendar
+     * runs on, the batch does not (before v66 its days kept growing after it was closed).
+     */
+    fun lastDayFor(flock: FlockEntity, timeZone: String, rows: List<DailyDataEntity>): Int =
+        if (flock.status == "closed") FlockCalc.lastEnteredDay(rows).coerceAtLeast(0) else lastDayFor(flock, timeZone)
+
+    suspend fun dayRows(spreadsheetId: String, flockId: String): List<DailyDataEntity> =
+        withContext(Dispatchers.IO) { dailyDataDao.getDailyDataList(spreadsheetId, flockId) }
+
     /** Adds the day rows a flock is missing up to [lastDayFor]. Returns true when rows were added. */
     private suspend fun ensureDayRows(flock: FlockEntity, timeZone: String, existing: List<DailyDataEntity>): Boolean {
+        if (flock.status == "closed") return false          // v66: a closed batch gets no new days
         val last = lastDayFor(flock, timeZone)
         val have = existing.map { it.dayNumber }.toSet()
         val start = try { LocalDate.parse(flock.startDate, DateTimeFormatter.ISO_LOCAL_DATE) } catch (e: Exception) { return false }

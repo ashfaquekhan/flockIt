@@ -212,3 +212,18 @@ interface FlockEventDao {
     @Query("UPDATE flock_events SET sent = 1 WHERE id IN (:ids)")
     suspend fun markSent(ids: List<String>)
 }
+
+@Dao
+interface SensorDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<SensorReadingEntity>)
+
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND epoch BETWEEN :from AND :to ORDER BY epoch")
+    fun between(spreadsheetId: String, from: Long, to: Long): Flow<List<SensorReadingEntity>>
+
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId ORDER BY epoch DESC LIMIT 1")
+    fun latest(spreadsheetId: String): Flow<SensorReadingEntity?>
+
+    @Query("SELECT MAX(sheetRow) FROM sensor_readings WHERE spreadsheetId = :spreadsheetId")
+    suspend fun lastRow(spreadsheetId: String): Int?
+}

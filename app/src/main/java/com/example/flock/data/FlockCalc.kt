@@ -46,13 +46,15 @@ object FlockCalc {
      * What the app projected for every day before that day's entry (see [com.example.flock.domain.Projection.history]).
      * [rows] are the flock's days after [compute], in day order.
      */
-    fun projections(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kgOf: Map<String, Double>): List<com.example.flock.domain.Projection.DayOut> {
+    fun projections(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kgOf: Map<String, Double>,
+                    /** the meat balance when the caller has it already (v66: it was worked out twice) */
+                    massByDay: Map<Int, Mass>? = null): List<com.example.flock.domain.Projection.DayOut> {
         val bag = if (farm.feedBagKg > 0) farm.feedBagKg else 50.0
         val entry = (flock.birdsPlaced - flock.receptionMort).coerceAtLeast(0)
         val zone = zoneOf(farm)
         // v63: the same facts the day rows are worked out from — the dead AND the culled, the birds that ate each day,
         // the kilos sold and the average of the birds left after a lifting
-        val m = mass(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows, kgOf).associateBy { it.day }
+        val m = massByDay ?: mass(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows, kgOf).associateBy { it.day }
         return com.example.flock.domain.Projection.history(
             rows.map {
                 com.example.flock.domain.Projection.DayIn(it.dayNumber, it.avgWeight, it.inHouse, it.mortality + it.lameSeparated,
@@ -60,7 +62,11 @@ object FlockCalc {
                     m[it.dayNumber]?.takeIf { x -> x.liftedToday > 0 }?.avgAfterKg?.times(1000.0))
             },
             entry, lastEnteredDay(rows), { w, d -> grow(w, d, flock.breed) }, PhysiologicalEngine.bwFromDay(0.0, flock.breed),
-            { d -> CompanyStandard.dailyMortPct(CompanyStandard.duringDay(d)) }, carrySdKg(farm))
+            { d -> CompanyStandard.dailyMortPct(CompanyStandard.duringDay(d)) }, carrySdKg(farm),
+            // the safe limits' yardsticks: the breed's own curves (feed entered on day n was eaten on n − 1)
+            stdWeightG = { d -> PhysiologicalEngine.bwFromDay(d.toDouble(), flock.breed) },
+            stdFeedG = { d -> PhysiologicalEngine.dailyFeedFromDay(maxOf(1, d).toDouble(), flock.breed) },
+            stdFcr = { d -> PhysiologicalEngine.stdFcrFromDay(maxOf(1, d).toDouble(), flock.breed) })
     }
 
     /**

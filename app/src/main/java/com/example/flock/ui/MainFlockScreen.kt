@@ -90,6 +90,8 @@ fun MainFlockScreen(
 
     val activeFlock by viewModel.activeFlock.collectAsState()
     val flockEvents by viewModel.flockEvents.collectAsState()
+    val daySensors by viewModel.daySensors.collectAsState()
+    val latestSensor by viewModel.latestSensor.collectAsState()
     val farm by viewModel.farm.collectAsState()
     val feedTypes by viewModel.feedTypes.collectAsState()
 
@@ -146,8 +148,13 @@ fun MainFlockScreen(
 
     // no fixed last day: the planned harvest age, or tomorrow once the flock has run past it (up to the oldest a broiler is kept)
     // v56: no harvest age ahead — up to tomorrow, and the days entered (the flock runs on day by day)
-    val lastDay = maxOf(currentFlockDay + 1, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0)
+    val lastDay = (if (activeFlock?.status == "closed") com.example.flock.data.FlockCalc.lastEnteredDay(dailyRows)   // v66: a closed batch ends there
+        else maxOf(currentFlockDay + 1, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
         .coerceIn(1, com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY)
+    // v66: a closed batch has no "today": its last day stands in for it, shown as a day gone by
+    val closedFlock = activeFlock?.status == "closed"
+    val todayDay = if (closedFlock) lastDay else currentFlockDay
+    val isTodayShown = selectedDay == currentFlockDay && !closedFlock
 
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("main_flock_screen"),
@@ -156,7 +163,7 @@ fun MainFlockScreen(
                 farmName = farm.farmName,
                 flock = activeFlock,
                 selectedDay = selectedDay,
-                currentFlockDay = currentFlockDay,
+                currentFlockDay = todayDay,
                 dayDate = dayDateStr,
                 lockStatus = lockStatus,
                 weather = weather,
@@ -241,7 +248,7 @@ fun MainFlockScreen(
                     onSaveLaps = { laps, done -> viewModel.saveLiftLaps(laps, done) },
                     readOnly = closedBatch,
                     farm = farm,
-                    isToday = selectedDay == currentFlockDay,
+                    isToday = isTodayShown,
                     lastFeedType = dailyRows.filter { it.dayNumber < selectedDay && it.feedBagsUsed > 0 }.maxByOrNull { it.dayNumber }
                         ?.let { r -> com.example.flock.data.FlockCalc.usedSplit(r).maxByOrNull { it.value }?.key }
                 )
@@ -254,13 +261,15 @@ fun MainFlockScreen(
                     feedTypes = feedTypes,
                     weather = weather,
                     hourly = hourly,
-                    isToday = selectedDay == currentFlockDay,
+                    isToday = isTodayShown,
                     onCloseBatch = activeFlock?.takeIf { !closedBatch }?.let { f -> { viewModel.closeFlock(f.flockId) } },
                     onFarmChange = if (closedBatch) null else { f -> viewModel.updateFarm(f) },
                     onLogFeeding = { bags, at -> if (!closedBatch) viewModel.logFeeding(bags, at) },
                     onUndoFeeding = { if (!closedBatch) viewModel.undoLastFeeding() },
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,
+                    sensors = daySensors,
+                    latestSensor = latestSensor,
                     weatherOn = weatherOn,
                     onWeatherOn = { weatherOn = it; com.example.flock.network.ViewPrefs.setWeatherOn(ctx, it) },
                     onSelectDay = { viewModel.selectDay(it) }
@@ -286,7 +295,7 @@ fun MainFlockScreen(
                     // the day clock sits under the tasks
                     footer = {
                         com.example.flock.ui.screens.DayClockSection(activeFlock, farm, currentDayEntry, dailyRows, feedTypes, weather, hourly,
-                            selectedDay == currentFlockDay, weatherOn)
+                            isTodayShown, weatherOn)
                     }
                 )
             }

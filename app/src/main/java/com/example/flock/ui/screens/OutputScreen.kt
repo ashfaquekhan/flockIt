@@ -135,7 +135,10 @@ fun OutputScreen(
     /** sets the first and last barricade (ft from the front wall) from the day shown on */
     onBarricades: ((Double, Double, Double, Double) -> Unit)? = null,
     /** the flock's event log (v58), newest first: shown under the map */
-    flockEvents: List<com.example.flock.data.FlockEventEntity> = emptyList()
+    flockEvents: List<com.example.flock.data.FlockEventEntity> = emptyList(),
+    /** the controller's readings for the day shown, and the newest one (v66: the sheet's Sensors tab) */
+    sensors: List<com.example.flock.data.SensorReadingEntity> = emptyList(),
+    latestSensor: com.example.flock.data.SensorReadingEntity? = null
 ) {
     // one scroll position for every day; the section being read stays put when the day changes
     val scroll = rememberScrollState()
@@ -159,9 +162,23 @@ fun OutputScreen(
         }
         return
     }
-    val d = remember(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn) {
-        OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn)
+    // v66: the day's numbers are worked out off the screen's thread; until they are ready the day before stays on the
+    // screen (with a thin bar at the top), so moving through the days never freezes it
+    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn) {
+        value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
+            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn).warm()
+        }
     }
+    val wantDay = entry.dayNumber
+    val d = built.value ?: run {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator(color = Color.White, modifier = Modifier.testTag("output_loading"))
+        }
+        return
+    }
+    val catching = d.day != wantDay
+    @Suppress("NAME_SHADOWING") val entry = d.e
+    @Suppress("NAME_SHADOWING") val isToday = d.isToday
     // feedings logged (on the sheet with their day; older ones kept on this phone) drive the coop's feeder; re-worked every 30 s
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val flockKey = flock?.flockId ?: "none"
@@ -183,7 +200,13 @@ fun OutputScreen(
     var pinned by remember(d.day) { mutableStateOf<Int?>(null) }
     val live = isToday && pinned == null
     // (v61) a day gone by opens at its last time — everything that happened in it is in; a day to come at midday
-    val minutes = pinned ?: if (isToday) nowZ.hour * 60 + nowZ.minute else if (d.isFuture) 12 * 60 else 1435
+    val minutesNow = pinned ?: if (isToday) nowZ.hour * 60 + nowZ.minute else if (d.isFuture) 12 * 60 else 1435
+    // v66: the rail's handle follows the finger at once; the page's numbers follow when the finger rests (90 ms), so a
+    // drag does not redraw the whole page at every step
+    val minutes by androidx.compose.runtime.produceState(minutesNow, minutesNow) {
+        if (pinned != null) kotlinx.coroutines.delay(90)
+        value = minutesNow
+    }
     val dayDate = remember(entry.date) { try { java.time.LocalDate.parse(entry.date) } catch (e: Exception) { null } }
     val viewZ = if (live || dayDate == null) nowZ else dayDate.atTime(minutes / 60, minutes % 60).atZone(zone)
     val viewMs = viewZ.toInstant().toEpochMilli()
@@ -270,7 +293,11 @@ fun OutputScreen(
         // 3. lifting (v54: above the air)
         Anchored("lift") { LiftSection(d, view) }
         // 4. air and ventilation: the house in four views, no sensors yet
-        Anchored("air") { AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap) }
+        Anchored("air") {
+            // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
+            if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone)
+            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap)
+        }
         // 5. water, 6. the graphs, the trends and the book
         Anchored("water") { WaterSection(d, needsNow, onFarmChange, view) }
         Anchored("graphs") {
@@ -290,8 +317,10 @@ fun OutputScreen(
     SectionTabs(tabs, reading, onJump = { key ->
         anchors.topOf(key)?.let { y -> scope.launch { scroll.animateScrollTo((y - tabsPx - with(dens) { 8.dp.toPx() }.toInt()).coerceAtLeast(0)) } }
     }, modifier = Modifier.align(Alignment.TopStart).onGloballyPositioned { tabsPx = it.size.height })
+    if (catching) androidx.compose.material3.LinearProgressIndicator(color = Color.White,
+        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).testTag("output_catching"))
     // the time of the day: a rail down the right edge, opened by touching it
-    TimeRail(minutes, if (isToday) nowZ.hour * 60 + nowZ.minute else null, entryMin, light, { pinned = it }, { pinned = null },
+    TimeRail(minutesNow, if (isToday) nowZ.hour * 60 + nowZ.minute else null, entryMin, light, { pinned = it }, { pinned = null },
         side = if (isToday) 0 else if (d.isFuture) 1 else -1, modifier =
         Modifier.align(Alignment.CenterEnd).padding(top = tabsDp, bottom = 64.dp))
     // back to the present in one tap, wherever the page is scrolled to
@@ -657,4 +686,9 @@ fun dayRecord(d: OutputData, flockId: String, atMs: Long): com.example.flock.mod
             "dayBags" to d.dayBags, "feedings" to d.feedings, "feedTimes" to d.modelFeedTimes(d.feedings), "waterL" to d.waterL,
             "kgM2" to d.space.kgM2, "walkFeedM" to d.feedWalkM(d.feedPattern), "walkWaterM" to d.waterWalkM,
             "expectedDeaths" to d.expectedDeaths, "litterMoistPct" to litterOf(d, 12).moisturePct))
+}
+
+/** Where the Output page works its numbers out (v66): off the screen's thread; tests set an immediate dispatcher. */
+object OutputThreads {
+    @Volatile var dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 }

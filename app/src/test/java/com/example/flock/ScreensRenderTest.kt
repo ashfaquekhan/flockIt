@@ -80,6 +80,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class ScreensRenderTest {
+    init { com.example.flock.ui.screens.OutputThreads.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined }
     @get:Rule val rule = createComposeRule()
 
     private val farm = FarmEntity(spreadsheetId = "t", farmName = "Maa Tarini Farm", feedBagKg = 50.0, feederLines = 4, feederLineBags = 3,
@@ -666,6 +667,35 @@ class ScreensRenderTest {
         rule.onNodeWithTag("lift_lap_remove_0").performClick(); rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("lift_lap_remove_confirm").performClick(); rule.mainClock.advanceTimeBy(400)
         assertEquals(listOf(com.example.flock.data.LiftLap("21:05", 500, 1300.0)), got)
+    }
+    /** v66: the controller's readings at the time on the rail, the link line, the day's chart. */
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi") @Test fun controllerReadings() {
+        val r = KgfFlock.computed(44)
+        val d = com.example.flock.ui.screens.OutputData(KgfFlock.flock, KgfFlock.farm, r.last(), r, KgfFlock.feedTypes, null, emptyList(), false, false)
+        val z = java.time.ZoneId.of(KgfFlock.farm.timeZone)
+        val day0 = java.time.LocalDate.parse(d.e.date).atStartOfDay(z).toEpochSecond()
+        val readings = (0 until 360).map { i ->
+            val ep = day0 + i * 240L
+            val h = i * 240 / 3600.0
+            com.example.flock.data.SensorReadingEntity("S", ep, if (i == 200) "partial" else "ok", seq = 1000L + i,
+                avgTemp = 24 + 4 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI), targetTemp = 23.0, feltTemp = 23.0, chill = 1.0,
+                humidity = 70.0, targetHum = 55.0, heaterOn = 0, heaters = "-", ventLevel = 10, onSec = 150, cycleSec = 300, airM3h = 92500.0,
+                age = 44, birds = 7230, running = 0, fans = "3 7", light = "1", temps = "24.1;;24.6;;;;;",
+                gpsTemp = 20 + 6 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI), gpsRh = 80.0, gpsAt = "12:00", gpsSource = "open-meteo 15 min")
+        }.filter { it.epoch !in (day0 + 50000)..(day0 + 52000) } +
+            listOf(com.example.flock.data.SensorReadingEntity("S", day0 + 50100, "offline", note = "board not reachable since 13:55"),
+                   com.example.flock.data.SensorReadingEntity("S", day0 + 52100, "resumed"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent { MyApplicationTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
+            androidx.compose.foundation.layout.Column { com.example.flock.ui.screens.ControllerSection(d, readings.sortedBy { it.epoch }, readings.maxBy { it.epoch }, (day0 + 15 * 3600) * 1000, z) }
+        } } }
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithTag("controller_link", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("ctl_temp", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("ctl_gps", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("ctl_chart", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("at 15:00", substring = true)[0].assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/screen_controller.png")
     }
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun aClosedBatchTakesNoEntry() {
         val r = rows(11)

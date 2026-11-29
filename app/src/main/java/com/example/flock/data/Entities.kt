@@ -501,3 +501,54 @@ data class FlockEventEntity(
     val oldValues: String = "",
     val sent: Boolean = false
 )
+
+/**
+ * One row of the sheet's Sensors tab (v66): the farm controller's readings for one of its cycles (about every 2 minutes),
+ * written by the desktop uploader (poultry-rs485/tools/flockit_sheets.py); the app only reads them. A row with a
+ * [status] other than "ok" / "partial" marks the connection: "offline" (the board could not be reached), "silent" (the
+ * controller sent nothing), "gap" (history the board no longer had), "resumed", "board reboot", "board renumbered".
+ * [running]: the controller's own flag, 0 = running, 1 = stopped. [temps]: T1..T8 joined by ";" (blank: no sensor).
+ * [gpsTemp] / [gpsRh]: the outside air at the farm's location at that moment (weather service), beside the house's.
+ */
+@Entity(tableName = "sensor_readings", primaryKeys = ["spreadsheetId", "epoch", "status"])
+data class SensorReadingEntity(
+    val spreadsheetId: String,
+    /** unix seconds */
+    val epoch: Long,
+    val status: String,
+    val seq: Long? = null,
+    val fresh: String = "",
+    val note: String = "",
+    val flockId: String = "",
+    val flockDay: Int? = null,
+    val avgTemp: Double? = null,
+    val targetTemp: Double? = null,
+    val feltTemp: Double? = null,
+    val chill: Double? = null,
+    val humidity: Double? = null,
+    val targetHum: Double? = null,
+    val heaterOn: Int? = null,
+    val heaters: String = "",
+    val ventLevel: Int? = null,
+    val onSec: Int? = null,
+    val cycleSec: Int? = null,
+    val airM3h: Double? = null,
+    val age: Int? = null,
+    val birds: Int? = null,
+    val placed: Int? = null,
+    val running: Int? = null,
+    val fans: String = "",
+    val light: String = "",
+    val tempAlarm: Int? = null,
+    val temps: String = "",
+    val pressure: Double? = null,
+    val gpsTemp: Double? = null,
+    val gpsRh: Double? = null,
+    val gpsAt: String = "",
+    val gpsSource: String = "",
+    /** the row's number in the tab when it was read (to read on from there) */
+    val sheetRow: Int = 0
+) {
+    /** A controller reading (not a connection mark). */
+    val isReading: Boolean get() = status == "ok" || status == "partial"
+}

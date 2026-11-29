@@ -501,8 +501,7 @@ class OutputData(
     // ------------------------------- lifting: where the flock's meat is -------------------------------
     /** The meat balance for every day: lifted, live, dead; FCR on what was produced; both cFCRs. */
     val massByDay: Map<Int, com.example.flock.data.FlockCalc.Mass> by lazy {
-        if (flock == null) emptyMap() else com.example.flock.data.FlockCalc.mass(flock, farm,
-            com.example.flock.data.ConfigEntity(spreadsheetId = farm.spreadsheetId), sortedRows, kgMap).associateBy { it.day }
+        if (flock == null) emptyMap() else FlockSums.mass(flock, farm, sortedRows, kgMap)
     }
     val mass: com.example.flock.data.FlockCalc.Mass? get() = massByDay[day]
     /** The flock's average for the birds in the house now: after any lifting today. */
@@ -841,7 +840,7 @@ class OutputData(
     val lastEnteredDay: Int = com.example.flock.data.FlockCalc.lastEnteredDay(rows)
     /** For every day, what was projected for it from the days before it (the same numbers the sheet's Projections tab holds). */
     val proj: Map<Int, com.example.flock.domain.Projection.DayOut> by lazy {
-        if (flock == null) emptyMap() else com.example.flock.data.FlockCalc.projections(flock, farm, sortedRows, kgMap).associateBy { it.day }
+        if (flock == null) emptyMap() else FlockSums.proj(flock, farm, sortedRows, kgMap, massByDay)
     }
     private fun checks(value: (DailyDataEntity) -> Double?, projected: (com.example.flock.domain.Projection.DayOut) -> Double?, from: Int = 1) =
         com.example.flock.domain.FlockKpis.Accuracy(sortedRows.filter { it.dayNumber in from..lastEnteredDay }.mapNotNull { r ->
@@ -878,12 +877,12 @@ class OutputData(
         val D = com.example.flock.domain.DynamicCurve
         return Own(
             // a weighing is a measurement: trusted from the first one
-            D.fit(obs { it.avgWeight }, { CompanyStandard.bw(it) ?: PhysiologicalEngine.bwFromDay(it.toDouble(), breed) }, prior = 0.3),
+            D.fit(obs { it.avgWeight }, { CompanyStandard.bw(it) ?: PhysiologicalEngine.bwFromDay(it.toDouble(), breed) }, prior = 0.3, range = com.example.flock.domain.Safety.WEIGHT_LO..com.example.flock.domain.Safety.WEIGHT_HI),
             // feed entered on day x is what a bird ate the day before (the chart's row x)
-            D.fit(obs { r -> eatersOn(r.dayNumber - 1)?.let { live -> usedKg(r).takeIf { it > 0 }?.let { it * 1000 / live } } }, { CompanyStandard.feedPerDay(it) }, prior = 0.7),
+            D.fit(obs { r -> eatersOn(r.dayNumber - 1)?.let { live -> usedKg(r).takeIf { it > 0 }?.let { it * 1000 / live } } }, { CompanyStandard.feedPerDay(it) }, prior = 0.7, range = com.example.flock.domain.Safety.FEED_LO..com.example.flock.domain.Safety.FEED_HI),
             // deaths are few and jumpy: the standard holds longer
-            D.fit(obs { r -> r.cumMortPct?.takeIf { r.dayNumber >= 2 && ("M" in r.savedGroups() || r.mortality > 0) } }, { CompanyStandard.cumMortPct(it).takeIf { v -> v > 0 } }, prior = 1.5, halfLife = 6.0),
-            D.fit(obs { r -> massByDay[r.dayNumber]?.fcr?.takeIf { r.avgWeight != null && r.dayNumber >= 5 } }, { CompanyStandard.fcr(it) }, prior = 0.5))
+            D.fit(obs { r -> r.cumMortPct?.takeIf { r.dayNumber >= 2 && ("M" in r.savedGroups() || r.mortality > 0) } }, { CompanyStandard.cumMortPct(it).takeIf { v -> v > 0 } }, prior = 1.5, halfLife = 6.0, range = 0.0..6.0),
+            D.fit(obs { r -> massByDay[r.dayNumber]?.fcr?.takeIf { r.avgWeight != null && r.dayNumber >= 5 } }, { CompanyStandard.fcr(it) }, prior = 0.5, range = com.example.flock.domain.Safety.FCR_LO..com.example.flock.domain.Safety.FCR_HI))
     }
     /** Learned from everything up to this day: for the graphs and the days to come. */
     val own: Own by lazy { ownFits(day) }
@@ -940,12 +939,24 @@ class OutputData(
         val weightG: Double, val sinceWeighingH: Double?,
         val eatenKg: Double, val eatenBags: Double, val eatShare: Double,
         val drunkL: Double, val deaths: Double, val live: Double, val fcr: Double?,
-        val air: com.example.flock.domain.BirdEnvironment.Hour?
+        val air: com.example.flock.domain.BirdEnvironment.Hour?,
+        /** projections held at their safe limit (v66, [com.example.flock.domain.Safety]): "weight", "fcr" */
+        val held: Set<String> = emptySet()
     )
 
     /** The weight / FCR a comparison line shows: the entry when there is one, else the projection — the clock's when [now] is given. */
     fun weightShown(now: NowView?): Double = if (vk == ValueKind.PRESENT) bw else now?.weightG ?: bw
     fun fcrShown(now: NowView?): Double? = if (fcrKind == ValueKind.PRESENT) e.fcr else now?.fcr ?: e.fcr
+
+    /**
+     * Everything the page reads, worked out at once (v66: called off the screen's thread, so changing day never freezes
+     * the screen; what is computed here is not computed again when the page draws).
+     */
+    fun warm(): OutputData {
+        massByDay; proj; own; ownBefore; env; kpis; suggest; cumFeedByDay; space; feedOptions; recommendedOption
+        weightAccuracy; feedAccuracy; fcrAccuracy; mortAccuracy; eatShares
+        return this
+    }
 
     /** Where today stands at [now] (farm time): weight since the last weighing, feed and water gone, birds alive, FCR. */
     fun nowView(now: java.time.ZonedDateTime): NowView {
@@ -960,7 +971,11 @@ class OutputData(
             else PhysiologicalEngine.bwFromDay(day + dayShare, breed)
         // once the day's lifting is over the birds left are what the trucks did not take (v59: here, so every number follows it)
         val m = mass
-        val weight = if (liftHour != null && liftedBy(hour) && m != null && m.avgAtLiftKg > 0) grown * m.avgAfterKg / m.avgAtLiftKg else grown
+        val weight0 = if (liftHour != null && liftedBy(hour) && m != null && m.avgAtLiftKg > 0) grown * m.avgAfterKg / m.avgAtLiftKg else grown
+        // v66: a projection stays where a flock of this age can be (the breed's weight for the time of day as yardstick)
+        val held = mutableSetOf<String>()
+        val weight = com.example.flock.domain.Safety.weight(weight0, PhysiologicalEngine.bwFromDay(day + dayShare, breed))
+            .also { if (it.held) held += "weight" }.value
         val eaten = likelyEatKg * eatShare
         // projected deaths follow the clock whether or not today's count is in (the entry sits in its own column)
         val deaths = expectedDeaths * dayShare
@@ -975,9 +990,10 @@ class OutputData(
         // FCR on everything the feed has made (v59): the birds in the house and the kilos already lifted
         val liftedKg = (liftKgTD - e.weightLifted) + liftedKgBy(hour)
         val madeKg = max(0.0, liveNow) * weight / 1000.0 + liftedKg
-        val fcr = if (cum > 0 && madeKg > 0 && day >= 1) cum / madeKg else null
-        return NowView(String.format("%02d:%02d", now.hour, now.minute), weight, since?.times(24), eaten, eaten / bagKg, eatShare,
-            waterL * (0.9 * eatShare + 0.1 * dayShare), deaths, liveNow, fcr, envAt(now.hour))
+        val fcr = com.example.flock.domain.Safety.finite(if (cum > 0 && madeKg > 0 && day >= 1) cum / madeKg else null)?.let { f ->
+            com.example.flock.domain.Safety.fcr(f, PhysiologicalEngine.stdFcrFromDay(day.toDouble(), breed)).also { if (it.held) held += "fcr" }.value }
+        return NowView(String.format("%02d:%02d", now.hour, now.minute), weight, since?.times(24), eaten.coerceAtLeast(0.0), eaten.coerceAtLeast(0.0) / bagKg, eatShare,
+            (waterL * (0.9 * eatShare + 0.1 * dayShare)).coerceAtLeast(0.0), deaths.coerceAtLeast(0.0), liveNow, fcr, envAt(now.hour), held)
     }
 
     /**
@@ -1003,4 +1019,32 @@ class OutputData(
     val stockAlerts: List<TopicAlert> get() = alerts[Topic.STOCK].orEmpty()
 
     fun worst(t: Topic): Int = alerts[t].orEmpty().maxOfOrNull { it.level } ?: 0
+}
+
+/**
+ * The sums that cover the whole flock — the meat balance and the projections — kept for the last few flocks seen
+ * (v66). Every day of a flock has the same rows, so moving from day to day reuses them instead of working the whole
+ * flock out again for each day (it was done twice a day: the projections worked the meat balance out again).
+ */
+object FlockSums {
+    private data class Key(val flock: FlockEntity, val farm: FarmEntity, val rows: List<DailyDataEntity>, val kg: Map<String, Double>)
+    private fun <V> lru() = java.util.Collections.synchronizedMap(object : LinkedHashMap<Key, V>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, V>?) = size > 3
+    })
+    private val masses = lru<Map<Int, com.example.flock.data.FlockCalc.Mass>>()
+    private val projs = lru<Map<Int, com.example.flock.domain.Projection.DayOut>>()
+
+    fun mass(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kg: Map<String, Double>): Map<Int, com.example.flock.data.FlockCalc.Mass> {
+        val k = Key(flock, farm, rows, kg)
+        masses[k]?.let { return it }
+        return com.example.flock.data.FlockCalc.mass(flock, farm, com.example.flock.data.ConfigEntity(spreadsheetId = farm.spreadsheetId), rows, kg)
+            .associateBy { it.day }.also { masses[k] = it }
+    }
+
+    fun proj(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kg: Map<String, Double>,
+             mass: Map<Int, com.example.flock.data.FlockCalc.Mass>): Map<Int, com.example.flock.domain.Projection.DayOut> {
+        val k = Key(flock, farm, rows, kg)
+        projs[k]?.let { return it }
+        return com.example.flock.data.FlockCalc.projections(flock, farm, rows, kg, mass).associateBy { it.day }.also { projs[k] = it }
+    }
 }

@@ -8,6 +8,39 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v66 — 2026-11-30 · The farm controller's readings (Sensors tab), a closed batch stops counting days, no freeze when changing day, safe limits on every projection · **DB 24 → 25 (adds a table, nothing cleared)** · no sheet layout change (the Sensors tab is written by the desktop uploader)
+- **The controller's readings.** A board on the controller's RS485 wire listens; the desktop uploader
+  (`poultry-rs485/tools/flockit_sheets.py`) writes one row per controller cycle (about every 2 minutes) into the farm
+  sheet's new **Sensors** tab: avg temp, target temp, felt temp, chill, humidity, target humidity, heater on/off and which,
+  ventilation level, on time, cycle period, air volume, running age, birds, placed, running/stopped, fans, light,
+  temperature alarm, T1–T8, pressure — each in its own column — and beside them the outside temperature and humidity at
+  the farm's GPS position at that moment (GpsTemp, GpsRh, GpsAt, GpsSource). The app never talks to the board: it reads
+  the tab (on every load, and new rows every 2 minutes while open), keeps it in a new table, and shows it.
+- **Nothing missed, nothing written twice.** The board keeps numbered history; the uploader keeps rows on the PC until
+  Google confirms them, and sends them in order when the internet is back; a cycle that lost one of its three messages is
+  sent with the last good values and Status "partial". When nothing comes, rows say so: "offline" (board unreachable),
+  "silent" (controller quiet), "gap" (history the board no longer had), "resumed". Weather the service had not published
+  yet is filled in later.
+- **Output → Air: the Controller section** (above the modelled house): the link ("live · 14:02, 1 min ago" in green;
+  "connection lost …" / "offline since …" in red), the reading at the time on the rail (house temp against the
+  controller's setting and the app's ideal, birds feel and chill, humidity against its setting, outside at the farm,
+  ventilation level with on time / cycle and air volume, heaters, exhaust fans, controller running or stopped with its age
+  and birds against the app's day and count, each sensor), and the day's chart (house, setting, outside; red ticks where
+  the link was down).
+- **A closed batch stops counting days.** It opens on its last day with an entry, has no days after it, and shows it as
+  a day gone by (no "now"). Before, its days kept growing with the calendar and new empty rows were added.
+- **No freeze when moving through the days.** The day's numbers are worked out off the screen's thread (the day before
+  stays on screen with a thin bar until the new one is ready), and the whole-flock sums (the meat balance, the
+  projections) are kept for the flock instead of being worked out again for every day — they were even worked out twice
+  a day. Measured: 45 ms → 15 ms a day change on a desktop JVM, and off the screen's thread.
+- **The time slider no longer redraws the whole page at every step**: the handle follows the finger, the page follows
+  when the finger rests (90 ms).
+- **Safe limits on projections** (`domain/Safety`), never on entries: a projected weight stays within 0.40–1.50 × the
+  breed's weight for the day, feed a bird a day within 0.50–1.60 × the standard, FCR within 0.50–2.00 × the breed's FCR,
+  deaths carried forward at most 1 % of the flock a day (or 6 × the standard rate if higher), live birds never below none;
+  anything not a number is dropped. The flock's own curve keeps its ratio inside the same ranges. A held projection says
+  "projection held at the safe limit" on its line.
+
 ## v65 — 2026-11-13 · Flock book: more running totals, headers and numbers centred · no DB or sheet change
 - New columns: **Tot lifted** and **Tot lift kg** (the liftings to that row), **Tot g/bird** (feed per bird till date),
   **Made kg** (the birds in the house and the kilos lifted, on a day with a weight) and **Livab %**.

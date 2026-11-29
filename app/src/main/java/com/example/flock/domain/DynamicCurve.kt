@@ -28,14 +28,20 @@ object DynamicCurve {
     class Fit internal constructor(
         /** day, ratio (held within a fifth of the curve as it stood), how much the entry counts (0–1) */
         private val ratios: List<Triple<Int, Double, Double>>, private val standard: (Int) -> Double?,
-        private val prior: Double, private val halfLife: Double, private val trend: Double
+        private val prior: Double, private val halfLife: Double, private val trend: Double,
+        /** the ratio to the standard the curve may take (v66, [Safety]): outside it, held at the edge */
+        private val range: ClosedFloatingPointRange<Double> = 0.0..Double.MAX_VALUE
     ) {
+        /** the ratio on [day] was held at the edge of [range] */
+        fun heldAt(day: Int): Boolean = rawRatio(day) !in range
         /** how many entries the curve has learned from */
         val n: Int get() = ratios.size
         val lastDay: Int? get() = ratios.lastOrNull()?.first
 
         /** The flock's ratio to the standard on [day] (1 = on the standard). */
-        fun ratioAt(day: Int): Double {
+        fun ratioAt(day: Int): Double = rawRatio(day).let { if (it.isFinite()) it.coerceIn(range.start, range.endInclusive) else 1.0 }
+
+        private fun rawRatio(day: Int): Double {
             if (ratios.isEmpty()) return 1.0
             val first = ratios.first().first; val last = ratios.last().first
             val at = day.coerceIn(first, last)
@@ -58,7 +64,8 @@ object DynamicCurve {
      * @param prior    how many entries the standard is worth: lower trusts the flock sooner
      * @param halfLife days over which an entry's say halves
      */
-    fun fit(obs: List<Obs>, standard: (Int) -> Double?, prior: Double = 0.5, halfLife: Double = 4.0): Fit {
+    fun fit(obs: List<Obs>, standard: (Int) -> Double?, prior: Double = 0.5, halfLife: Double = 4.0,
+            range: ClosedFloatingPointRange<Double> = 0.0..Double.MAX_VALUE): Fit {
         val raw = obs.associateBy { it.day }.values.sortedBy { it.day }.mapNotNull { o ->
             val st = standard(o.day)
             if (st == null || st <= 0 || o.value <= 0 || o.value.isNaN()) null else o.day to (o.value / st)
@@ -79,7 +86,7 @@ object DynamicCurve {
             val sxx = recent.sumOf { (it.first - mx) * (it.first - mx) }
             if (sxx <= 0) 0.0 else recent.sumOf { (it.first - mx) * (it.second - my) } / sxx
         }
-        return Fit(ratios, standard, prior, halfLife, trend)
+        return Fit(ratios, standard, prior, halfLife, trend, range)
     }
 
     /** One forecast checked against what was then entered. */

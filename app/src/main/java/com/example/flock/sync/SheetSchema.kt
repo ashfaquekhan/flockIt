@@ -63,6 +63,33 @@ object SheetSchema {
      * one of [TABS] (the layout check and the upgrade leave it alone); it is added the first time an event is sent.
      */
     const val EVENTS_TAB = "Events"
+    /**
+     * The Sensors tab (v66): written by the desktop uploader (one row per controller cycle, plus connection marks), only
+     * read by the app. Like Events it is not one of [TABS], so the layout check and the upgrade leave it alone.
+     */
+    const val SENSORS_TAB = "Sensors"
+
+    /** Sensors rows ([firstRow]: the sheet row number of rows[0]) as readings; rows without a time are skipped. */
+    fun parseSensors(sid: String, header: List<Any?>?, rows: List<List<Any?>>?, firstRow: Int): List<com.example.flock.data.SensorReadingEntity> {
+        if (header.isNullOrEmpty() || rows.isNullOrEmpty()) return emptyList()
+        val h = Header(header)
+        return rows.mapIndexedNotNull { i, cells ->
+            val r = Row(cells, h)
+            val ep = r.d("Epoch")?.toLong() ?: return@mapIndexedNotNull null
+            val status = r.s("Status").ifBlank { "ok" }
+            com.example.flock.data.SensorReadingEntity(
+                spreadsheetId = sid, epoch = ep, status = status, seq = r.d("Seq")?.toLong(), fresh = r.s("Fresh"), note = r.s("Note"),
+                flockId = r.s("FlockId"), flockDay = r.i("FlockDay"),
+                avgTemp = r.d("AvgTemp"), targetTemp = r.d("TargetTemp"), feltTemp = r.d("FeltTemp"), chill = r.d("Chill"),
+                humidity = r.d("Humidity"), targetHum = r.d("TargetHum"),
+                heaterOn = r.i("HeaterOn"), heaters = r.s("Heaters"), ventLevel = r.i("VentLevel"), onSec = r.i("OnSec"),
+                cycleSec = r.i("CycleSec"), airM3h = r.d("AirM3h"), age = r.i("Age"), birds = r.i("Birds"), placed = r.i("Placed"),
+                running = r.i("Running"), fans = r.s("Fans"), light = r.s("Light"), tempAlarm = r.i("TempAlarm"),
+                temps = (1..8).joinToString(";") { k -> r.d("T$k")?.takeIf { it > -199 }?.let { com.example.flock.ui.Fmt.n(it, 1) } ?: "" },
+                pressure = r.d("Pressure"), gpsTemp = r.d("GpsTemp"), gpsRh = r.d("GpsRh"), gpsAt = r.s("GpsAt"), gpsSource = r.s("GpsSource"),
+                sheetRow = firstRow + i)
+        }
+    }
     val EVENT_HEADERS = listOf("When", "Kind", "Day", "What", "Values", "Before", "EnteredBy", "HappenedAt", "EnteredAt", "EventId", "FlockId", "Touches")
 
     /** An event as a row of the Events tab ([zone]: the farm's, for the readable time). */
