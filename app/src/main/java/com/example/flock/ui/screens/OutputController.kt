@@ -1,6 +1,7 @@
 package com.example.flock.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,58 +62,82 @@ fun readingAt(readings: List<SensorReadingEntity>, atS: Long): SensorReadingEnti
 }
 
 /**
- * The farm controller, as the board on its RS485 bus reads it (v66): the house's own temperature and humidity against
- * the controller's targets, its ventilation, heaters and fans, and the outside air at the farm beside it — at the time
- * on the rail. Numbers here are measured (green); the targets are the controller's settings. A chart of the day under it.
+ * The farm controller, as the board on its RS485 bus reads it (v68 layout): the link on top; the house temperature (the
+ * mean of the controller's sensors — the single sensors stay in the sheet), the humidity and what the birds feel, large,
+ * each with the controller's setting under it; then the rest in two quiet columns, no boxes; the day's chart last.
+ * Measured numbers green, the controller's settings blue, names white.
  */
 @Composable
 fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: SensorReadingEntity?, viewMs: Long, zone: java.time.ZoneId) {
     val nowS = System.currentTimeMillis() / 1000
-    val (readings, elsewhere) = readingsOfBatch(all, d.flock?.flockId)
     val link = linkState(latest, nowS, zone)
+    val (readings, elsewhere) = readingsOfBatch(all, d.flock?.flockId)
     val r = readingAt(readings, viewMs / 1000)
     fun hhmm(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
+    val meas = kindColor(P); val setC = kindColor(I)
+    val dim = Color.White.copy(alpha = 0.6f)
+    val num = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
+    val small = MaterialTheme.typography.labelMedium
     SectionCard(GIcon.CONTROL, "Controller", "controller") {
-        Text(link.text, style = MaterialTheme.typography.labelMedium, color = if (link.good) kindColor(P) else TrendBad,
-            modifier = Modifier.testTag("controller_link"))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("controller_link")) {
+            Canvas(Modifier.width(8.dp).height(8.dp)) { drawCircle(if (link.good) meas else TrendBad) }
+            Spacer(Modifier.width(8.dp))
+            Text(link.text, style = small, color = if (link.good) Color.White else TrendBad)
+        }
         if (elsewhere > 0) Text("$elsewhere reading(s) of this day were sent to another batch: pick this batch in the uploader " +
-            "on the farm PC (flockit_sheets.py select)", style = MaterialTheme.typography.labelMedium, color = TrendBad,
-            modifier = Modifier.testTag("controller_other_batch"))
+            "on the farm PC (flockit_sheets.py select)", style = small, color = TrendBad, modifier = Modifier.testTag("controller_other_batch"))
         if (r == null) {
-            Text(if (readings.isEmpty()) "No readings for this day." else "Only connection marks for this day.",
-                style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+            Text(if (readings.isEmpty()) "No readings for this day." else "Only connection marks for this day.", style = small, color = dim)
             readings.filter { !it.isReading }.forEach { m ->
                 Text("${hhmm(m.epoch)} ${m.status}" + (m.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall, color = TrendBad)
             }
             return@SectionCard
         }
-        val at = "at ${hhmm(r.epoch)}" + if (r.status == "partial") " · part of this cycle lost, last good values" else ""
-        val stopped = r.running == 1
-        val lines = buildList {
-            add(PLine("House temp", v(r.avgTemp, 1, P), "°C", trendOf(r.avgTemp, r.targetTemp, Better.CLOSER, 1.0),
-                refs = listOfNotNull(r.targetTemp?.let { "set " + Fmt.n(it, 1) to kindColor(I) }, "app ideal " + Fmt.n(d.e.tempIdeal, 1) to kindColor(I)),
-                sub = at, subKind = null, actual = r.avgTemp, tag = "ctl_temp"))
-            add(PLine("Birds feel", v(r.feltTemp, 1, P), "°C", null,
-                refs = listOfNotNull(r.chill?.let { "chill " + Fmt.n(it, 1) to kindColor(P) }), tag = "ctl_felt"))
-            add(PLine("Humidity", v(r.humidity, 0, P), "%", trendOf(r.humidity, r.targetHum, Better.CLOSER, 10.0),
-                refs = listOfNotNull(r.targetHum?.let { "set " + Fmt.n(it, 0) to kindColor(I) }), actual = r.humidity, tag = "ctl_rh"))
-            add(PLine("Outside (farm GPS)", if (r.gpsTemp != null) vt(Fmt.n(r.gpsTemp, 1) + " °C · " + Fmt.n(r.gpsRh, 0) + " %", P) else vt("—", NE), "",
-                null, refs = emptyList(), sub = r.gpsAt.takeIf { it.isNotBlank() }?.let { "weather at $it" } ?: "weather not in yet",
-                tag = "ctl_gps"))
-            add(PLine("Ventilation level", vi(r.ventLevel, P), "", null, refs = listOfNotNull(r.airM3h?.let { Fmt.i(it.toInt()) + " m³/h" to kindColor(P) }),
-                sub = if (r.onSec != null && r.cycleSec != null) "on ${r.onSec} s of a ${r.cycleSec} s cycle" else null, subKind = P, tag = "ctl_vent"))
-            add(PLine("Heaters", vt(when (r.heaterOn) { 1 -> "on"; 0 -> "off"; else -> "—" }, P), "", null, refs = emptyList(),
-                sub = r.heaters.takeIf { it.isNotBlank() && it != "-" }?.let { "heater $it" }, subKind = P, tag = "ctl_heat"))
-            add(PLine("Exhaust fans on", vt(r.fans.ifBlank { "—" }.replace("-", "none"), P), "", null, refs = emptyList(), tag = "ctl_fans"))
-            add(PLine("Controller", vt(if (stopped) "stopped" else "running", P), "", null, refs = emptyList(),
-                sub = listOfNotNull(r.age?.let { "age $it d" }, r.birds?.let { Fmt.i(it) + " birds" }).joinToString(" · "), subKind = P, tag = "ctl_state"))
-            add(PLine("The app", vt("day ${d.day}", P), "", null, refs = emptyList(), sub = Fmt.i(d.bookLive) + " birds by the count", subKind = P, tag = "ctl_app"))
-            r.temps.split(";").mapIndexedNotNull { i, t -> t.takeIf { it.isNotBlank() }?.let { "T${i + 1} $it" } }.takeIf { it.isNotEmpty() }?.let {
-                add(PLine("Sensors", vt(it.size.toString(), P), "", null, refs = emptyList(), sub = it.joinToString("  "), subKind = P, tag = "ctl_sensors"))
+        Text("reading at ${hhmm(r.epoch)}" + if (r.status == "partial") " · part of this cycle lost, last good values" else "",
+            style = MaterialTheme.typography.labelSmall, color = if (r.status == "partial") TrendAverage else dim)
+        // the three that matter most, large
+        Row(Modifier.fillMaxWidth().testTag("ctl_hero")) {
+            @Composable fun Big(name: String, value: String, under: String?, underColor: Color, tag: String) {
+                Column(Modifier.weight(1f).testTag(tag), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(name, style = small, color = Color.White)
+                    Text(value, style = num, color = meas, maxLines = 1)
+                    Text(under ?: " ", style = MaterialTheme.typography.labelSmall, color = underColor, maxLines = 1)
+                }
+            }
+            Big("House", r.avgTemp?.let { Fmt.n(it, 1) + "°" } ?: "—", r.targetTemp?.let { "set " + Fmt.n(it, 1) + "°" }, setC, "ctl_temp")
+            Big("Humidity", r.humidity?.let { Fmt.n(it, 0) + "%" } ?: "—", r.targetHum?.let { "set " + Fmt.n(it, 0) + "%" }, setC, "ctl_rh")
+            Big("Birds feel", r.feltTemp?.let { Fmt.n(it, 1) + "°" } ?: "—", r.chill?.let { "chill " + Fmt.n(it, 1) + "°" }, meas, "ctl_felt")
+        }
+        Canvas(Modifier.fillMaxWidth().height(1.dp)) { drawRect(Color.White.copy(alpha = 0.12f)) }
+        // the rest, two to a row: name in white, number in its colour
+        val heat = when (r.heaterOn) { 1 -> "on" + (r.heaters.takeIf { it.isNotBlank() && it != "-" }?.let { " · $it" } ?: ""); 0 -> "off"; else -> "—" }
+        val items = listOfNotNull(
+            Triple("Ventilation", r.ventLevel?.let { "level $it" } ?: "—", "ctl_vent"),
+            Triple("Fan cycle", if (r.onSec != null && r.cycleSec != null) "${r.onSec} s of ${r.cycleSec} s" else "—", "ctl_cycle"),
+            Triple("Heaters", heat, "ctl_heat"),
+            Triple("Exhaust fans", r.fans.ifBlank { "—" }.replace("-", "none").replace(" ", " · "), "ctl_fans"),
+            r.airM3h?.let { Triple("Air", Fmt.i(it.toInt()) + " m³/h", "ctl_air") },
+            Triple("Controller", if (r.running == 1) "stopped" else "running", "ctl_state"),
+            Triple("Age", r.age?.let { "$it d" } ?: "—", "ctl_age"),
+            Triple("Birds", listOfNotNull(r.birds?.let { Fmt.i(it) }, r.placed?.let { "of " + Fmt.i(it) + " placed" }).joinToString(" ").ifBlank { "—" }, "ctl_birds"),
+            Triple("Outside", r.gpsTemp?.let { Fmt.n(it, 1) + "° · " + Fmt.n(r.gpsRh, 0) + "%" } ?: "weather not in yet", "ctl_gps"),
+            Triple("The app", "day ${d.day} · " + Fmt.i(d.bookLive) + " birds", "ctl_app"),
+        )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { (name, value, tag) ->
+                        Column(Modifier.weight(1f).testTag(tag)) {
+                            Text(name, style = MaterialTheme.typography.labelSmall, color = dim)
+                            Text(value, style = small.copy(fontFamily = com.example.ui.theme.NumberFont),
+                                color = if (tag == "ctl_app") Color.White else meas, maxLines = 1)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
-        LineList(lines)
         ControllerDayChart(readings, viewMs / 1000, zone)
     }
 }

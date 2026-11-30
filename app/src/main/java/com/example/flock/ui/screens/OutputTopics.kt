@@ -59,8 +59,6 @@ private val C = ValueKind.COMMERCIAL
 private val MN = ValueKind.MIN
 private val MX = ValueKind.MAX
 
-private val TempDial = Color(0xFFFFB38A)
-private val RhDial = Color(0xFFA9CCF0)
 
 // =================================== page pieces ===================================
 
@@ -74,7 +72,7 @@ fun SectionLabel(text: String) {
 fun AlertList(alerts: List<TopicAlert>) {
     if (alerts.isEmpty()) return
     OutputCard(title = "Needs attention") {
-        alerts.sortedByDescending { it.level }.take(6).forEach { a ->
+        alerts.sortedByDescending { it.level }.take(4).forEach { a ->
             Row(verticalAlignment = Alignment.Top) {
                 Box(Modifier.padding(top = 6.dp).size(7.dp).border(4.dp, alertColor(a.level), RoundedCornerShape(4.dp)))
                 Spacer(Modifier.width(10.dp))
@@ -182,57 +180,6 @@ private fun StockChip(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         }
         Text(x.text, maxLines = 1, softWrap = false,
             style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = (-0.3).sp), color = col)
-    }
-}
-
-// =================================== VENTILATION ===================================
-
-@Composable
-fun VentSection(d: OutputData, hour: Int = d.hour) {
-    // the dials follow the weather at the farm; a value set by hand holds for 30 seconds, then they go back to it
-    val wx = d.outsideHours.getOrNull(hour.coerceIn(0, 23))
-    val autoT = ((wx?.second ?: d.hottestC) * 2).let { Math.round(it) / 2.0 }
-    val autoRh = ((wx?.third ?: 60.0) / 5).let { Math.round(it) * 5.0 }.coerceIn(10.0, 100.0)
-    var manual by remember(d.day) { androidx.compose.runtime.mutableStateOf<Pair<Double, Double>?>(null) }
-    var left by remember { mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(manual) {
-        if (manual != null) { for (sec in MANUAL_HOLD_S downTo 1) { left = sec; kotlinx.coroutines.delay(1000) }; manual = null }
-        left = 0
-    }
-    val tC = manual?.first ?: autoT
-    val rh = manual?.second ?: autoRh
-    // the fans for the air outside (the dials); v56: the "fans by outside air" grid is gone
-    FanFinderCard(d, tC, rh, if (manual != null) left else null, { manual = it to rh }, { manual = tC to it })
-}
-
-/** how long a temperature or humidity set by hand holds before the dials go back to the weather */
-const val MANUAL_HOLD_S = 30
-
-/** The fans for an outside temperature and humidity: the weather at the farm, or what the dials are set to for a moment. */
-@Composable
-private fun FanFinderCard(d: OutputData, tC: Double, rh: Double, heldS: Int?, setT: (Double) -> Unit, setRh: (Double) -> Unit, more: @Composable () -> Unit = {}) {
-    val f = d.farm
-    val e = d.e
-    val live = d.liveSafe.toDouble()
-    OutputCard(title = "Fans for the air outside", info = "fanfinder") {
-        Text(if (heldS != null) "Set by hand · back to the weather in $heldS s"
-             else if (d.outsideSource == com.example.flock.domain.BirdEnvironment.Source.WEATHER) "The weather at the farm now · turn a dial to try another"
-             else "The season's typical day (no forecast) · turn a dial to try another",
-            style = MaterialTheme.typography.labelMedium, color = if (heldS != null) kindColor(PR) else Color.White.copy(alpha = 0.65f), modifier = Modifier.testTag("dial_note"))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Knob("Outside", "°C", tC, 5.0, 48.0, 0.5, TempDial, setT)
-            Knob("Outside", "% RH", rh, 10.0, 100.0, 5.0, RhDial, setRh)
-        }
-        val s = remember(tC, rh, d) { d.sim(tC, rh, d.hour) }
-        val lv = d.levelOf(s)
-        val cfm = s.fans * d.fanCfm
-        HouseAirflow(lv, f.fanCount, f.hasEC, s.padEff > 0, s.heaterKw > 0.05, d.airFpm(s.fans))
-        Param("Fans", "", v(s.fans, 2, PR, "Average"), vi(lv.fansOn, PR, "On"), vi(d.plan.maxFans, MX, "Allowed"), vi(s.level, PR, "Level"), strong = true)
-        Param("House", "", v(s.houseC, 1, PR, "°C"), v(s.houseRh, 1, PR, "% RH"), v(s.feltC, 1, PR, "Birds feel °C"))
-        Param("Air", "cfm", listOf("per bird" to listOf(v(cfm / live, 3, PR)), "house" to listOf(v(cfm, 1, PR))))
-        RangeParam("Air speed", "ft/min", null, null, PhysiologicalEngine.maxAirSpeedFpm(d.day), null, projected = d.airFpm(s.fans))
-        Param("Heat and pads", "", v(s.heaterKw, 1, PR, "Heat kW"), v(s.padEff * 100, 1, PR, "Pads %"))
-        more()
     }
 }
 

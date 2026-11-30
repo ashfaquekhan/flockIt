@@ -8,6 +8,28 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v68 — 2026-11-30 · Faster after a refresh, the controller on the farm window and in the top bar, a cleaner Controller card, backup holds the whole backend, no radar · no DB change · no sheet layout change
+- **Back up & repair now cover the whole backend.** The backup is a full copy of the repaired sheet — the Sensors
+  (controller) and Events tabs too — read back and checked, instead of rewriting the old backup with the farm tabs only.
+  Afterwards the phone reads the Sensors and Events tabs again from the top. (If Drive cannot copy, the old way is used
+  and the message says "farm tabs only".)
+- **Faster load and less lag.** A sync now writes everything into the phone in one go and only the rows that changed
+  (each row written used to make the whole Output page work itself out again — 50+ times after a refresh); working the
+  flock out again writes nothing when nothing changed; the same rows twice are ignored; a burst of changes is waited out
+  (60 ms) and worked out once. The farm window's birds stop moving (nothing worked out or drawn) while the window is
+  scrolled off the screen — before, up to 1,800 birds were moved and drawn every frame wherever the page was.
+- **The farm window shows the controller.** At the time on the rail: the house temperature and humidity, ventilation
+  level and heaters (top right, green = measured), and under the window the controller's settings, what the birds feel
+  and the fans running. With a reading near that time the birds behave in the house as the controller measures it.
+- **The Controller card, redone.** House temperature (the mean of the controller's sensors), humidity and what the
+  birds feel large on top, each with its setting under it; then ventilation, fan cycle, heaters, exhaust fans, air,
+  running, age, birds and placed, outside at the farm and the app's day in two quiet columns; the chart. The single
+  sensors (T1–T8) are no longer shown (they stay in the sheet).
+- **A controller marker in the top bar**, beside the weather: a green dot and how long ago the last reading came
+  ("2m"), red once nothing has come for 6 minutes or the board is offline.
+- **Removed:** the birds radar; the "Fans for the air outside" card with the temperature and humidity dials; the
+  minor alerts. "Needs attention" keeps only the important ones (at most 4), in short words.
+
 ## v67 — 2026-11-30 · Sensor readings go to the farm and batch you pick, not one guessed from dates · no DB change · no sheet layout change (the Sensors tab gains a Node column)
 - **The desktop uploader is pinned to one farm → one batch → one sensor node.** `flockit_sheets.py select` asks for the
   farm (from the FlockIt sheets the signed-in account can edit), then that farm's batch, then a name for the node, and

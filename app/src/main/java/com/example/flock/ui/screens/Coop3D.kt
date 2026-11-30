@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.flock.ui.Fmt
 import com.example.ui.theme.ValueIdeal
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import com.example.ui.theme.ValueMax
 import com.example.ui.theme.ValueMin
 import com.example.ui.theme.ValuePredicted
@@ -118,7 +120,15 @@ data class CoopInput(
     /** small numbers shown in the card under the window: name, value, what the value is */
     val facts: List<Triple<String, String, ValueKind>> = emptyList(),
     /** the day's feedings as the model plans them (HH:mm) */
-    val feedTimes: List<String> = emptyList()
+    val feedTimes: List<String> = emptyList(),
+    /** the farm controller's reading at the time shown (v68), null when there is none near it */
+    val controller: ControllerNow? = null
+)
+
+/** The farm controller at the time the window shows (v68): its house air, its settings and what it runs. */
+data class ControllerNow(
+    val houseC: Double?, val setC: Double?, val rh: Double?, val setRh: Double?, val feltC: Double?,
+    val vent: Int?, val heaterOn: Int?, val fans: String, val at: String, val live: Boolean
 )
 
 /**
@@ -714,7 +724,10 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
         val z = clock(i)
         return if (awake) 1.0 else i.light.level(z.hour + z.minute / 60.0 + z.second / 3600.0)
     }
-    LaunchedEffect(Unit) {
+    // v68: the birds move only while the window is on the screen — scrolled away, nothing is worked out or drawn
+    var onScreen by remember { androidx.compose.runtime.mutableStateOf(true) }
+    LaunchedEffect(onScreen) {
+        if (!onScreen) return@LaunchedEffect
         var last = 0L
         while (true) {
             withFrameNanos { now ->
@@ -738,6 +751,7 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
             val h = (maxWidth * (if (mode == 0) 0.72f else 0.9f)).coerceIn(250.dp, 460.dp)
             Canvas(
                 Modifier.fillMaxWidth().height(h).clipToBounds().testTag("coop")
+                    .onGloballyPositioned { onScreen = it.boundsInWindow().height > 1f }
                     // two fingers: tilt (up/down), zoom (pinch) and turn; one finger up/down still scrolls the page
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -870,6 +884,15 @@ private fun CoopFacts(sim: CoopSim, inp: CoopInput) {
                         Text(what, style = mono, color = grey)
                     }
                 }
+            }
+        }
+        inp.controller?.let { c ->
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("coop_controller")) {
+                Text("controller ${c.at}", style = mono, color = if (c.live) grey else TrendBad)
+                c.setC?.let { Row { Text("set ", style = mono, color = grey); Text(Fmt.n(it, 1) + " °C", style = mono, color = ValueIdeal) } }
+                c.setRh?.let { Row { Text("RH set ", style = mono, color = grey); Text(Fmt.n(it, 0) + " %", style = mono, color = ValueIdeal) } }
+                c.feltC?.let { Row { Text("feel ", style = mono, color = grey); Text(Fmt.n(it, 1) + " °C", style = mono, color = ValuePresent) } }
+                if (c.fans.isNotBlank()) Row { Text("fans ", style = mono, color = grey); Text(c.fans.replace("-", "none"), style = mono, color = ValuePresent) }
             }
         }
         if (inp.feedTimes.isNotEmpty()) Row {
@@ -1139,6 +1162,12 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
     seg(listOf("View " to grey, "${Fmt.n(sim.widFt, 1)} × ${Fmt.n(sim.lenFt, 1)}" to Color.White, " ft" to grey), pad, pad + lh, false)
     seg(listOf(Fmt.i(sim.birds.size) to ValuePresent, " birds in view" to grey), pad, pad + lh * 2, false)
     seg(listOf((if (inp.atMs == null) "Now " else "At ") to grey, String.format("%02d:%02d", now.hour, now.minute) to Color.White), rx, pad + lh, true)
+    // v68: the controller's own reading for that moment, measured (green)
+    inp.controller?.let { c ->
+        seg(listOfNotNull("House " to grey, c.houseC?.let { Fmt.n(it, 1) + "°" to ValuePresent }, c.rh?.let { "  " + Fmt.n(it, 0) + "%" to ValuePresent }), rx, pad + lh * 2, true)
+        seg(listOfNotNull(c.vent?.let { "vent " to grey }, c.vent?.let { "$it" to ValuePresent },
+            c.heaterOn?.let { "  heat " to grey }, c.heaterOn?.let { (if (it == 1) "on" else "off") to ValuePresent }), rx, pad + lh * 3, true)
+    }
     val by = size.height - pad
     seg(listOf(if (awake) "Lights on (woken)" to grey else ("Dark " to grey), if (awake) "" to grey else "${hhmm(inp.light.darkStartHour)}–${hhmm(inp.light.darkEndHour)}" to ValueIdeal), pad, by, false)
     // the barricades the window does not reach: where they are, ft from the front wall, and which way

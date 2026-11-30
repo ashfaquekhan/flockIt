@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
@@ -87,7 +88,9 @@ fun TopFlockBar(
     onFlockClick: () -> Unit,
     onWeatherClick: () -> Unit = {},
     /** the last day the day bar reaches: the planned harvest age, or further once the flock has run past it */
-    lastDay: Int? = null
+    lastDay: Int? = null,
+    /** the newest row of the farm's Sensors tab (v68): the marker beside the weather says how old it is */
+    sensor: com.example.flock.data.SensorReadingEntity? = null
 ) {
     val harvestAge = lastDay ?: flock?.harvestAge ?: 42
     // no outline round the bar (v58): a square frame is cut by a phone's round corners; the chips inside keep theirs
@@ -186,6 +189,24 @@ fun TopFlockBar(
                                 fontFamily = com.example.ui.theme.NumberFont
                             )
                         )
+                    }
+                }
+
+                // v68: the farm controller — a dot (green: readings coming in, red: none for 6 minutes or the board
+                // offline) and how long ago the last one came
+                if (sensor != null) {
+                    var nowS by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+                    LaunchedEffect(sensor.epoch) { while (true) { nowS = System.currentTimeMillis() / 1000; kotlinx.coroutines.delay(30_000) } }
+                    val ago = (nowS - sensor.epoch).coerceAtLeast(0)
+                    val on = sensor.isReading && ago <= com.example.flock.ui.screens.CONTROLLER_STALE_S
+                    val span = when { ago < 90 * 60 -> "${ago / 60}m"; ago < 48 * 3600 -> "${ago / 3600}h"; else -> "${ago / 86400}d" }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(Modifier.testTag("sensor_mark").semantics { contentDescription = if (on) "Controller connected, last reading $span ago" else "Controller not connected, last reading $span ago" },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) StatusGood else com.example.flock.ui.screens.TrendBad))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(span, style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.example.ui.theme.NumberFont),
+                            color = if (on) MaterialTheme.colorScheme.onSurfaceVariant else com.example.flock.ui.screens.TrendBad)
                     }
                 }
 

@@ -1,6 +1,7 @@
 package com.example.flock.sync
 
 import android.util.Log
+import androidx.room.withTransaction
 import com.example.flock.data.ConfigEntity
 import com.example.flock.data.DailyDataEntity
 import com.example.flock.data.FarmEntity
@@ -808,21 +809,26 @@ class SheetsSyncManager(
             content.days.forEach { db.dailyDataDao().insertOrUpdateDay(it.copy(dirty = false)) }
             content.tasks.forEach { db.taskDao().insertTask(it) }
 
-            // 4) One backup in the same layout: the newest existing backup is rewritten, or a new one is made.
+            // 4) The backup (v68): a whole copy of the repaired sheet — every tab, the Sensors and Events tabs too, so the
+            //    backup holds the whole backend — read back and checked; only if Drive cannot copy is the newest old
+            //    backup rewritten with the farm's tabs instead.
             val backupName = "$BACKUP_PREFIX — ${content.farm.farmName} — $stamp"
             var backupId: String? = null
             var backupNote = ""
+            copyAsBackup(authHeader, spreadsheetId, backupName, "backup")?.let { id ->
+                val back = readRaw(authHeader, id)
+                val bProblems = if (back == null) listOf("could not be read back") else SheetSchema.verify(content.copy(farm = content.farm.copy(spreadsheetId = id)), back)
+                if (bProblems.isEmpty()) { backupId = id; backupNote = "new full backup made (sensors and events included)" }
+                else { Log.w(TAG, "backup copy $id not verified: $bProblems"); trashFile(authHeader, id) }
+            }
             val keep = backupFiles.firstOrNull { !isSnapshot(it) }
-            if (keep != null) {
+            if (backupId == null && keep != null) {
                 val bContent = content.copy(farm = content.farm.copy(spreadsheetId = keep.id))
                 val bProblems = writeAndVerify(authHeader, keep.id, bContent, SheetSchema.backupMeta(content.farm.farmId, spreadsheetId))
-                if (bProblems.isEmpty()) { backupId = keep.id; tagBackup(authHeader, keep.id, spreadsheetId, backupName); backupNote = "backup updated" }
+                if (bProblems.isEmpty()) { backupId = keep.id; tagBackup(authHeader, keep.id, spreadsheetId, backupName); backupNote = "backup updated (farm tabs only)" }
                 else Log.w(TAG, "backup ${keep.id} not verified: $bProblems")
             }
-            if (backupId == null) {
-                backupId = copyAsBackup(authHeader, spreadsheetId, backupName, "backup")
-                backupNote = if (backupId != null) "new backup made" else "backup could not be made (old backups kept)"
-            }
+            if (backupId == null) backupNote = "backup could not be made (old backups kept)"
 
             // 5) Trash the rest, only now that the sheet and the backup are both verified.
             var trashed = 0
@@ -830,6 +836,9 @@ class SheetsSyncManager(
                 for (f in backupFiles) if (f.id != backupId && trashFile(authHeader, f.id)) trashed++
                 if (snapshotId != null && trashFile(authHeader, snapshotId)) trashed++
             }
+            // 6) The phone's copy of the rest of the backend, read again whole: the controller's readings and the event log.
+            val sensorRows = runCatching { pullSensors(spreadsheetId, overlap = Int.MAX_VALUE / 2) }.getOrDefault(0)
+            runCatching { pullEvents(spreadsheetId)?.let { if (it.isNotEmpty()) db.flockEventDao().insertAll(it) } }
             val from = if (reasons.isEmpty()) "already current" else "from schema $fromSchema"
             logActivity(spreadsheetId, "REPAIR",
                 "Schema ${SheetSchema.VERSION} ($from) · ${content.days.size} day rows · ${merged.recoveredDays} rows recovered from ${backupData.size} backup(s) · " +
@@ -841,6 +850,7 @@ class SheetsSyncManager(
                 if (merged.fromPhone > 0) append(", ${merged.fromPhone} rows sent from the phone")
                 append(", $backupNote")
                 if (trashed > 0) append(", $trashed old file(s) moved to Drive trash")
+                if (sensorRows > 0) append(", $sensorRows controller readings read again")
             })
         } catch (e: Exception) {
             Log.e(TAG, "Repair failed", e)
@@ -1348,6 +1358,9 @@ class SheetsSyncManager(
                     .firstOrNull { !it.isNullOrBlank() } ?: ("Farm " + spreadsheetId.take(6))
                 resolvedFarm = resolvedFarm.copy(farmName = name)
             }
+            // v68: the whole pull goes into the phone in one transaction, and only rows that changed are written — the
+            // screens then see one change instead of one for every row (each one used to rebuild the whole page)
+            db.withTransaction {
             db.farmDao().insertOrUpdateFarm(resolvedFarm)
             db.farmRegistryDao().getFarm(spreadsheetId)?.let { reg ->
                 if (reg.farmName != resolvedFarm.farmName) db.farmRegistryDao().insertOrUpdate(reg.copy(farmName = resolvedFarm.farmName))
@@ -1359,12 +1372,14 @@ class SheetsSyncManager(
             c.flocks.forEach { db.flockDao().insertFlock(it) }
             // --- day rows: the sheet wins for every row it has (hand edits are always picked up), except rows
             //     with a local edit not yet sent ---
-            for (pulled in c.days) {
+            val changedDays = c.days.filter { pulled ->
                 val local = db.dailyDataDao().getDayEntry(spreadsheetId, pulled.flockId, pulled.dayNumber)
-                if (local == null || !local.dirty) db.dailyDataDao().insertOrUpdateDay(pulled)
+                (local == null || !local.dirty) && local != pulled
             }
+            if (changedDays.isNotEmpty()) db.dailyDataDao().insertDailyData(changedDays)
             // --- tasks ---
             c.tasks.forEach { db.taskDao().insertTask(it) }
+            }
             // --- the event log (v58): the other phones' events join this phone's (by id; nothing is overwritten) ---
             runCatching { pullEvents(spreadsheetId)?.let { if (it.isNotEmpty()) db.flockEventDao().insertAll(it) } }
             // --- the controller's readings (v66): written to the sheet by the desktop uploader, read on from the last row ---

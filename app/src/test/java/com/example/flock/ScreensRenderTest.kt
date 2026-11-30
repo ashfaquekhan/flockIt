@@ -47,6 +47,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import com.example.flock.data.DailyDataEntity
 import com.example.flock.data.FarmEntity
 import com.example.flock.data.FarmRegistryEntity
@@ -80,7 +81,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class ScreensRenderTest {
-    init { com.example.flock.ui.screens.OutputThreads.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined }
+    init { com.example.flock.ui.screens.OutputThreads.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined; com.example.flock.ui.screens.OutputThreads.settleMs = 0 }
     @get:Rule val rule = createComposeRule()
 
     private val farm = FarmEntity(spreadsheetId = "t", farmName = "Maa Tarini Farm", feedBagKg = 50.0, feederLines = 4, feederLineBags = 3,
@@ -226,6 +227,19 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(900)
         assertEquals(before.value, rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top.value, 40f)
     }
+    /** v68: the farm window shows the controller's reading for the time shown (house air, ventilation, heaters, settings). */
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun theWindowShowsTheController() {
+        val now = System.currentTimeMillis() / 1000
+        val rs = listOf(com.example.flock.data.SensorReadingEntity("S", now - 60, "ok", flockId = flock.flockId, avgTemp = 29.4, targetTemp = 28.0,
+            feltTemp = 28.6, chill = 0.8, humidity = 66.0, targetHum = 60.0, heaterOn = 0, heaters = "-", ventLevel = 4, onSec = 60, cycleSec = 300, fans = "1 3"))
+        shoot("output_controller") { Dash(1) {
+            val r = rows(11)
+            OutputScreen(flock, farm, r.last(), r, FeedStockSummary(0.0, 0.0, 0.0, emptyMap()), feedTypes, weather, hourly(), true, {},
+                weatherOn = true, sensors = rs, latestSensor = rs.last())
+        } }
+        rule.onNodeWithTag("coop_controller", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("RH set", substring = true, useUnmergedTree = true)[0].assertExists()
+    }
     @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun outputLong() = shoot("output_long") { output() }
     /** One view, no folds: the window, the time card, the flock table, then the feed. */
     @Config(qualifiers = "w360dp-h3600dp-xhdpi") @Test fun outputOne() = shoot("output_one") { output() }
@@ -242,12 +256,12 @@ class ScreensRenderTest {
         } }
         rule.mainClock.advanceTimeBy(1200)
         // v53: the farm's order — birds (window, seven numbers, radar), feed and floor, air, lifting, water, graphs — each with its farm view
-        listOf("glance", "radar_birds", "time_rail", "section_tabs", "feed_conclusion", "space_why", "coop_layers", "coop_facts",
+        listOf("glance", "time_rail", "section_tabs", "feed_conclusion", "space_why", "coop_layers", "coop_facts",
             "tile_live", "tile_cv", "tile_pans", "tile_barricades", "farm_iso_feed", "farm_iso_air", "meat_bar", "tile_water",
             "walk_feed", "walk_water", "chart", "flock_book").forEach { rule.onNodeWithTag(it).assertExists() }
         listOf("jump_birds", "jump_feed", "jump_air", "jump_lift", "jump_water", "jump_graphs").forEach { rule.onNodeWithTag(it).assertExists() }
         // gone by request: the other radars, the feeding log, the nipple-line drawing, the named birds, the old walk and floor cards
-        listOf("radar_feed", "radar_air", "radar_floor", "feed_log", "nipple_view", "plan_step_0", "farm_iso_water", "space_by_auto",
+        listOf("radar_birds", "radar_feed", "radar_air", "radar_floor", "dial_note", "feed_log", "nipple_view", "plan_step_0", "farm_iso_water", "space_by_auto",
             "chart_cursor", "chart_window").forEach {
             assertTrue(it, rule.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty()) }
         assertTrue(rule.onAllNodesWithText("Pip").fetchSemanticsNodes().isEmpty())
@@ -482,6 +496,18 @@ class ScreensRenderTest {
         rule.onAllNodesWithText("Day clock")[0].assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_tasks_clock.png")
     }
+    /** v68: the controller's marker beside the weather: green and its age while readings come, red once they stop. */
+    @Config(qualifiers = "w360dp-h260dp-xhdpi") @Test fun theSensorMarkSaysWhetherTheControllerIsConnected() {
+        val now = System.currentTimeMillis() / 1000
+        var s by androidx.compose.runtime.mutableStateOf(com.example.flock.data.SensorReadingEntity("S", now - 120, "ok", avgTemp = 27.0))
+        rule.setContent { MyApplicationTheme { TopFlockBar(farm.farmName, flock, 11, 20, "30 Sep 2026", lock, weather, "synced", {}, {}, {}, {}, {}, sensor = s) } }
+        rule.onNodeWithTag("sensor_mark").assertExists()
+        rule.onNodeWithContentDescription("Controller connected, last reading 2m ago", substring = true).assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/top_bar_sensor.png")
+        s = com.example.flock.data.SensorReadingEntity("S", now - 3 * 3600, "ok", avgTemp = 27.0)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Controller not connected, last reading 3h ago", substring = true).assertExists()
+    }
     /** The day slider is one piece — its track carries the periods — and it still chooses a day by tap, drag or an accessibility action. */
     @Config(qualifiers = "w360dp-h260dp-xhdpi") @Test fun daySliderChoosesADay() {
         var picked = -1
@@ -523,20 +549,16 @@ class ScreensRenderTest {
         rule.onNodeWithTag("save_confirm").assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/screen_entry_save_time.png")
     }
-    /** A dial turned by hand holds for 30 seconds, then the dials go back to the weather. */
-    @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun dialsGoBackToTheWeather() {
+    /** v68: the Fans view has the house and its fans only: the "Fans for the air outside" card with its dials is gone. */
+    @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun noOutsideAirDials() {
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { output() } }
         rule.mainClock.advanceTimeBy(800)
-        // the dials are under the Fans view of the air section
         rule.onNodeWithTag("air_view_fans").performClick()
         rule.mainClock.advanceTimeBy(800)
-        rule.onAllNodesWithText("The weather at the farm now · turn a dial to try another")[0].assertExists()
-        rule.onAllNodesWithText("+")[0].performClick()
-        rule.mainClock.advanceTimeBy(1500)
-        assertTrue(rule.onAllNodesWithText("Set by hand", substring = true).fetchSemanticsNodes().isNotEmpty())
-        rule.mainClock.advanceTimeBy(31_000)
-        rule.onAllNodesWithText("The weather at the farm now · turn a dial to try another")[0].assertExists()
+        rule.onNodeWithTag("fan_bank").assertExists()
+        assertTrue(rule.onAllNodesWithText("Fans for the air outside").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("dial_note").fetchSemanticsNodes().isEmpty())
     }
     /** System text at 130 %: nothing may break mid-word. */
     @Config(qualifiers = "w360dp-h11000dp-xhdpi") @Test fun outputLongBigText() = shoot("output_long_bigtext") {
@@ -695,6 +717,11 @@ class ScreensRenderTest {
         rule.onNodeWithTag("ctl_gps", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("ctl_chart", useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText("at 15:00", substring = true)[0].assertExists()
+        // v68: the three large readings; the single sensors are kept in the sheet, not shown
+        listOf("ctl_hero", "ctl_felt", "ctl_rh", "ctl_vent", "ctl_cycle", "ctl_heat", "ctl_age", "ctl_birds").forEach {
+            rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
+        assertTrue(rule.onAllNodesWithTag("ctl_sensors", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("T1", substring = true).fetchSemanticsNodes().isEmpty())
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_controller.png")
     }
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun aClosedBatchTakesNoEntry() {

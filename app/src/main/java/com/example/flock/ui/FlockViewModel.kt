@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -427,7 +428,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
             // Collect DailyData
             launch {
-                repository.getDailyDataFlow(spreadsheetId, flockId).collect { rows ->
+                repository.getDailyDataFlow(spreadsheetId, flockId).distinctUntilChanged().collect { rows ->
                     _dailyRows.value = rows
                     _currentDayEntry.value = rows.firstOrNull { it.dayNumber == _selectedDay.value }
                     updateLockStatus()

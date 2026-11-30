@@ -165,6 +165,8 @@ fun OutputScreen(
     // v66: the day's numbers are worked out off the screen's thread; until they are ready the day before stays on the
     // screen (with a thin bar at the top), so moving through the days never freezes it
     val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn) {
+        // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
+        if (value != null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
             OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn).warm()
         }
@@ -240,6 +242,17 @@ fun OutputScreen(
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runs.forEach { com.example.flock.models.ModelStore.record(ctx, it) } }
         }
     }
+    // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel
+    // the house as the controller measures it, and its numbers are shown on the window
+    val batchSensors = remember(sensors, flock?.flockId) { readingsOfBatch(sensors, flock?.flockId).first }
+    val ctl = remember(batchSensors, viewMs) {
+        readingAt(batchSensors, viewMs / 1000)?.takeIf { kotlin.math.abs(it.epoch - viewMs / 1000) <= CONTROLLER_STALE_S }
+    }
+    val ctlNow = ctl?.let { r ->
+        ControllerNow(r.avgTemp, r.targetTemp, r.humidity, r.targetHum, r.feltTemp, r.ventLevel, r.heaterOn, r.fans,
+            java.time.Instant.ofEpochSecond(r.epoch).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) },
+            live = latestSensor != null && System.currentTimeMillis() / 1000 - latestSensor.epoch <= CONTROLLER_STALE_S)
+    }
     val coop = CoopInput(
         age = d.day, meanG = view.weightG.takeIf { d.vk != ValueKind.PRESENT } ?: d.bw, cvPct = d.cvEst?.coerceIn(3.0, 20.0), live = d.live, entry = d.entryBirds, stage = d.stage, light = light, feeder = feeder,
         zoneId = zone, airC = air?.air?.tempC ?: entry.tempIdeal, rhPct = air?.air?.rhPct ?: entry.rhIdeal, feelsC = air?.r?.feltC ?: d.plan.comfort,
@@ -257,8 +270,12 @@ fun OutputScreen(
         densityKgFt2 = d.live * d.bwNow / 1000.0 / d.areaInUseFt2, cvEstimated = !d.cvMeasured, compact = false,
         hungry = needsNow.hungry, thirsty = needsNow.thirsty, panting = needsNow.panting,
         atMs = if (live) null else viewMs, ft2PerBird = d.space.ft2PerBird, roam = d.roam,
-        map = houseMap, facts = emptyList()
-    )
+        map = houseMap, facts = emptyList(), controller = ctlNow
+    ).let { c ->
+        if (ctl == null) c else c.copy(airC = ctl.avgTemp ?: c.airC, rhPct = ctl.humidity ?: c.rhPct, feelsC = ctl.feltTemp ?: c.feelsC,
+            chillC = ctl.chill ?: c.chillC, heatLoadC = (ctl.feltTemp ?: ctl.avgTemp)?.let { it - d.plan.comfort } ?: c.heatLoadC,
+            airFrom = "the controller")
+    }
     var confirmClose by remember { mutableStateOf(false) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -286,7 +303,8 @@ fun OutputScreen(
         Anchored("birds") {
             Coop3D(coop.copy(feedTimes = d.modelFeedTimes(d.feedOptions[feedPick.coerceIn(0, d.feedOptions.size - 1)].feedings)))
             BirdsSection(d, view, entryHHmm, live, { pinned = null }, hour)
-            AlertList(d.allAlerts)
+            // v68: only what needs doing (the important alerts), in short words
+            AlertList(d.allAlerts.filter { it.level >= 2 })
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { FeedSection(d, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) }
@@ -691,4 +709,6 @@ fun dayRecord(d: OutputData, flockId: String, atMs: Long): com.example.flock.mod
 /** Where the Output page works its numbers out (v66): off the screen's thread; tests set an immediate dispatcher. */
 object OutputThreads {
     @Volatile var dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
+    /** how long a burst of changes is waited out before the page is worked out again (tests: 0) */
+    @Volatile var settleMs: Long = 60
 }

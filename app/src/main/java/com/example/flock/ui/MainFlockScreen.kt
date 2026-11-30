@@ -176,7 +176,8 @@ fun MainFlockScreen(
                 onFarmClick = onNavFarms,
                 onFlockClick = onNavFlocks,
                 onWeatherClick = { viewModel.openWeatherForecast() },
-                lastDay = lastDay
+                lastDay = lastDay,
+                sensor = latestSensor
             )
         },
         bottomBar = {

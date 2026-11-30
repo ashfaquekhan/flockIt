@@ -784,7 +784,11 @@ class FlockRepository(
         if (ensureDayRows(flock, farm.timeZone, rows)) rows = dailyDataDao.getDailyDataList(spreadsheetId, flockId).sortedBy { it.dayNumber }
 
         val kgOf = feedTypeDao.getFeedTypes(spreadsheetId).associate { it.code to it.bagKg }
-        dailyDataDao.insertDailyData(FlockCalc.compute(flock, farm, config, rows, kgOf))
+        // v68: only the rows whose worked-out values changed are written (an unchanged flock writes nothing, so the
+        // screens are not told to rebuild)
+        val before = rows.associateBy { it.dayNumber }
+        val changed = FlockCalc.compute(flock, farm, config, rows, kgOf).filter { it != before[it.dayNumber] }
+        if (changed.isNotEmpty()) dailyDataDao.insertDailyData(changed)
     }
 
     suspend fun getFeedStockSummary(spreadsheetId: String, flockId: String): FeedStockSummary = withContext(Dispatchers.IO) {

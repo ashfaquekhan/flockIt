@@ -279,7 +279,6 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
         ColourKey(listOf(kindColor(P) to "entered " + (entryHHmm ?: "—"), kindColor(PR) to "projected " + view.hhmm,
             kindColor(C) to "company", com.example.ui.theme.ValueOwn to "own curve", kindColor(I) to "ideal (Ross)"))
         LineList(lines)
-        BirdRadar(d, view)
     }
 }
 
@@ -608,12 +607,10 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
         FarmIso(iso, iv, zoomable = false, layer = layer)
         if (iv == IsoView.FANS) FanBank(iso)
         if (layer != null && map != null) LayerKey(map, layer)
-        Text("No sensors yet · projected from the weather and the flock", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+        Text("Modelled · projected from the weather and the flock (the controller's own readings are in the card above)", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
         LineList(lines)
         if (view == "litter") LitterSideView(l, d.litterTemp.second)
     }
-    // the fans for another outside temperature: turn the dials (fans view)
-    if (view == "fans") VentSection(d, hour)
 }
 
 /** The fans on the end wall, numbered, those running now lit — in the order the controller starts them. */
