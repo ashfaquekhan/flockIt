@@ -517,7 +517,7 @@ private fun MeatShares(m: com.example.flock.data.FlockCalc.Mass, liveKind: Value
  */
 @Composable
 fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNeeds.State, weatherOn: Boolean, onWeatherOn: (Boolean) -> Unit,
-               map: com.example.flock.models.HouseMap.Field?) {
+               map: com.example.flock.models.HouseMap.Field?, ctl: com.example.flock.data.SensorReadingEntity? = null) {
     var view by rememberSaveable { mutableStateOf("air") }
     val iv = when (view) { "fans" -> IsoView.FANS; "pads" -> IsoView.PADS; "litter" -> IsoView.LITTER; else -> IsoView.AIR }
     val layer = when (iv) { IsoView.AIR -> com.example.flock.models.HouseMap.Layer.HEAT; IsoView.LITTER -> com.example.flock.models.HouseMap.Layer.LITTER; else -> null }
@@ -574,10 +574,18 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             PLine("Caked floor", v(l.cakedPct, 1, PR), "%", rangeTrend(l.cakedPct, null, 20.0), ideal = 0.0, actual = l.cakedPct, max = 20.0)
         )
         else -> buildList {
-            add(PLine("Temperature", v(h?.air?.tempC ?: e.tempIdeal, 1, if (h != null) PR else I), "°C", rangeTrend(h?.air?.tempC, e.tempMin, e.tempMax),
-                ideal = e.tempIdeal, actual = h?.air?.tempC, min = e.tempMin, max = e.tempMax, sensor = true))
-            add(PLine("Humidity", v(h?.air?.rhPct ?: e.rhIdeal, 1, if (h != null) PR else I), "%", rangeTrend(h?.air?.rhPct, e.rhMin, e.rhMax),
-                ideal = e.rhIdeal, actual = h?.air?.rhPct, min = e.rhMin, max = e.rhMax, sensor = true))
+            // v70: the house's temperature and humidity are measured, never projected: the controller's reading at the time
+            // shown (green), or "—" when there is none; the ideal, the min and the max with their bar either way
+            fun at(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(farmZone(d.farm)).let { String.format("%02d:%02d", it.hour, it.minute) }
+            val ctlT = ctl?.avgTemp; val ctlRh = ctl?.humidity
+            add(PLine("Temperature", if (ctlT != null) v(ctlT, 1, P) else vt("—", NE), "°C", rangeTrend(ctlT, e.tempMin, e.tempMax),
+                ideal = e.tempIdeal, actual = ctlT, min = e.tempMin, max = e.tempMax, tag = "air_temp",
+                sub = if (ctl != null) "controller ${at(ctl.epoch)}" + (ctl.targetTemp?.let { " · set " + Fmt.n(it, 1) } ?: "") else "no sensor reading",
+                subKind = if (ctl != null) P else null))
+            add(PLine("Humidity", if (ctlRh != null) v(ctlRh, 0, P) else vt("—", NE), "%", rangeTrend(ctlRh, e.rhMin, e.rhMax),
+                ideal = e.rhIdeal, actual = ctlRh, min = e.rhMin, max = e.rhMax, dec = 0, tag = "air_rh",
+                sub = if (ctl != null) "controller ${at(ctl.epoch)}" + (ctl.targetHum?.let { " · set " + Fmt.n(it, 0) } ?: "") else "no sensor reading",
+                subKind = if (ctl != null) P else null))
             add(PLine("Birds feel", v(h?.r?.feltC, 1, PR), "°C", h?.r?.feltC?.let { trendOf(it, d.plan.comfort, Better.CLOSER) },
                 refs = listOf("ideal " + Fmt.n(d.plan.comfort, 1) to kindColor(I)), sub = h?.r?.state?.label ?: "weather off"))
             add(PLine("Air speed", v(fpm, 1, PR), "ft/min", rangeTrend(fpm, null, maxAir), actual = fpm, max = maxAir, sensor = true))

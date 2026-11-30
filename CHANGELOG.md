@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v70 — 2026-11-30 · The house's temperature and humidity are measured, never projected; the controller's numbers with ideal, min, max and their bars · no DB change · no sheet layout change
+- **Air → Temperature and Humidity show the controller's reading** at the time on the rail (green, "controller 22:18 ·
+  set 33.4"), with the ideal, the min, the max and the range bar. With no reading they show **"—"** and "no sensor
+  reading" — the ranges stay, nothing is projected. Before, these two lines showed the model's projection from the
+  weather (amber), which a house's air cannot really be known from.
+- **The Controller card's house temperature, humidity and birds feel** are now lines like every other number on the
+  page: the value, ideal, min and max (birds feel: against the comfort temperature) with the bar, and the controller's
+  own setting under it. The rest of the card (ventilation, heaters, fans …) is unchanged.
+- The model still works out the house air from the weather inside (the birds' behaviour, the feed and water effects,
+  the house map); it is no longer shown as the house's temperature or humidity.
+
 ## v69 — 2026-11-30 · Farm alarms (controller offline, house too cold / too hot), one clear air chip in the top bar · no DB change · no sheet layout change (the Sensors tab gains GpsSpread and GpsModels from the uploader)
 - **Farm alarms, on every phone with FlockIt.** Once a farm has controller readings, a farm watch runs (also with the
   app closed, and again after the phone restarts): every minute it reads the newest rows of the Sensors tab and rings

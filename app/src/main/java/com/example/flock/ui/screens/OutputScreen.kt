@@ -314,7 +314,7 @@ fun OutputScreen(
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
             if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone)
-            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap)
+            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl)
         }
         // 5. water, 6. the graphs, the trends and the book
         Anchored("water") { WaterSection(d, needsNow, onFarmChange, view) }

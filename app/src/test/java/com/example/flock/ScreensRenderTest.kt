@@ -238,6 +238,10 @@ class ScreensRenderTest {
                 weatherOn = true, sensors = rs, latestSensor = rs.last())
         } }
         rule.onNodeWithTag("coop_controller", useUnmergedTree = true).assertExists()
+        // v70: the Air section's temperature and humidity are the controller's (measured), not projected
+        rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodesWithText("controller", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+        rule.onAllNodesWithText("29.4", substring = true, useUnmergedTree = true)[0].assertExists()
         rule.onAllNodesWithText("RH set", substring = true, useUnmergedTree = true)[0].assertExists()
     }
     @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun outputLong() = shoot("output_long") { output() }
@@ -550,6 +554,14 @@ class ScreensRenderTest {
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/screen_entry_save_time.png")
     }
     /** v68: the Fans view has the house and its fans only: the "Fans for the air outside" card with its dials is gone. */
+    /** v70: without a controller reading the house temperature and humidity show "—" (nothing projected), with their ranges. */
+    @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun houseAirIsNeverProjected() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { MyApplicationTheme { output() } }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
+        assertEquals(2, rule.onAllNodesWithText("no sensor reading", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
     @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun noOutsideAirDials() {
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { output() } }
@@ -718,7 +730,7 @@ class ScreensRenderTest {
         rule.onNodeWithTag("ctl_chart", useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText("at 15:00", substring = true)[0].assertExists()
         // v68: the three large readings; the single sensors are kept in the sheet, not shown
-        listOf("ctl_hero", "ctl_felt", "ctl_rh", "ctl_vent", "ctl_cycle", "ctl_heat", "ctl_age", "ctl_birds").forEach {
+        listOf("ctl_temp", "ctl_felt", "ctl_rh", "ctl_vent", "ctl_cycle", "ctl_heat", "ctl_age", "ctl_birds").forEach {
             rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
         assertTrue(rule.onAllNodesWithTag("ctl_sensors", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("T1", substring = true).fetchSemanticsNodes().isEmpty())

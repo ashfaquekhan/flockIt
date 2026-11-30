@@ -98,6 +98,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O114 | Alarms are answered per phone | Attended or Snooze quiets the phone it is tapped on; the other phones keep ringing until answered there. Sharing "attended by …" through the sheet is a next step. |
 | O115 | The alarms poll the sheet once a minute | Each phone reads the Sensors tab every minute while a farm has a controller (one small request; a wake lock keeps the minute a minute). An alarm can come up to ~1 min after the uploader's row. Instant alarms would need a push service (Firebase) sent by the uploader. |
 | O116 | "Colder / hotter than set" uses the controller's own set temperature | The margins (3 °C under, 6 °C over) were read from the request "low below 3 degrees, high above 6 degrees" as distances from the set temperature; they are settings. |
+| O117 | Other in-house values are still modelled | Birds feel (without a controller reading), air speed, static pressure, CO₂, ammonia, litter and the house map are still worked out from the weather and the flock (amber, or "sensor —"). The house temperature and humidity are now measured-only (v70). Say which others should become measured-only too. |
+| O118 | The models still use the modelled house air when the controller's reading is there | O103: the controller's temperature and humidity are shown and drive the farm window's birds, but the feed/water effects and the house map still use the air worked out from the weather. |
 | O51 | "Comfortable" density on hot days (30 / 34 kg/m²) is a rule of thumb | From heat-stress guidance; the farm's cap (39 kg/m²) stays the most. Say if the company uses other figures. |
 | O68 | Clashes are found for day entries only | Farm settings, flocks, tasks and feed types still go by the later save, and are not sent in the background (they are sent with the next save). |
 | O69 | The background sender needs Google sign-in to renew by itself | It uses the account signed in on the phone; if Google wants the sign-in confirmed again, it waits until FlockIt is opened. |
@@ -120,6 +122,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v70 | The house temperature and humidity were shown as projections | The Air lines showed the model's house air from the weather; a house's air can only be measured | The controller's reading, or "—" with the ranges; never projected |
 | v69 (uploader) | The board connection dropped every few minutes | The old farm_client.py was still running beside the uploader: both wrote the same state file and took board slots | One collector at a time (lock); state saves retry and never drop the connection |
 | v68 | The page loaded slowly after a refresh | Every synced day row was written on its own and each write rebuilt the whole Output page; working out the flock rewrote every row even when nothing changed | One transaction, changed rows only, same rows ignored, bursts waited out |
 | v68 | The app lagged everywhere | The farm window moved and drew its birds every frame even off screen | Paused while off screen |

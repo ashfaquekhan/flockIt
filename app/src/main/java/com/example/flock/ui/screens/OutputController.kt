@@ -78,9 +78,8 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
     val (readings, elsewhere) = readingsOfBatch(all, d.flock?.flockId)
     val r = readingAt(readings, viewMs / 1000)
     fun hhmm(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
-    val meas = kindColor(P); val setC = kindColor(I)
+    val meas = kindColor(P)
     val dim = Color.White.copy(alpha = 0.6f)
-    val num = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
     val small = MaterialTheme.typography.labelMedium
     SectionCard(GIcon.CONTROL, "Controller", "controller") {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("controller_link")) {
@@ -100,19 +99,21 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
         }
         Text("reading at ${hhmm(r.epoch)}" + if (r.status == "partial") " · part of this cycle lost, last good values" else "",
             style = MaterialTheme.typography.labelSmall, color = if (r.status == "partial") TrendAverage else dim)
-        // the three that matter most, large
-        Row(Modifier.fillMaxWidth().testTag("ctl_hero")) {
-            @Composable fun Big(name: String, value: String, under: String?, underColor: Color, tag: String) {
-                Column(Modifier.weight(1f).testTag(tag), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(name, style = small, color = Color.White)
-                    Text(value, style = num, color = meas, maxLines = 1)
-                    Text(under ?: " ", style = MaterialTheme.typography.labelSmall, color = underColor, maxLines = 1)
-                }
-            }
-            Big("House", r.avgTemp?.let { Fmt.n(it, 1) + "°" } ?: "—", r.targetTemp?.let { "set " + Fmt.n(it, 1) + "°" }, setC, "ctl_temp")
-            Big("Humidity", r.humidity?.let { Fmt.n(it, 0) + "%" } ?: "—", r.targetHum?.let { "set " + Fmt.n(it, 0) + "%" }, setC, "ctl_rh")
-            Big("Birds feel", r.feltTemp?.let { Fmt.n(it, 1) + "°" } ?: "—", r.chill?.let { "chill " + Fmt.n(it, 1) + "°" }, meas, "ctl_felt")
-        }
+        // v70: the three that matter most as the page's other numbers are shown — the value, the ideal, the min and the
+        // max with the range bar — and the controller's own setting under it
+        val e = d.e
+        LineList(listOf(
+            PLine("House temp", r.avgTemp?.let { v(it, 1, P) } ?: vt("—", NE), "°C", rangeTrend(r.avgTemp, e.tempMin, e.tempMax),
+                ideal = e.tempIdeal, actual = r.avgTemp, min = e.tempMin, max = e.tempMax,
+                sub = r.targetTemp?.let { "controller set " + Fmt.n(it, 1) }, subKind = I, tag = "ctl_temp"),
+            PLine("Humidity", r.humidity?.let { v(it, 0, P) } ?: vt("—", NE), "%", rangeTrend(r.humidity, e.rhMin, e.rhMax),
+                ideal = e.rhIdeal, actual = r.humidity, min = e.rhMin, max = e.rhMax, dec = 0,
+                sub = r.targetHum?.let { "controller set " + Fmt.n(it, 0) }, subKind = I, tag = "ctl_rh"),
+            PLine("Birds feel", r.feltTemp?.let { v(it, 1, P) } ?: vt("—", NE), "°C", r.feltTemp?.let { trendOf(it, d.plan.comfort, Better.CLOSER) },
+                ideal = d.plan.comfort, actual = r.feltTemp, dec = 1, better = Better.CLOSER, idealText = Fmt.n(d.plan.comfort, 1),
+                refs = listOf("ideal " + Fmt.n(d.plan.comfort, 1) to kindColor(I)),
+                sub = r.chill?.let { "chill " + Fmt.n(it, 1) }, subKind = P, tag = "ctl_felt"),
+        ))
         Canvas(Modifier.fillMaxWidth().height(1.dp)) { drawRect(Color.White.copy(alpha = 0.12f)) }
         // the rest, two to a row: name in white, number in its colour
         val heat = when (r.heaterOn) { 1 -> "on" + (r.heaters.takeIf { it.isNotBlank() && it != "-" }?.let { " · $it" } ?: ""); 0 -> "off"; else -> "—" }
