@@ -232,8 +232,14 @@ fun OutputScreen(
             ?: entry.updatedAt.takeIf { it > 0 && entry.savedGroups().isNotEmpty() }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }
                 ?.takeIf { it.toLocalDate() == dayDate }?.let { String.format("%02d:%02d", it.hour, it.minute) }
     }
+    // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel
+    // the house as the controller measures it, and its numbers are shown on the window
+    val batchSensors = remember(sensors, flock?.flockId) { readingsOfBatch(sensors, flock?.flockId).first }
+    val ctl = remember(batchSensors, viewMs) {
+        readingAt(batchSensors, viewMs / 1000)?.takeIf { kotlin.math.abs(it.epoch - viewMs / 1000) <= CONTROLLER_STALE_S }
+    }
     // the house floor place by place at the time shown (the model suite's house map)
-    val houseMap = remember(d, hour) { houseMapOf(d, hour, com.example.flock.models.ModelStore.params(ctx)) }
+    val houseMap = remember(d, hour, ctl) { houseMapOf(d, hour, com.example.flock.models.ModelStore.params(ctx), ctl) }
     // kept for the long-term data: the house map's run and the day's inputs and projections (one line each a day)
     androidx.compose.runtime.LaunchedEffect(flockKey, d.day, isToday) {
         if (isToday && flock != null) {
@@ -241,12 +247,6 @@ fun OutputScreen(
             val runs = listOf(houseMap.record(flockKey, d.day, t), dayRecord(d, flockKey, t))
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runs.forEach { com.example.flock.models.ModelStore.record(ctx, it) } }
         }
-    }
-    // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel
-    // the house as the controller measures it, and its numbers are shown on the window
-    val batchSensors = remember(sensors, flock?.flockId) { readingsOfBatch(sensors, flock?.flockId).first }
-    val ctl = remember(batchSensors, viewMs) {
-        readingAt(batchSensors, viewMs / 1000)?.takeIf { kotlin.math.abs(it.epoch - viewMs / 1000) <= CONTROLLER_STALE_S }
     }
     val ctlNow = ctl?.let { r ->
         ControllerNow(r.avgTemp, r.targetTemp, r.humidity, r.targetHum, r.feltTemp, r.ventLevel, r.heaterOn, r.fans,
@@ -314,7 +314,7 @@ fun OutputScreen(
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
             if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone)
-            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl)
+            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
         // 5. water, 6. the graphs, the trends and the book
         Anchored("water") { WaterSection(d, needsNow, onFarmChange, view) }
@@ -672,19 +672,27 @@ fun Anchored(key: String, content: @Composable () -> Unit) {
 
 
 /** The house map's inputs for the hour shown: the barricades and lines, the birds, the house air and fans, the litter, the weather. */
-fun houseMapOf(d: OutputData, hour: Int, params: com.example.flock.models.ModelParams = com.example.flock.models.ModelParams.DEFAULTS): com.example.flock.models.HouseMap.Field {
+fun houseMapOf(d: OutputData, hour: Int, params: com.example.flock.models.ModelParams = com.example.flock.models.ModelParams.DEFAULTS,
+               ctl: com.example.flock.data.SensorReadingEntity? = null): com.example.flock.models.HouseMap.Field {
     val h = d.envAt(hour)
     val sky = d.env?.at(hour)
     val fans = h?.fans ?: d.minLevel.avgFans
     val lines = d.lineOrder.withIndex()
+    // v71: with a controller reading the map's level is the house as measured (its air, its fans' air); the spread over
+    // the floor stays the model's
+    val houseC = ctl?.avgTemp ?: h?.air?.tempC ?: d.e.tempIdeal
+    val houseRh = ctl?.humidity ?: h?.air?.rhPct ?: d.e.rhIdeal
+    val airCfm = ctl?.airM3h?.let { it * com.example.flock.domain.Ventilation.M3H_TO_CFM } ?: (fans * d.fanCfm)
+    val litter = litterOf(d, hour, ctl)
     return com.example.flock.models.HouseMap.field(com.example.flock.models.HouseMap.In(
         lengthFt = d.farm.usableLengthFt, widthFt = d.farm.usableWidthFt, penStartFt = d.penStartFt, penEndFt = d.barricadeFtNow,
         drinkerYFt = lines.filter { it.value == 'D' }.map { (it.index + 0.5) * d.lineGapFt },
         feederYFt = lines.filter { it.value == 'F' }.map { (it.index + 0.5) * d.lineGapFt },
         live = d.live, avgKg = d.bwNow / 1000.0,
-        houseC = h?.air?.tempC ?: d.e.tempIdeal, houseRh = h?.air?.rhPct ?: d.e.rhIdeal,
-        airCfm = fans * d.fanCfm, tunnel = fans > d.minLevel.avgFans * 1.5 + 0.5, comfortC = d.plan.comfort,
-        litterMoistPct = litterOf(d, hour).moisturePct,
+        houseC = houseC, houseRh = houseRh,
+        airCfm = airCfm, tunnel = airCfm > d.minLevel.avgFans * d.fanCfm * 1.5 + 0.5 * d.fanCfm, comfortC = d.plan.comfort,
+        litterMoistPct = litter.moisturePct, litterWarmC = litter.tempC - houseC, floorLowC = d.litterTemp.first, floorHighC = d.litterTemp.third,
+        measured = ctl?.avgTemp != null,
         densityIdeal = d.space.targetKgM2, densityMost = d.farm.densityCapDefault, rhIdeal = d.e.rhMax, rhMost = d.e.rhMax + 10,
         sources = com.example.flock.models.Sources(sky?.outC, sky?.outRh), params = params))
 }

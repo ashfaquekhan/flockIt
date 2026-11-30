@@ -54,6 +54,30 @@ class SensorsTest {
         assertTrue(SheetSchema.parseSensors("S", null, null, 2).isEmpty())
     }
 
+    /** v71: the ventilation rules against their published examples. */
+    @Test fun ventilationFollowsThePublishedRules() {
+        val V = com.example.flock.domain.Ventilation
+        // Auburn: 5,000 cfm needed from 30,000 cfm of fans on a 5-minute timer = 50 s on
+        assertEquals(50.0, V.idealOnSec(5000.0, 30000.0, 300), 1e-9)
+        // the Poultry Site example: 2,400 cfm from 20,000 cfm = 12 % = 36 s of 300
+        assertEquals(36.0, V.idealOnSec(2400.0, 20000.0, 300), 1e-9)
+        assertEquals(300.0, V.idealOnSec(50000.0, 20000.0, 300), 1e-9)              // cannot: the whole cycle
+        // the controller's time-averaged air back to its fans' capacity: 6,727 m³/h at 30 s of 330 s
+        assertEquals(6727 * V.M3H_TO_CFM * 11, V.capacityCfm(6727.0, 30, 330)!!, 1e-6)
+        assertEquals(6727 * V.M3H_TO_CFM, V.capacityCfm(6727.0, 330, 330)!!, 1e-6)  // running: as reported
+        assertNull(V.capacityCfm(null, 30, 330))
+        // Stull (2011): 20 °C at 50 % RH has a wet bulb of 13.7 °C
+        assertEquals(13.7, V.wetBulbC(20.0, 50.0), 0.1)
+        assertEquals(35.0 - 0.75 * (35.0 - V.wetBulbC(35.0, 40.0)), V.padAirC(35.0, 40.0), 1e-9)
+        // pads: not under 28 °C in the house, not at night, little use in humid air, useful in a hot dry afternoon
+        assertEquals(com.example.flock.domain.Ventilation.Pads.NOT_NEEDED, V.padAdvice(26.0, 35.0, 40.0, 14).pads)
+        assertEquals(com.example.flock.domain.Ventilation.Pads.NIGHT, V.padAdvice(31.0, 30.0, 60.0, 22).pads)
+        assertEquals(com.example.flock.domain.Ventilation.Pads.LITTLE_USE, V.padAdvice(31.0, 30.0, 95.0, 14).pads)
+        assertEquals(com.example.flock.domain.Ventilation.Pads.USEFUL, V.padAdvice(31.0, 36.0, 35.0, 14).pads)
+        // litter (Dunlop 2016): air drier than 95 % RH takes water from it
+        assertEquals(25.0, V.litterDrying(70.0), 1e-9); assertTrue(V.litterDrying(97.0) < 0)
+    }
+
     /** v69: the farm alarms — offline after 5 minutes, colder than set by 3 °C, hotter by 6 °C; Attended and Snooze. */
     @Test fun theFarmAlarmsRingAndAreAnswered() {
         val A = com.example.flock.notify.FarmAlarms

@@ -517,84 +517,126 @@ private fun MeatShares(m: com.example.flock.data.FlockCalc.Mass, liveKind: Value
  */
 @Composable
 fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNeeds.State, weatherOn: Boolean, onWeatherOn: (Boolean) -> Unit,
-               map: com.example.flock.models.HouseMap.Field?, ctl: com.example.flock.data.SensorReadingEntity? = null) {
+               map: com.example.flock.models.HouseMap.Field?, ctl: com.example.flock.data.SensorReadingEntity? = null,
+               dayCtl: List<com.example.flock.data.SensorReadingEntity> = emptyList()) {
     var view by rememberSaveable { mutableStateOf("air") }
-    val iv = when (view) { "fans" -> IsoView.FANS; "pads" -> IsoView.PADS; "litter" -> IsoView.LITTER; else -> IsoView.AIR }
+    if (view == "pads") view = "air"          // v71: the pads are in the air view
+    val iv = when (view) { "fans" -> IsoView.FANS; "litter" -> IsoView.LITTER; else -> IsoView.AIR }
     val layer = when (iv) { IsoView.AIR -> com.example.flock.models.HouseMap.Layer.HEAT; IsoView.LITTER -> com.example.flock.models.HouseMap.Layer.LITTER; else -> null }
     val iso = remember(d, hour, map) { isoFarmOf(d, d.feedPattern, d.penStartFt, d.barricadeFtNow, false, hour, map) }
     val e = d.e
     val h = d.envAt(hour)
     val sky = d.env?.at(hour)
-    val l = remember(d, hour) { litterOf(d, hour) }
+    val l = remember(d, hour, ctl) { litterOf(d, hour, ctl) }
     val fans = h?.fans ?: d.minLevel.avgFans
     val fpm = d.airFpm(fans)
     val lv = d.minLevel
     val live = d.liveSafe.toDouble()
     val out = d.outsideHours.getOrNull(hour.coerceIn(0, 23))
-    val padNow = remember(d, hour) { out?.let { d.sim(it.second, it.third, hour) } }
-    val hot = d.scenarios.last().state
     // the weather at the farm: hours gone by are as measured (green), hours to come a forecast (amber); the season's typical day projected
     val wx = if (d.outsideSource != com.example.flock.domain.BirdEnvironment.Source.WEATHER || d.isFuture || (d.isToday && hour > d.hour)) PR else P
     val maxAir = PhysiologicalEngine.maxAirSpeedFpm(d.day)
+    // v71: the controller's numbers lead (green, measured); the app's ventilation plan gives the ideal, the min and the max;
+    // the flock's own figure ("own", orange) is the day's average of the controller's readings so far. Without a reading the
+    // value is "—": nothing that only a sensor in the house can know is projected.
+    val VN = com.example.flock.domain.Ventilation
+    val ctlLive = d.bookLive.coerceAtLeast(1).toDouble()
+    fun own(f: (com.example.flock.data.SensorReadingEntity) -> Double?): Double? =
+        dayCtl.filter { it.isReading }.mapNotNull(f).takeIf { it.isNotEmpty() }?.average()
+    fun at(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(farmZone(d.farm)).let { String.format("%02d:%02d", it.hour, it.minute) }
+    val needCfm = d.plan.needCfm
+    val capCfm = VN.capacityCfm(ctl?.airM3h, ctl?.onSec, ctl?.cycleSec)
+    val cycle = ctl?.cycleSec
+    val idealOn = if (capCfm != null && cycle != null) VN.idealOnSec(needCfm, capCfm, cycle) else null
+    val ctlAirCfm = ctl?.airM3h?.let { it * VN.M3H_TO_CFM }
+    val planChill = com.example.flock.engine.IbController.levelChill(lv, d.day, d.plan.comfort, d.fanCfm, d.plan.crossFt2)
+    val maxChill = com.example.flock.engine.IbController.chillC(maxAir, d.day, d.plan.comfort)
+    val outC = ctl?.gpsTemp ?: sky?.outC ?: out?.second
+    val outRh = ctl?.gpsRh ?: sky?.outRh ?: out?.third
+    val pad = if (outC != null && outRh != null) VN.padAdvice(ctl?.avgTemp, outC, outRh, hour) else null
     val lines: List<PLine> = when (view) {
-        "fans" -> listOf(
-            PLine("Min vent air", v(d.minAvgCfm / live, 3, PR), "cfm per bird", trendOf(d.minAvgCfm, d.plan.needCfm, Better.HIGHER), null, d.plan.needCfm / live, 3,
-                sub = "house " + Fmt.i(d.minAvgCfm.roundToInt()) + " cfm", subKind = PR, actual = d.minAvgCfm / live),
-            PLine("Fan timer", vt(if (lv.isTimer) "${lv.on} / ${lv.off}" else "on", I), if (lv.isTimer) "s" else "", null,
-                refs = listOf("cycle " + (if (lv.isTimer) "${lv.on + lv.off} s" else "running") to kindColor(I)),
-                sub = "fan " + lv.cyc.joinToString(",").ifEmpty { lv.cont.joinToString(",") }, subKind = I),
-            PLine("Fans now", v(fans, 1, PR), "", null, refs = listOf("min vent " + Fmt.n(lv.avgFans, 2) to kindColor(I), "allowed ${d.plan.maxFans}" to kindColor(MX))),
-            PLine("Air speed", v(fpm, 1, PR), "ft/min", rangeTrend(fpm, null, maxAir), actual = fpm, max = maxAir, sensor = true),
-            PLine("Air changes", v(if (d.houseVolFt3 > 0) d.minAvgCfm * 60 / d.houseVolFt3 else null, 1, PR), "per hour", null,
-                refs = listOf("ideal " + Fmt.n(if (d.houseVolFt3 > 0) d.plan.needCfm * 60 / d.houseVolFt3 else null, 1) to kindColor(I))),
-            PLine("Controller", v(d.plan.set, 1, I), "°C SET", null,
-                refs = listOf("heat on " + Fmt.n(d.plan.heat, 1) to kindColor(I), "comfort " + Fmt.n(d.plan.comfort, 1) to kindColor(I)))
-        )
-        "pads" -> listOf(
-            PLine("Pads now", vt(if ((padNow?.padEff ?: 0.0) > 0.05) "wet" else "dry", PR), "", null,
-                refs = listOf("cooling " + Fmt.n((padNow?.padEff ?: 0.0) * 100, 0) + " %" to kindColor(PR)), sensor = true),
-            PLine("Hottest hour", vt(if (hot.padEff > 0.05) "wet" else "dry", PR), "", null,
-                refs = listOf("cooling " + Fmt.n(hot.padEff * 100, 0) + " %" to kindColor(PR)), sub = "%02d:00 · ".format(d.hottestHour) + Fmt.n(d.hottestC, 1) + " °C", subKind = PR),
-            PLine("Pad layout", vt(if (d.farm.padLayout == "c") "C-type" else "side by side", NE), "", null, refs = emptyList(),
-                sub = Fmt.n(d.farm.padAreaFt2, 0) + " ft² · ${d.farm.padCount} pads", subKind = P),
-            PLine("Outside air", v(out?.third, 0, wx), "% RH", null, refs = listOf(Fmt.n(out?.second, 1) + " °C" to kindColor(wx)), sub = "damp air: pads cool less"),
-            PLine("Wet / dry", vt(listOf(e.padWetMin, e.padDryMin).joinToString(" / ") { Fmt.n(it, 0) }, P), "min", null, refs = emptyList(), sensor = true)
-        )
-        "litter" -> listOf(
-            PLine("Moisture", v(l.moisturePct, 1, PR), "%", rangeTrend(l.moisturePct, null, Litter.IDEAL_MOIST_HI), actual = l.moisturePct,
-                max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0), sensor = true),
-            PLine("Litter temp", v(l.tempC, 1, PR), "°C", rangeTrend(l.tempC, d.litterTemp.first, d.litterTemp.third), ideal = d.litterTemp.second, actual = l.tempC,
-                min = d.litterTemp.first, max = d.litterTemp.third, sensor = true),
-            PLine("Under drinkers", v(l.underDrinkersPct, 1, PR), "%", rangeTrend(l.underDrinkersPct, null, Litter.MOIST_MAX), actual = l.underDrinkersPct,
-                max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0)),
-            PLine("Ammonia", v(l.nh3Ppm, 1, PR), "ppm", rangeTrend(l.nh3Ppm, null, Litter.NH3_MAX), actual = l.nh3Ppm, max = Litter.NH3_MAX,
-                band = 0.0 to Litter.NH3_IDEAL, idealText = "≤ " + Fmt.n(Litter.NH3_IDEAL, 0), sensor = true),
-            PLine("Depth", v(l.depthCm, 1, PR), "cm", null, actual = l.depthCm, band = Litter.IDEAL_DEPTH_LO to Litter.IDEAL_DEPTH_HI,
-                idealText = Fmt.n(Litter.IDEAL_DEPTH_LO, 0) + "–" + Fmt.n(Litter.IDEAL_DEPTH_HI, 0), sub = "bedding " + Fmt.n(l.beddingCm, 1), subKind = I),
-            PLine("Caked floor", v(l.cakedPct, 1, PR), "%", rangeTrend(l.cakedPct, null, 20.0), ideal = 0.0, actual = l.cakedPct, max = 20.0)
-        )
+        "fans" -> buildList {
+            add(PLine("Ventilation level", ctl?.ventLevel?.let { vi(it, P) } ?: vt("—", NE), "", rangeTrend(ctl?.ventLevel?.toDouble(), d.plan.minLevel.toDouble(), d.plan.maxLevel.toDouble()),
+                ideal = d.plan.minLevel.toDouble(), actual = ctl?.ventLevel?.toDouble(), min = d.plan.minLevel.toDouble(), max = d.plan.maxLevel.toDouble(), dec = 0,
+                own = own { it.ventLevel?.toDouble() }, sub = if (ctl != null) "controller ${at(ctl.epoch)}" else "no controller reading",
+                subKind = if (ctl != null) P else null, tag = "vent_level"))
+            add(PLine("Fan on time", ctl?.onSec?.let { vi(it, P) } ?: vt("—", NE), "s", rangeTrend(ctl?.onSec?.toDouble(), idealOn, cycle?.toDouble()),
+                ideal = idealOn ?: lv.on.toDouble().takeIf { lv.isTimer }, actual = ctl?.onSec?.toDouble(), min = idealOn, max = cycle?.toDouble(), dec = 0,
+                own = own { it.onSec?.toDouble() },
+                sub = if (idealOn != null) "of a ${cycle} s cycle · needed ${Fmt.i(idealOn.roundToInt())} s for the minimum air"
+                      else "plan timer " + (if (lv.isTimer) "${lv.on} s on / ${lv.off} s off" else "fans running"),
+                subKind = if (idealOn != null) P else I, tag = "fan_on"))
+            add(PLine("Fan cycle", cycle?.let { vi(it, P) } ?: vt("—", NE), "s", rangeTrend(cycle?.toDouble(), null, VN.CYCLE_MAX_S.toDouble()),
+                ideal = VN.CYCLE_PREFERRED_S.toDouble(), actual = cycle?.toDouble(), max = VN.CYCLE_MAX_S.toDouble(), dec = 0,
+                sub = "300 s preferred, never over 600 s", tag = "fan_cycle"))
+            add(PLine("Minimum air", ctlAirCfm?.let { v(it / ctlLive, 3, P) } ?: vt("—", NE), "cfm per bird", rangeTrend(ctlAirCfm?.div(ctlLive), needCfm / ctlLive, null),
+                ideal = needCfm / ctlLive, actual = ctlAirCfm?.div(ctlLive), min = needCfm / ctlLive, dec = 3,
+                own = own { r -> r.airM3h?.let { it * VN.M3H_TO_CFM / ctlLive } },
+                sub = "house " + (ctl?.airM3h?.let { Fmt.i(it.roundToInt()) } ?: "—") + " m³/h · needs " + Fmt.i((needCfm / VN.M3H_TO_CFM).roundToInt()) + " m³/h",
+                subKind = if (ctl != null) P else I, tag = "min_air"))
+            val burstFpm = capCfm?.let { it / d.plan.crossFt2 }
+            add(PLine("Air speed (fans on)", burstFpm?.let { v(it, 0, P) } ?: vt("—", NE), "ft/min", rangeTrend(burstFpm, null, maxAir),
+                actual = burstFpm, max = maxAir, dec = 0, sub = "the controller's air over the house's cross-section", tag = "air_speed"))
+            add(PLine("Chill", ctl?.chill?.let { v(it, 1, P) } ?: vt("—", NE), "°C", rangeTrend(ctl?.chill, null, maxChill),
+                ideal = planChill, actual = ctl?.chill, max = maxChill, own = own { it.chill }, tag = "chill",
+                sub = "how much cooler the moving air feels"))
+            add(PLine("Set temperature", ctl?.targetTemp?.let { v(it, 1, P) } ?: vt("—", NE), "°C", ctl?.targetTemp?.let { trendOf(it, d.plan.set, Better.CLOSER, 1.0) },
+                ideal = d.plan.set, actual = ctl?.targetTemp, better = Better.CLOSER, refs = listOf("plan " + Fmt.n(d.plan.set, 1) to kindColor(I),
+                    "heat on " + Fmt.n(d.plan.heat, 1) to kindColor(I)), sub = "comfort " + Fmt.n(d.plan.comfort, 1) + " °C still air", subKind = I, tag = "set_temp"))
+            add(PLine("Heaters", vt(when (ctl?.heaterOn) { 1 -> "on"; 0 -> "off"; else -> "—" }, if (ctl != null) P else NE), "", null, refs = emptyList(),
+                sub = "plan: on below " + Fmt.n(d.plan.heat, 1) + " °C" + (ctl?.avgTemp?.let { " · house " + Fmt.n(it, 1) } ?: ""), subKind = I, tag = "heaters"))
+            add(PLine("Exhaust fans on", vt(ctl?.fans?.ifBlank { null }?.replace("-", "none") ?: "—", if (ctl != null) P else NE), "", null,
+                refs = listOf("allowed ${d.plan.maxFans}" to kindColor(MX)), tag = "fans_on"))
+            add(PLine("Air changes", ctlAirCfm?.takeIf { d.houseVolFt3 > 0 }?.let { v(it * 60 / d.houseVolFt3, 1, P) } ?: vt("—", NE), "per hour", null,
+                refs = listOf("ideal " + Fmt.n(if (d.houseVolFt3 > 0) needCfm * 60 / d.houseVolFt3 else null, 1) to kindColor(I))))
+        }
+        "litter" -> buildList {
+            add(PLine("Moisture", v(l.moisturePct, 1, PR), "%", rangeTrend(l.moisturePct, null, Litter.IDEAL_MOIST_HI), actual = l.moisturePct,
+                max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0), sensor = true))
+            add(PLine("Drying power", ctl?.humidity?.let { v(VN.litterDrying(it), 0, P) } ?: vt("—", NE), "pts", ctl?.humidity?.let { trendOf(VN.litterDrying(it), 25.0, Better.HIGHER) },
+                ideal = 25.0, actual = ctl?.humidity?.let { VN.litterDrying(it) }, better = Better.HIGHER, refs = listOf("ideal ≥ 25" to kindColor(I)),
+                sub = ctl?.humidity?.let { if (VN.litterDrying(it) <= 0) "air at ${Fmt.n(it, 0)} % RH wets the litter" else "95 − RH ${Fmt.n(it, 0)} %: the air takes water from the litter" }
+                    ?: "no humidity reading", subKind = if (ctl?.humidity != null) P else null, tag = "litter_drying"))
+            add(PLine("Litter temp", v(l.tempC, 1, PR), "°C", rangeTrend(l.tempC, d.litterTemp.first, d.litterTemp.third), ideal = d.litterTemp.second, actual = l.tempC,
+                min = d.litterTemp.first, max = d.litterTemp.third, sensor = true,
+                sub = if (ctl?.avgTemp != null) "from the house air measured " + Fmt.n(ctl.avgTemp, 1) + " °C" else null, subKind = if (ctl?.avgTemp != null) P else null))
+            add(PLine("Under drinkers", v(l.underDrinkersPct, 1, PR), "%", rangeTrend(l.underDrinkersPct, null, Litter.MOIST_MAX), actual = l.underDrinkersPct,
+                max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0)))
+            add(PLine("Ammonia", v(l.nh3Ppm, 1, PR), "ppm", rangeTrend(l.nh3Ppm, null, Litter.NH3_MAX), actual = l.nh3Ppm, max = Litter.NH3_MAX,
+                band = 0.0 to Litter.NH3_IDEAL, idealText = "≤ " + Fmt.n(Litter.NH3_IDEAL, 0), sensor = true))
+            add(PLine("Depth", v(l.depthCm, 1, PR), "cm", null, actual = l.depthCm, band = Litter.IDEAL_DEPTH_LO to Litter.IDEAL_DEPTH_HI,
+                idealText = Fmt.n(Litter.IDEAL_DEPTH_LO, 0) + "–" + Fmt.n(Litter.IDEAL_DEPTH_HI, 0), sub = "bedding " + Fmt.n(l.beddingCm, 1), subKind = I))
+            add(PLine("Caked floor", v(l.cakedPct, 1, PR), "%", rangeTrend(l.cakedPct, null, 20.0), ideal = 0.0, actual = l.cakedPct, max = 20.0))
+        }
         else -> buildList {
-            // v70: the house's temperature and humidity are measured, never projected: the controller's reading at the time
-            // shown (green), or "—" when there is none; the ideal, the min and the max with their bar either way
-            fun at(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(farmZone(d.farm)).let { String.format("%02d:%02d", it.hour, it.minute) }
+            // v70: the house's temperature and humidity are measured, never projected
             val ctlT = ctl?.avgTemp; val ctlRh = ctl?.humidity
             add(PLine("Temperature", if (ctlT != null) v(ctlT, 1, P) else vt("—", NE), "°C", rangeTrend(ctlT, e.tempMin, e.tempMax),
-                ideal = e.tempIdeal, actual = ctlT, min = e.tempMin, max = e.tempMax, tag = "air_temp",
+                ideal = e.tempIdeal, actual = ctlT, min = e.tempMin, max = e.tempMax, tag = "air_temp", own = own { it.avgTemp },
                 sub = if (ctl != null) "controller ${at(ctl.epoch)}" + (ctl.targetTemp?.let { " · set " + Fmt.n(it, 1) } ?: "") else "no sensor reading",
                 subKind = if (ctl != null) P else null))
             add(PLine("Humidity", if (ctlRh != null) v(ctlRh, 0, P) else vt("—", NE), "%", rangeTrend(ctlRh, e.rhMin, e.rhMax),
-                ideal = e.rhIdeal, actual = ctlRh, min = e.rhMin, max = e.rhMax, dec = 0, tag = "air_rh",
+                ideal = e.rhIdeal, actual = ctlRh, min = e.rhMin, max = e.rhMax, dec = 0, tag = "air_rh", own = own { it.humidity },
                 sub = if (ctl != null) "controller ${at(ctl.epoch)}" + (ctl.targetHum?.let { " · set " + Fmt.n(it, 0) } ?: "") else "no sensor reading",
                 subKind = if (ctl != null) P else null))
-            add(PLine("Birds feel", v(h?.r?.feltC, 1, PR), "°C", h?.r?.feltC?.let { trendOf(it, d.plan.comfort, Better.CLOSER) },
-                refs = listOf("ideal " + Fmt.n(d.plan.comfort, 1) to kindColor(I)), sub = h?.r?.state?.label ?: "weather off"))
-            add(PLine("Air speed", v(fpm, 1, PR), "ft/min", rangeTrend(fpm, null, maxAir), actual = fpm, max = maxAir, sensor = true))
+            add(PLine("Birds feel", ctl?.feltTemp?.let { v(it, 1, P) } ?: vt("—", NE), "°C", ctl?.feltTemp?.let { trendOf(it, d.plan.comfort, Better.CLOSER) },
+                ideal = d.plan.comfort, actual = ctl?.feltTemp, better = Better.CLOSER, own = own { it.feltTemp },
+                refs = listOf("ideal " + Fmt.n(d.plan.comfort, 1) to kindColor(I)), sub = ctl?.chill?.let { "chill " + Fmt.n(it, 1) + " °C" } ?: "no sensor reading",
+                subKind = if (ctl != null) P else null, tag = "air_felt"))
+            // the pads in the air view (v71): whether they would help now, and how much they could cool the outside air
+            add(PLine("Pads", vt(pad?.pads?.word ?: "—", I), "", null,
+                refs = listOfNotNull(pad?.let { "could cool to " + Fmt.n(it.padAirC, 1) + " °C" to kindColor(I) }),
+                sub = pad?.why ?: "no outside weather", subKind = null, tag = "pads"))
+            add(PLine("Pad layout", vt(if (d.farm.padLayout == "c") "C-type" else "side by side", NE), "", null, refs = emptyList(),
+                sub = Fmt.n(d.farm.padAreaFt2, 0) + " ft² · ${d.farm.padCount} pads · wet / dry " + listOf(e.padWetMin, e.padDryMin).joinToString(" / ") { Fmt.n(it, 0) } + " min", subKind = P))
+            add(PLine("Outside", v(outC, 1, if (ctl?.gpsTemp != null) P else wx), "°C", null,
+                refs = listOfNotNull(Fmt.n(outRh, 0) + " % RH" to kindColor(if (ctl?.gpsRh != null) P else wx),
+                    outC?.let { c -> outRh?.let { "wet bulb " + Fmt.n(VN.wetBulbC(c, it), 1) to kindColor(I) } }),
+                sub = if (ctl?.gpsTemp != null) "farm GPS · median of weather models" else d.env?.let { "low " + Fmt.n(it.outMinC, 1) + " · high " + Fmt.n(it.outMaxC, 1) },
+                subKind = if (ctl?.gpsTemp != null) null else wx))
             add(PLine("Static pressure", v(e.measuredPressure, 1, P), "Pa", rangeTrend(e.measuredPressure, 20.0, 25.0), actual = e.measuredPressure,
                 band = 20.0 to 25.0, idealText = "20–25", sensor = true))
             add(PLine("CO₂", v(e.measuredCo2, 0, P), "ppm", rangeTrend(e.measuredCo2, null, e.co2Max), actual = e.measuredCo2, max = e.co2Max, sensor = true))
-            add(PLine("Outside", v(sky?.outC ?: out?.second, 1, wx), "°C", null,
-                refs = listOfNotNull(Fmt.n(sky?.outRh ?: out?.third, 0) + " % RH" to kindColor(wx)),
-                sub = d.env?.let { "low " + Fmt.n(it.outMinC, 1) + " · high " + Fmt.n(it.outMaxC, 1) }, subKind = wx))
             add(PLine("Body temp", v(h?.r?.bodyTempC, 1, PR), "°C", h?.r?.bodyTempC?.let { rangeTrend(it, d.bodyTemp.first, d.bodyTemp.third) },
                 ideal = d.bodyTemp.second, actual = h?.r?.bodyTempC, min = d.bodyTemp.first, max = d.bodyTemp.third))
             add(PLine("Panting now", vt(pct(needs.panting), PR), "%", null, refs = emptyList(), sub = "likelihood"))
@@ -611,11 +653,13 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
                 uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
     }) {
-        PickChips(listOf("air" to "Air", "fans" to "Fans", "pads" to "Pads", "litter" to "Litter"), view, { view = it }, "air_view")
+        PickChips(listOf("air" to "Air", "fans" to "Fans", "litter" to "Litter"), view, { view = it }, "air_view")
         FarmIso(iso, iv, zoomable = false, layer = layer)
         if (iv == IsoView.FANS) FanBank(iso)
         if (layer != null && map != null) LayerKey(map, layer)
-        Text("Modelled · projected from the weather and the flock (the controller's own readings are in the card above)", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+        Text(if (ctl != null) "Green: the controller's readings · blue: the app's plan and the ideals · amber: modelled (litter, body)"
+             else "No controller reading: measured values show —; blue: the app's plan and the ideals · amber: modelled",
+            style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
         LineList(lines)
         if (view == "litter") LitterSideView(l, d.litterTemp.second)
     }

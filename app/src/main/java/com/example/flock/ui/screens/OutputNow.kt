@@ -81,11 +81,13 @@ fun hhmmOf(minutes: Int): String = String.format("%02d:%02d", (minutes / 60).coe
 // =================================== litter ===================================
 
 /** The litter for the hour shown: worked out (no sensors), against what it should be. */
-fun litterOf(d: OutputData, hour: Int): Litter.Out {
+fun litterOf(d: OutputData, hour: Int, ctl: com.example.flock.data.SensorReadingEntity? = null): Litter.Out {
     val h = d.envAt(hour)
-    val fpm = h?.air?.airFpm?.takeIf { it > 0 } ?: d.airFpm(d.minLevel.avgFans)
+    // v71: the house air the controller measured, and the air its fans move (time average over the cross-section)
+    val ctlFpm = ctl?.airM3h?.let { it * com.example.flock.domain.Ventilation.M3H_TO_CFM / d.plan.crossFt2 }
+    val fpm = ctlFpm ?: h?.air?.airFpm?.takeIf { it > 0 } ?: d.airFpm(d.minLevel.avgFans)
     return Litter.state(Litter.In(day = d.day, kgM2 = d.space.kgM2, feedKgTD = d.usedKgTD, floorM2 = d.areaInUseFt2 / 10.7639,
-        airC = h?.air?.tempC ?: d.e.tempIdeal, rhPct = h?.air?.rhPct ?: d.e.rhIdeal, airSpeedMs = fpm * 0.00508))
+        airC = ctl?.avgTemp ?: h?.air?.tempC ?: d.e.tempIdeal, rhPct = ctl?.humidity ?: h?.air?.rhPct ?: d.e.rhIdeal, airSpeedMs = fpm * 0.00508))
 }
 
 /**

@@ -848,15 +848,24 @@ internal fun LayerKey(map: com.example.flock.models.HouseMap.Field, layer: com.e
     val (lo, hi) = map.range(layer)
     fun f(x: Double) = Fmt.n(x, layer.decimals)
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("${layer.label}, ${layer.unit} · projected ${f(lo)}–${f(hi)} on the birds' floor", style = MaterialTheme.typography.labelMedium, color = Color.White)
-        ColourKey(listOf(heatColor(lim.ideal * 0.8, lim, lo) to "≤ ${f(lim.ideal)} ideal", heatColor((lim.ideal + lim.most) / 2, lim, lo) to "past the ideal",
-            heatColor(lim.most * 1.2, lim, lo) to "past ${f(lim.most)} the most"))
+        Text("${layer.label}, ${layer.unit} · ${f(lo)}–${f(hi)} on the birds' floor" +
+            (if (map.i.measured) " · level measured, spread modelled" else " · projected"), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        if (layer == com.example.flock.models.HouseMap.Layer.HUMIDITY)
+            Text("Fog: the thicker, the more humid the air (from 50 % RH up)", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+        val low = lim.low
+        ColourKey(listOfNotNull(
+            low?.let { heatColor(it - 1, lim, lo) to "under ${f(it)} too cold" },
+            heatColor(if (low != null) (low + lim.ideal) / 2 else lim.ideal * 0.8, lim, lo) to (if (low != null) "${f(low)}–${f(lim.ideal)} ideal" else "≤ ${f(lim.ideal)} ideal"),
+            heatColor((lim.ideal + lim.most) / 2, lim, lo) to "past the ideal",
+            heatColor(lim.most + (lim.most - lim.ideal), lim, lo) to "past ${f(lim.most)} the most"))
     }
 }
 
 /** A house-map value's colour: green up to the ideal (deeper the nearer it), orange to the most, red past it. */
 internal fun heatColor(v: Double, lim: com.example.flock.models.HouseMap.Limits, lo: Double): Color {
     fun mix(a: Color, b: Color, t: Double) = Color(a.red + (b.red - a.red) * t.toFloat(), a.green + (b.green - a.green) * t.toFloat(), a.blue + (b.blue - a.blue) * t.toFloat(), 1f)
+    // a layer with a lower limit (the floor's temperature): under it blue, deeper the colder
+    lim.low?.let { low -> if (v < low) return ValueIdeal.copy(alpha = (0.45 + 0.4 * ((low - v) / 3.0).coerceIn(0.0, 1.0)).toFloat()) }
     return when {
         v <= lim.ideal -> TrendGood.copy(alpha = (0.25 + 0.35 * ((v - lo) / max(1e-6, lim.ideal - lo)).coerceIn(0.0, 1.0)).toFloat())
         v <= lim.most -> mix(TrendGood, TrendAverage, (v - lim.ideal) / max(1e-6, lim.most - lim.ideal)).copy(alpha = 0.65f)
@@ -1040,7 +1049,7 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
     clipPath(floor) {
         // the house map's layer on the floor, a foot square at a time (x along the house, z across, as in the house)
         val map = inp.map
-        if (map != null && layer != null) {
+        if (map != null && layer != null && layer != com.example.flock.models.HouseMap.Layer.HUMIDITY) {
             val lim = map.limits(layer); val lo = map.range(layer).first
             val step = 2 * FT
             var gx = 0.0
@@ -1150,6 +1159,32 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
         }
     }
 
+    // v71: humidity as fog over the birds — soft white patches, thicker where the air is wetter (none at 50 % RH, the
+    // thickest at 95 %), drifting slowly with the air
+    val fogMap = inp.map
+    if (fogMap != null && layer == com.example.flock.models.HouseMap.Layer.HUMIDITY) {
+        val drift = (System.nanoTime() / 1e9 % 600.0) * 0.03
+        val step = 2 * FT
+        var gx = 0.0
+        while (gx < sx - 1e-6) {
+            var gz = 0.0
+            while (gz < sz - 1e-6) {
+                val rh = fogMap.value(layer, sim.x0Ft + (gx + step / 2) / FT, sim.y0Ft + (gz + step / 2) / FT)
+                val thick = ((rh - 50.0) / 45.0).coerceIn(0.0, 1.0)
+                if (thick > 0.02) {
+                    val k = (gx * 7.3 + gz * 3.1)
+                    val cx = gx + step / 2 + sin(k + drift) * step * 0.25
+                    val cz = gz + step / 2 + cos(k * 1.3 + drift) * step * 0.25
+                    val c = P(cx, 0.18 + 0.05 * sin(k), cz)
+                    val r = (step * pr.S * (0.75 + 0.25 * sin(k * 2.1))).toFloat()
+                    drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = (0.42 * thick).toFloat()), Color.White.copy(alpha = 0f)), c, r), r, c)
+                }
+                gz += step
+            }
+            gx += step
+        }
+    }
     val paint = Paint().apply { isAntiAlias = true; textSize = (size.width / 31f).coerceIn(10.5f * density, 14f * density); typeface = com.example.ui.theme.AppFonts.mono }
     val grey = Color.White.copy(alpha = 0.6f)
     fun seg(parts: List<Pair<String, Color>>, x: Float, y: Float, right: Boolean) {

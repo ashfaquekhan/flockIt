@@ -8,6 +8,25 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v71 — 2026-12-01 · Air and ventilation refined: the controller's numbers against the plan, ideal fan timer, pads in Air, humidity as fog, the floor's temperature map · no DB change · no sheet layout change
+- **Fans view, every line the controller's (green) against the app's plan (blue), with min / max bars and the flock's own
+  day average ("own", orange):** ventilation level (plan min–max levels); **fan on time against the ideal on time** —
+  on = the air needed ÷ the fans' capacity × the cycle (Auburn University; Cobb), the capacity taken from the
+  controller's own air figure (air × cycle ÷ on); fan cycle (300 s preferred, 600 s the most); minimum air per bird
+  against the need; air speed while the fans run against the age limit; chill against the plan's and the most; set
+  temperature against the plan's (heat-on and comfort beside it); heaters; exhaust fans against those allowed; air
+  changes. Without a reading each shows "—" and the plan.
+- **Pads are in the Air view** (no separate Pads view): whether they would help now — not under 28 °C in the house (they
+  wet the house and litter: Mississippi State, Arkansas), not at night, little use in humid outside air, else useful —
+  and how far they could cool the outside air (75 % of dry bulb − wet bulb, 6-inch pads; wet bulb by Stull 2011). The
+  outside air shows its wet bulb. Birds feel is now the controller's (or "—").
+- **Litter:** a "drying power" line — 95 − the house's measured RH: litter at 22–33 % moisture gives water only to air
+  drier than about 95 % RH (Dunlop et al. 2016). The litter model, the house map and the floor now start from the
+  controller's measured air and air volume when there is a reading.
+- **Farm window:** Humidity shows as **fog** over the birds (none at 50 % RH, thickest at 95 %), drifting; a new
+  **Floor temp** layer colours the litter (blue under the floor's range — brooding 28–32 °C, Aviagen — green in it,
+  orange and red over). With a controller reading the layers say "level measured, spread modelled".
+
 ## v70 — 2026-11-30 · The house's temperature and humidity are measured, never projected; the controller's numbers with ideal, min, max and their bars · no DB change · no sheet layout change
 - **Air → Temperature and Humidity show the controller's reading** at the time on the rail (green, "controller 22:18 ·
   set 33.4"), with the ideal, the min, the max and the range bar. With no reading they show **"—"** and "no sensor

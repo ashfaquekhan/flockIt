@@ -228,10 +228,10 @@ class ScreensRenderTest {
         assertEquals(before.value, rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top.value, 40f)
     }
     /** v68: the farm window shows the controller's reading for the time shown (house air, ventilation, heaters, settings). */
-    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun theWindowShowsTheController() {
+    @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun theWindowShowsTheController() {
         val now = System.currentTimeMillis() / 1000
         val rs = listOf(com.example.flock.data.SensorReadingEntity("S", now - 60, "ok", flockId = flock.flockId, avgTemp = 29.4, targetTemp = 28.0,
-            feltTemp = 28.6, chill = 0.8, humidity = 66.0, targetHum = 60.0, heaterOn = 0, heaters = "-", ventLevel = 4, onSec = 60, cycleSec = 300, fans = "1 3"))
+            feltTemp = 28.6, chill = 0.8, humidity = 66.0, targetHum = 60.0, heaterOn = 0, heaters = "-", ventLevel = 4, onSec = 60, cycleSec = 300, airM3h = 9000.0, fans = "1 3", gpsTemp = 24.0, gpsRh = 70.0))
         shoot("output_controller") { Dash(1) {
             val r = rows(11)
             OutputScreen(flock, farm, r.last(), r, FeedStockSummary(0.0, 0.0, 0.0, emptyMap()), feedTypes, weather, hourly(), true, {},
@@ -242,6 +242,23 @@ class ScreensRenderTest {
         rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
         assertTrue(rule.onAllNodesWithText("controller", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
         rule.onAllNodesWithText("29.4", substring = true, useUnmergedTree = true)[0].assertExists()
+        // v71: the fans view leads with the controller's level and timer against the plan; no pads chip (pads are in Air)
+        rule.onNodeWithTag("pads", useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodesWithTag("air_view_pads").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag("air_view_fans").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        listOf("vent_level", "fan_on", "fan_cycle", "min_air", "chill", "set_temp", "heaters").forEach { rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
+        rule.onNodeWithTag("air_view_litter").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithTag("litter_drying", useUnmergedTree = true).assertExists()
+        // the window: humidity as fog, the floor's temperature as a map
+        rule.onNodeWithTag("coop_layer_1").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithTag("coop").captureRoboImage("src/test/screenshots/coop_fog.png")
+        rule.onNodeWithTag("coop_layer_4").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onAllNodesWithText("Floor temp", substring = true, useUnmergedTree = true)[0].assertExists()
+        rule.onNodeWithTag("coop").captureRoboImage("src/test/screenshots/coop_floor_temp.png")
         rule.onAllNodesWithText("RH set", substring = true, useUnmergedTree = true)[0].assertExists()
     }
     @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun outputLong() = shoot("output_long") { output() }
@@ -560,7 +577,7 @@ class ScreensRenderTest {
         rule.setContent { MyApplicationTheme { output() } }
         rule.mainClock.advanceTimeBy(1200)
         rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
-        assertEquals(2, rule.onAllNodesWithText("no sensor reading", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(3, rule.onAllNodesWithText("no sensor reading", useUnmergedTree = true).fetchSemanticsNodes().size)     // temperature, humidity, birds feel
     }
     @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun noOutsideAirDials() {
         rule.mainClock.autoAdvance = false

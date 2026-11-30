@@ -28,7 +28,9 @@ object HouseMap {
     const val ID = "house_map"
 
     enum class Layer(val label: String, val unit: String, val decimals: Int) {
-        LITTER("Litter", "% moisture", 1), HUMIDITY("Humidity", "% RH", 1), DENSITY("Density", "kg/m²", 1), HEAT("Heat", "W/m²", 0)
+        LITTER("Litter", "% moisture", 1), HUMIDITY("Humidity", "% RH", 1), DENSITY("Density", "kg/m²", 1), HEAT("Heat", "W/m²", 0),
+        /** v71: the litter's surface: the air at the floor plus the warmth of the litter working (the litter model) */
+        FLOOR_C("Floor temp", "°C", 1)
     }
 
     data class In(
@@ -44,11 +46,15 @@ object HouseMap {
         /** what is comfortable and the most: kg/m², and the air's humidity */
         val densityIdeal: Double, val densityMost: Double, val rhIdeal: Double, val rhMost: Double,
         val sources: Sources = Sources(null, null),
-        val params: ModelParams = ModelParams.DEFAULTS
+        val params: ModelParams = ModelParams.DEFAULTS,
+        /** v71: the litter's own warmth over the air (the litter model's temperature − the house air), and the floor's range */
+        val litterWarmC: Double = 0.0, val floorLowC: Double = 28.0, val floorHighC: Double = 32.0,
+        /** true when the house air above is the controller's reading (the map's level measured, its spread modelled) */
+        val measured: Boolean = false
     )
 
     /** Where a layer's colour turns: up to [ideal] it is fine, to [most] past the ideal, beyond it past the most. */
-    data class Limits(val ideal: Double, val most: Double)
+    data class Limits(val ideal: Double, val most: Double, val low: Double? = null)
 
     private const val M_PER_FT = 0.3048
     private const val RHO_CP = 1.2 * 1006.0          // J per m³ per K
@@ -147,6 +153,7 @@ object HouseMap {
             Layer.HUMIDITY -> rh(xFt)
             Layer.DENSITY -> kgM2(xFt, yFt)
             Layer.HEAT -> heatWm2(xFt, yFt)
+            Layer.FLOOR_C -> airC(xFt) + i.litterWarmC
         }
 
         fun limits(layer: Layer): Limits = when (layer) {
@@ -154,6 +161,8 @@ object HouseMap {
             Layer.HUMIDITY -> Limits(i.rhIdeal, i.rhMost)
             Layer.DENSITY -> Limits(i.densityIdeal, i.densityMost)
             Layer.HEAT -> Limits(i.densityIdeal / max(0.04, i.avgKg) * heatPerBirdW, i.densityMost / max(0.04, i.avgKg) * heatPerBirdW)
+            // too cold is as bad as too warm on the floor (brooding: litter 28–32 °C, Aviagen)
+            Layer.FLOOR_C -> Limits(i.floorHighC, i.floorHighC + 3, low = i.floorLowC)
         }
 
         /** the layer on a grid of [nx] × [ny] cells over the whole house (for the map), and its range on the birds' floor */

@@ -100,6 +100,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O116 | "Colder / hotter than set" uses the controller's own set temperature | The margins (3 °C under, 6 °C over) were read from the request "low below 3 degrees, high above 6 degrees" as distances from the set temperature; they are settings. |
 | O117 | Other in-house values are still modelled | Birds feel (without a controller reading), air speed, static pressure, CO₂, ammonia, litter and the house map are still worked out from the weather and the flock (amber, or "sensor —"). The house temperature and humidity are now measured-only (v70). Say which others should become measured-only too. |
 | O118 | The models still use the modelled house air when the controller's reading is there | O103: the controller's temperature and humidity are shown and drive the farm window's birds, but the feed/water effects and the house map still use the air worked out from the weather. |
+| O119 | The controller's ladder is not the app's | The real controller's level 1 runs 30 s of 330 s; the app's plan ladder (IB-style) starts at 50 s of 600 s. The level line compares level numbers with the plan's; the fan-on-time line (the air needed ÷ the fans' capacity) does not depend on the ladder and is the one to trust. Entering the controller's own level table would make the level line exact. |
+| O120 | Pad efficiency is taken as 75 % | Typical for 6-inch cellulose pads; older or clogged pads cool less. A farm setting would make it the farm's own. |
+| O121 | The litter's moisture, temperature and ammonia are still modelled | Now from the measured air when there is a reading, but no litter sensor: amber. The drying power line uses only the measured humidity. |
 | O51 | "Comfortable" density on hot days (30 / 34 kg/m²) is a rule of thumb | From heat-stress guidance; the farm's cap (39 kg/m²) stays the most. Say if the company uses other figures. |
 | O68 | Clashes are found for day entries only | Farm settings, flocks, tasks and feed types still go by the later save, and are not sent in the background (they are sent with the next save). |
 | O69 | The background sender needs Google sign-in to renew by itself | It uses the account signed in on the phone; if Google wants the sign-in confirmed again, it waits until FlockIt is opened. |
@@ -122,6 +125,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v71 | The ventilation lines showed the plan as if it were the house | The Fans view showed the plan's level, timer and fans (projected) with no present value | The controller's values against the plan, ideal on time from the air needed, "—" without a reading |
 | v70 | The house temperature and humidity were shown as projections | The Air lines showed the model's house air from the weather; a house's air can only be measured | The controller's reading, or "—" with the ranges; never projected |
 | v69 (uploader) | The board connection dropped every few minutes | The old farm_client.py was still running beside the uploader: both wrote the same state file and took board slots | One collector at a time (lock); state saves retry and never drop the connection |
 | v68 | The page loaded slowly after a refresh | Every synced day row was written on its own and each write rebuilt the whole Output page; working out the flock rewrote every row even when nothing changed | One transaction, changed rows only, same rows ignored, bursts waited out |
