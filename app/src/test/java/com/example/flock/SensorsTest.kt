@@ -8,6 +8,7 @@ import com.example.flock.data.SensorReadingEntity
 import com.example.flock.domain.Safety
 import com.example.flock.sync.SheetSchema
 import com.example.flock.ui.screens.linkState
+import com.example.flock.ui.screens.readingsOfBatch
 import com.example.flock.ui.screens.readingAt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -25,7 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SensorsTest {
     /** The uploader's columns, exactly as tools/flockit_sheets.py writes them (copied when this test was written). */
-    private val uploaderHeaders = listOf<Any?>("Time", "Epoch", "Seq", "Boot", "Status", "Fresh", "Note", "FlockId", "FlockDay", "AvgTemp", "TargetTemp", "FeltTemp", "Chill", "Humidity", "TargetHum", "HeaterOn", "Heaters", "VentLevel", "OnSec", "CycleSec", "AirM3h", "Age", "Birds", "Placed", "Running", "Fans", "Light", "TempAlarm", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "Pressure", "GpsTemp", "GpsRh", "GpsAt", "GpsSource", "Uploaded")
+    private val uploaderHeaders = listOf<Any?>("Time", "Epoch", "Seq", "Boot", "Status", "Fresh", "Note", "Node", "FlockId", "FlockDay", "AvgTemp", "TargetTemp", "FeltTemp", "Chill", "Humidity", "TargetHum", "HeaterOn", "Heaters", "VentLevel", "OnSec", "CycleSec", "AirM3h", "Age", "Birds", "Placed", "Running", "Fans", "Light", "TempAlarm", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "Pressure", "GpsTemp", "GpsRh", "GpsAt", "GpsSource", "Uploaded")
     private fun row(vararg kv: Pair<String, Any>): List<Any?> = uploaderHeaders.map { h -> kv.toMap()[h] ?: "" }
 
     @Test fun theSensorsTabIsReadByName() {
@@ -51,6 +52,18 @@ class SensorsTest {
         // the columns in another order (moved by hand in the sheet): still read by name
         assertEquals(22.8, SheetSchema.parseSensors("S", uploaderHeaders.reversed(), listOf(rows[0].reversed()), 2)[0].avgTemp!!, 1e-9)
         assertTrue(SheetSchema.parseSensors("S", null, null, 2).isEmpty())
+    }
+
+    /** v67: the uploader sends to the one batch picked on the PC; another batch's rows are counted, not shown. */
+    @Test fun onlyThisBatchsReadingsAreShown() {
+        val rs = listOf(SensorReadingEntity("S", 1, "ok", flockId = "F1", avgTemp = 20.0),
+            SensorReadingEntity("S", 2, "ok", flockId = "F2", avgTemp = 30.0),
+            SensorReadingEntity("S", 3, "offline", flockId = "F2"),
+            SensorReadingEntity("S", 4, "ok", avgTemp = 21.0))
+        val (mine, other) = readingsOfBatch(rs, "F1")
+        assertEquals(listOf(1L, 4L), mine.map { it.epoch }); assertEquals(1, other)
+        assertEquals(4, readingsOfBatch(rs, null).first.size)
+        assertEquals("F2", SheetSchema.parseSensors("S", uploaderHeaders, listOf(row("Epoch" to 5.0, "Status" to "ok", "Node" to "house1", "FlockId" to "F2")), 2)[0].flockId)
     }
 
     @Test fun theLinkSaysWhetherReadingsComeIn() {

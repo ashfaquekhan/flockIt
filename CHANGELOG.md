@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v67 — 2026-11-30 · Sensor readings go to the farm and batch you pick, not one guessed from dates · no DB change · no sheet layout change (the Sensors tab gains a Node column)
+- **The desktop uploader is pinned to one farm → one batch → one sensor node.** `flockit_sheets.py select` asks for the
+  farm (from the FlockIt sheets the signed-in account can edit), then that farm's batch, then a name for the node, and
+  remembers them; `run` then sends every reading to that batch. Before, each row's batch was guessed (the newest batch
+  started on or before the reading's date). Each row is stamped with the batch and node the moment it is read, so
+  picking a new batch later never moves rows already made. FlockDay is the day of the picked batch (negative before
+  the birds were placed). All past cycles kept on the PC and all history the board still holds go up at start.
+- **The uploader says when its batch is closed or deleted in the app** (hourly) and keeps sending to it until the next
+  batch is picked — it never switches by itself.
+- **Output → Air → Controller shows only the open batch's readings.** Rows sent to another batch are not shown as
+  this batch's; a red line says how many there were and to pick this batch in the uploader.
+
 ## v66 — 2026-11-30 · The farm controller's readings (Sensors tab), a closed batch stops counting days, no freeze when changing day, safe limits on every projection · **DB 24 → 25 (adds a table, nothing cleared)** · no sheet layout change (the Sensors tab is written by the desktop uploader)
 - **The controller's readings.** A board on the controller's RS485 wire listens; the desktop uploader
   (`poultry-rs485/tools/flockit_sheets.py`) writes one row per controller cycle (about every 2 minutes) into the farm

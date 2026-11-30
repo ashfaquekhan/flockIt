@@ -43,6 +43,17 @@ fun linkState(latest: SensorReadingEntity?, nowS: Long, zone: java.time.ZoneId):
     }
 }
 
+/**
+ * The day's rows split by batch (v67): the uploader sends every row to the one batch picked on the PC (its FlockId).
+ * Rows of [flockId] (or with no batch, e.g. older rows) are this batch's; rows sent to another batch are only counted,
+ * never shown as this batch's readings.
+ */
+fun readingsOfBatch(readings: List<SensorReadingEntity>, flockId: String?): Pair<List<SensorReadingEntity>, Int> {
+    if (flockId.isNullOrBlank()) return readings to 0
+    val (mine, other) = readings.partition { it.flockId.isBlank() || it.flockId == flockId }
+    return mine to other.count { it.isReading }
+}
+
 /** The reading at [atS]: the last one at or before it on the day, else the first of the day. */
 fun readingAt(readings: List<SensorReadingEntity>, atS: Long): SensorReadingEntity? {
     val r = readings.filter { it.isReading }
@@ -55,14 +66,18 @@ fun readingAt(readings: List<SensorReadingEntity>, atS: Long): SensorReadingEnti
  * on the rail. Numbers here are measured (green); the targets are the controller's settings. A chart of the day under it.
  */
 @Composable
-fun ControllerSection(d: OutputData, readings: List<SensorReadingEntity>, latest: SensorReadingEntity?, viewMs: Long, zone: java.time.ZoneId) {
+fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: SensorReadingEntity?, viewMs: Long, zone: java.time.ZoneId) {
     val nowS = System.currentTimeMillis() / 1000
+    val (readings, elsewhere) = readingsOfBatch(all, d.flock?.flockId)
     val link = linkState(latest, nowS, zone)
     val r = readingAt(readings, viewMs / 1000)
     fun hhmm(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
     SectionCard(GIcon.CONTROL, "Controller", "controller") {
         Text(link.text, style = MaterialTheme.typography.labelMedium, color = if (link.good) kindColor(P) else TrendBad,
             modifier = Modifier.testTag("controller_link"))
+        if (elsewhere > 0) Text("$elsewhere reading(s) of this day were sent to another batch: pick this batch in the uploader " +
+            "on the farm PC (flockit_sheets.py select)", style = MaterialTheme.typography.labelMedium, color = TrendBad,
+            modifier = Modifier.testTag("controller_other_batch"))
         if (r == null) {
             Text(if (readings.isEmpty()) "No readings for this day." else "Only connection marks for this day.",
                 style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))

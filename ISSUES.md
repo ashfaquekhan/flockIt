@@ -91,6 +91,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O107 | The safe limits are rules, set against the breed's own curves | 0.40–1.50 × weight, 0.50–1.60 × feed, 0.50–2.00 × FCR, deaths ≤ 1 %/day (or 6 × standard). Say if a flock really runs outside them (a breed far off Ross). |
 | O108 | A closed batch has no closing date stored | Its last day is its last day with an entry. Entering nothing on the day it is closed and closing it later makes the earlier day its last. |
 | O109 | Old simulator processes on the PC | Four `fake_device.py` processes from earlier tests hold ports 23230–23240 (started before 30 Nov). Harmless; end them in Task Manager when convenient. Your running farm_client.py was not touched (it picks up the new hooks on its next start; it behaves the same). |
+| O110 | One sensor node per farm for now | Rows carry a Node column, but the app keeps one reading per moment per farm (its key is farm + time + status) and does not yet tell nodes apart. Before a second node is added, the app must key and show readings by node. |
+| O111 | A new batch needs `select` on the PC | The uploader keeps sending to the picked batch even after it is closed in the app (it warns hourly). Pick the next batch when it is placed. |
 | O51 | "Comfortable" density on hot days (30 / 34 kg/m²) is a rule of thumb | From heat-stress guidance; the farm's cap (39 kg/m²) stays the most. Say if the company uses other figures. |
 | O68 | Clashes are found for day entries only | Farm settings, flocks, tasks and feed types still go by the later save, and are not sent in the background (they are sent with the next save). |
 | O69 | The background sender needs Google sign-in to renew by itself | It uses the account signed in on the phone; if Google wants the sign-in confirmed again, it waits until FlockIt is opened. |
@@ -113,6 +115,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v67 | Sensor rows could land on the wrong batch | The uploader guessed the batch from the reading's date (newest batch started on or before it) | The farm and batch are picked on the PC and stamped on every row when it is read; the app shows only the open batch's rows |
 | v66 | A closed batch's days kept growing | The last day followed the calendar for every flock | A closed batch ends on its last entered day; no new rows |
 | v66 | The app hung changing day or moving the slider | Each day's numbers built on the screen's thread, the whole flock worked out again per day (twice), the page redrawn at every slider step | Built off the thread, whole-flock sums kept, page follows the slider when it rests |
 | v66 | A wrong entry could send a projection anywhere | Projections had no limits (only NaN guards in places) | Safe limits against the breed's curves, said on the line when they act |
