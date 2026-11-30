@@ -1,6 +1,10 @@
 package com.example.flock.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,6 +143,48 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
             }
         }
         ControllerDayChart(readings, viewMs / 1000, zone)
+        AlarmSettings()
+    }
+}
+
+/**
+ * The farm alarms for this phone (v69): on or off, and when they ring — no reading for so many minutes, the house so many
+ * °C under or over the controller's setting. Every phone with FlockIt rings on its own; Attended or Snooze on the alarm.
+ */
+@Composable
+private fun AlarmSettings() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var r by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.example.flock.notify.FarmAlarms.rules(ctx)) }
+    fun set(n: com.example.flock.notify.FarmAlarms.Rules) {
+        com.example.flock.notify.FarmAlarms.setRules(ctx, n); r = com.example.flock.notify.FarmAlarms.rules(ctx)
+        if (r.on) com.example.flock.notify.FarmWatch.start(ctx) else com.example.flock.notify.FarmWatch.stop(ctx)
+    }
+    val dim = Color.White.copy(alpha = 0.6f)
+    val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = r.on, onCheckedChange = { set(r.copy(on = it)) }, modifier = Modifier.testTag("alarm_on"),
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
+                    uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
+        }
+        if (!r.on) return@Column
+        @Composable fun Step(name: String, value: String, tag: String, minus: () -> Unit, plus: () -> Unit) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
+                Text("−", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                    modifier = Modifier.clickable { minus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_minus"))
+                Text(value, style = mono, color = kindColor(I), modifier = Modifier.width(64.dp).testTag(tag),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("+", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                    modifier = Modifier.clickable { plus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_plus"))
+            }
+        }
+        Step("No reading for", "${r.offlineMin} min", "alarm_offline", { set(r.copy(offlineMin = r.offlineMin - 1)) }, { set(r.copy(offlineMin = r.offlineMin + 1)) })
+        Step("Colder than set by", Fmt.n(r.coldBelow, 1) + " °C", "alarm_cold", { set(r.copy(coldBelow = r.coldBelow - 0.5)) }, { set(r.copy(coldBelow = r.coldBelow + 0.5)) })
+        Step("Hotter than set by", Fmt.n(r.hotAbove, 1) + " °C", "alarm_hot", { set(r.copy(hotAbove = r.hotAbove - 0.5)) }, { set(r.copy(hotAbove = r.hotAbove + 0.5)) })
+        Text("Rings until Attended (or Snooze 10 / 30 min) on each phone with FlockIt; checks every minute, also with the app closed.",
+            style = MaterialTheme.typography.labelSmall, color = dim)
     }
 }
 

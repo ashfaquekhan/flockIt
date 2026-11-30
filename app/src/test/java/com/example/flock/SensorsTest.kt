@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SensorsTest {
     /** The uploader's columns, exactly as tools/flockit_sheets.py writes them (copied when this test was written). */
-    private val uploaderHeaders = listOf<Any?>("Time", "Epoch", "Seq", "Boot", "Status", "Fresh", "Note", "Node", "FlockId", "FlockDay", "AvgTemp", "TargetTemp", "FeltTemp", "Chill", "Humidity", "TargetHum", "HeaterOn", "Heaters", "VentLevel", "OnSec", "CycleSec", "AirM3h", "Age", "Birds", "Placed", "Running", "Fans", "Light", "TempAlarm", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "Pressure", "GpsTemp", "GpsRh", "GpsAt", "GpsSource", "Uploaded")
+    private val uploaderHeaders = listOf<Any?>("Time", "Epoch", "Seq", "Boot", "Status", "Fresh", "Note", "Node", "FlockId", "FlockDay", "AvgTemp", "TargetTemp", "FeltTemp", "Chill", "Humidity", "TargetHum", "HeaterOn", "Heaters", "VentLevel", "OnSec", "CycleSec", "AirM3h", "Age", "Birds", "Placed", "Running", "Fans", "Light", "TempAlarm", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "Pressure", "GpsTemp", "GpsRh", "GpsAt", "GpsSource", "Uploaded", "GpsSpread", "GpsModels")
     private fun row(vararg kv: Pair<String, Any>): List<Any?> = uploaderHeaders.map { h -> kv.toMap()[h] ?: "" }
 
     @Test fun theSensorsTabIsReadByName() {
@@ -52,6 +52,33 @@ class SensorsTest {
         // the columns in another order (moved by hand in the sheet): still read by name
         assertEquals(22.8, SheetSchema.parseSensors("S", uploaderHeaders.reversed(), listOf(rows[0].reversed()), 2)[0].avgTemp!!, 1e-9)
         assertTrue(SheetSchema.parseSensors("S", null, null, 2).isEmpty())
+    }
+
+    /** v69: the farm alarms — offline after 5 minutes, colder than set by 3 °C, hotter by 6 °C; Attended and Snooze. */
+    @Test fun theFarmAlarmsRingAndAreAnswered() {
+        val A = com.example.flock.notify.FarmAlarms
+        val r = com.example.flock.notify.FarmAlarms.Rules()
+        val now = 1_800_000_000L
+        fun reading(ago: Long, t: Double, set: Double = 33.0) = SensorReadingEntity("S", now - ago, "ok", avgTemp = t, targetTemp = set)
+        fun keys(l: SensorReadingEntity?, last: SensorReadingEntity? = l) = A.evaluate("KGF", l, last, now, r).map { it.key }
+        assertEquals(emptyList<String>(), keys(reading(60, 32.0)))                    // 1 °C under: fine
+        assertEquals(listOf("cold"), keys(reading(60, 29.9)))                         // 3.1 °C under
+        assertEquals(emptyList<String>(), keys(reading(60, 30.0)))                    // exactly 3 under: not yet
+        assertEquals(listOf("hot"), keys(reading(60, 39.1)))                          // 6.1 over
+        assertEquals(listOf("offline"), keys(reading(6 * 60, 25.0)))                  // 6 min old: offline only (not judged cold)
+        val mark = SensorReadingEntity("S", now - 30, "offline", note = "board not reachable")
+        assertEquals(listOf("offline"), keys(mark, reading(200, 33.0)))               // the uploader said offline
+        assertTrue(A.evaluate("KGF", null, null, now, r).isEmpty())                   // a farm without a controller
+        assertTrue(A.evaluate("KGF", reading(60, 20.0), reading(60, 20.0), now, r.copy(on = false)).isEmpty())
+        assertTrue(A.evaluate("KGF", reading(60, 29.0), reading(60, 29.0), now, r)[0].text.contains("set 33.0"))
+        // answered on this phone
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val id = "S|cold"
+        assertTrue(A.shouldRing(ctx, id, true))
+        A.attend(ctx, id); assertFalse(A.shouldRing(ctx, id, true))                   // attended: quiet while it lasts
+        assertFalse(A.shouldRing(ctx, id, false)); assertTrue(A.shouldRing(ctx, id, true))   // cleared, back: rings again
+        A.snooze(ctx, id, 10); assertFalse(A.shouldRing(ctx, id, true))               // snoozed
+        A.setRules(ctx, com.example.flock.notify.FarmAlarms.Rules(offlineMin = 1, coldBelow = 30.0)); assertEquals(2, A.rules(ctx).offlineMin); assertEquals(15.0, A.rules(ctx).coldBelow, 1e-9)
     }
 
     /** v67: the uploader sends to the one batch picked on the PC; another batch's rows are counted, not shown. */

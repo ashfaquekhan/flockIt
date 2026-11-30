@@ -226,4 +226,11 @@ interface SensorDao {
 
     @Query("SELECT MAX(sheetRow) FROM sensor_readings WHERE spreadsheetId = :spreadsheetId")
     suspend fun lastRow(spreadsheetId: String): Int?
+
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId ORDER BY epoch DESC LIMIT 1")
+    suspend fun latestOnce(spreadsheetId: String): SensorReadingEntity?
+
+    /** the newest controller reading (not a connection mark) */
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') ORDER BY epoch DESC LIMIT 1")
+    suspend fun latestReading(spreadsheetId: String): SensorReadingEntity?
 }

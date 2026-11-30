@@ -8,6 +8,21 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v69 — 2026-11-30 · Farm alarms (controller offline, house too cold / too hot), one clear air chip in the top bar · no DB change · no sheet layout change (the Sensors tab gains GpsSpread and GpsModels from the uploader)
+- **Farm alarms, on every phone with FlockIt.** Once a farm has controller readings, a farm watch runs (also with the
+  app closed, and again after the phone restarts): every minute it reads the newest rows of the Sensors tab and rings
+  when there has been no reading for more than 5 minutes (or the uploader marked the board offline), when the house is
+  more than 3 °C under the controller's set temperature, or more than 6 °C over it. The alarm sounds on the alarm
+  channel and keeps sounding until **Attended** (quiet until it clears; rings again if it comes back) or **Snooze
+  10 / 30 min** (rings again after, if still true). A quiet notification says the watch is on ("all well", or how many
+  alarms ring). Settings in Output → Air → Controller, "Alarms on this phone": on/off, the minutes, the two °C margins.
+- **One air chip in the top bar** in place of the weather chip and the small v68 marker: outside at the farm on the
+  first line, the house as the controller last read it on the second, with the dot (green live, red not) and its age.
+- Uploader (desktop, same day): only one collector may run (a second `farm_client.py` / `flockit_sheets.py run` now
+  refuses to start — two at once were the cause of the connection dropping every few minutes); a state file held by
+  another program no longer drops the connection; the outside weather is the median of six global models with their
+  spread stored.
+
 ## v68 — 2026-11-30 · Faster after a refresh, the controller on the farm window and in the top bar, a cleaner Controller card, backup holds the whole backend, no radar · no DB change · no sheet layout change
 - **Back up & repair now cover the whole backend.** The backup is a full copy of the repaired sheet — the Sensors
   (controller) and Events tabs too — read back and checked, instead of rewriting the old backup with the farm tabs only.

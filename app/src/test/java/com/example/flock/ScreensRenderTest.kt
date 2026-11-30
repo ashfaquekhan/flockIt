@@ -501,12 +501,12 @@ class ScreensRenderTest {
         val now = System.currentTimeMillis() / 1000
         var s by androidx.compose.runtime.mutableStateOf(com.example.flock.data.SensorReadingEntity("S", now - 120, "ok", avgTemp = 27.0))
         rule.setContent { MyApplicationTheme { TopFlockBar(farm.farmName, flock, 11, 20, "30 Sep 2026", lock, weather, "synced", {}, {}, {}, {}, {}, sensor = s) } }
-        rule.onNodeWithTag("sensor_mark").assertExists()
-        rule.onNodeWithContentDescription("Controller connected, last reading 2m ago", substring = true).assertExists()
+        rule.onNodeWithTag("sensor_mark", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("Controller connected, last reading 2m ago", substring = true, useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/top_bar_sensor.png")
         s = com.example.flock.data.SensorReadingEntity("S", now - 3 * 3600, "ok", avgTemp = 27.0)
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Controller not connected, last reading 3h ago", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Controller not connected, last reading 3h ago", substring = true, useUnmergedTree = true).assertExists()
     }
     /** The day slider is one piece — its track carries the periods — and it still chooses a day by tap, drag or an accessibility action. */
     @Config(qualifiers = "w360dp-h260dp-xhdpi") @Test fun daySliderChoosesADay() {

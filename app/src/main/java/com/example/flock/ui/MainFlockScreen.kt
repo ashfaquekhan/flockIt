@@ -92,6 +92,9 @@ fun MainFlockScreen(
     val flockEvents by viewModel.flockEvents.collectAsState()
     val daySensors by viewModel.daySensors.collectAsState()
     val latestSensor by viewModel.latestSensor.collectAsState()
+    // v69: once a farm has controller readings, the farm watch (alarms) runs, also with the app closed
+    val hasSensor = latestSensor != null
+    androidx.compose.runtime.LaunchedEffect(hasSensor) { if (hasSensor) com.example.flock.notify.FarmWatch.start(ctx) }
     val farm by viewModel.farm.collectAsState()
     val feedTypes by viewModel.feedTypes.collectAsState()
 

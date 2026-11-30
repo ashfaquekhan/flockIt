@@ -163,8 +163,10 @@ fun TopFlockBar(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
-                // Weather Chip (tap to refresh)
-                Surface(border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.GlassLine), 
+                // The air chip (v69): outside at the farm on top (weather service), and — once the farm has a controller — the
+                // house under it (the controller's last reading), with a dot (green: readings coming, red: none for
+                // 6 minutes) and how long ago it came. Tap: the forecast.
+                Surface(border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.GlassLine),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onWeatherClick() }
@@ -172,41 +174,36 @@ fun TopFlockBar(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // the sky now as an emoji (sun, cloud, rain, storm, moon at night)
-                        Text(weather?.emoji ?: "🌡️", style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.semantics { contentDescription = "Weather " + com.example.flock.network.WeatherEmoji.words(weather?.code) })
-                        Spacer(modifier = Modifier.width(4.dp))
-                        // Outside temperature and humidity side by side (humidity changes how hot birds feel).
-                        val tempStr = weather?.let { String.format("%.1f°C · %.0f%%", it.tempC, it.rhPercent) } ?: "—"
-                        Text(
-                            text = tempStr,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontFamily = com.example.ui.theme.NumberFont
-                            )
-                        )
-                    }
-                }
-
-                // v68: the farm controller — a dot (green: readings coming in, red: none for 6 minutes or the board
-                // offline) and how long ago the last one came
-                if (sensor != null) {
-                    var nowS by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-                    LaunchedEffect(sensor.epoch) { while (true) { nowS = System.currentTimeMillis() / 1000; kotlinx.coroutines.delay(30_000) } }
-                    val ago = (nowS - sensor.epoch).coerceAtLeast(0)
-                    val on = sensor.isReading && ago <= com.example.flock.ui.screens.CONTROLLER_STALE_S
-                    val span = when { ago < 90 * 60 -> "${ago / 60}m"; ago < 48 * 3600 -> "${ago / 3600}h"; else -> "${ago / 86400}d" }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Row(Modifier.testTag("sensor_mark").semantics { contentDescription = if (on) "Controller connected, last reading $span ago" else "Controller not connected, last reading $span ago" },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) StatusGood else com.example.flock.ui.screens.TrendBad))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(span, style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.example.ui.theme.NumberFont),
-                            color = if (on) MaterialTheme.colorScheme.onSurfaceVariant else com.example.flock.ui.screens.TrendBad)
+                    val num = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFamily = com.example.ui.theme.NumberFont)
+                    val small = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = if (sensor != null) 4.dp else 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // the sky now as an emoji (sun, cloud, rain, storm, moon at night)
+                            Text(weather?.emoji ?: "🌡️", style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.width(18.dp).semantics { contentDescription = "Weather " + com.example.flock.network.WeatherEmoji.words(weather?.code) })
+                            Spacer(modifier = Modifier.width(4.dp))
+                            // Outside temperature and humidity side by side (humidity changes how hot birds feel).
+                            Text(weather?.let { String.format("%.1f°C · %.0f%%", it.tempC, it.rhPercent) } ?: "—", style = num, maxLines = 1)
+                        }
+                        if (sensor != null) {
+                            var nowS by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+                            LaunchedEffect(sensor.epoch) { while (true) { nowS = System.currentTimeMillis() / 1000; kotlinx.coroutines.delay(30_000) } }
+                            val ago = (nowS - sensor.epoch).coerceAtLeast(0)
+                            val on = sensor.isReading && ago <= com.example.flock.ui.screens.CONTROLLER_STALE_S
+                            val span = when { ago < 90 * 60 -> "${ago / 60}m"; ago < 48 * 3600 -> "${ago / 3600}h"; else -> "${ago / 86400}d" }
+                            val bad = com.example.flock.ui.screens.TrendBad
+                            Row(Modifier.testTag("sensor_mark").semantics { contentDescription = (if (on) "Controller connected" else "Controller not connected") + ", last reading $span ago" },
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) StatusGood else bad))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text((sensor.avgTemp?.let { String.format("%.1f°C", it) } ?: "—") + " · " + (sensor.humidity?.let { String.format("%.0f%%", it) } ?: "—"),
+                                    style = num, color = if (on) MaterialTheme.colorScheme.onSurface else bad, maxLines = 1)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(span, style = small, color = if (on) MaterialTheme.colorScheme.onSurfaceVariant else bad, maxLines = 1)
+                            }
+                        }
                     }
                 }
 
