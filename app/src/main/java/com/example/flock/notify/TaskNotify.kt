@@ -91,8 +91,9 @@ object TaskNotify {
         val snoozePI = pi(context, code + 2, fireIntent(context, ACTION_SNOOZE, sid, fid, tid, day, label, time))
 
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(context)
-        builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+        builder.setSmallIcon(com.example.R.drawable.ic_stat_flockit)
             .setContentTitle(label.ifBlank { "Farm task" })
+            .setContentIntent(FlockItOpen.intent(context, code + 4))            // tapping the card opens FlockIt (v72)
             .setContentText("Due at $time · Day $day")
             .setAutoCancel(true)
             .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, "Snooze ${SNOOZE_MIN}m", snoozePI).build())

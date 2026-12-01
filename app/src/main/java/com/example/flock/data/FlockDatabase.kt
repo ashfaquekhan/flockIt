@@ -95,6 +95,15 @@ val MIGRATION_23_24 = object : androidx.room.migration.Migration(23, 24) {
     }
 }
 
+/** v26 (v72): the farm's alarm settings, kept with the farm (and in the sheet's _Farm tab) so every phone uses the same. */
+val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE farm ADD COLUMN alarmOfflineMin INTEGER NOT NULL DEFAULT 5")
+        db.execSQL("ALTER TABLE farm ADD COLUMN alarmColdBelow REAL NOT NULL DEFAULT 3.0")
+        db.execSQL("ALTER TABLE farm ADD COLUMN alarmHotAbove REAL NOT NULL DEFAULT 6.0")
+    }
+}
+
 /** v25 (v66): the controller's readings from the sheet's Sensors tab. A new table only: nothing else changes. */
 val MIGRATION_24_25 = object : androidx.room.migration.Migration(24, 25) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -142,7 +151,7 @@ val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
         FlockEventEntity::class,
         SensorReadingEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
 abstract class FlockDatabase : RoomDatabase() {
@@ -169,7 +178,7 @@ abstract class FlockDatabase : RoomDatabase() {
                     FlockDatabase::class.java,
                     "flockit_database"
                 )
-                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
+                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
                     .fallbackToDestructiveMigration()
                     .addCallback(FlockDatabaseCallback(scope))
                     .build()

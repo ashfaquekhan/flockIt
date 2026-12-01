@@ -533,7 +533,9 @@ object SheetSchema {
         listOf("lineFillBags", sv(farm.lineFillBags)), listOf("sensorPansPerLine", sv(farm.sensorPansPerLine)),
         listOf("panSpacingFt", sv(farm.panSpacingFt)), listOf("feederLineGapFt", sv(farm.feederLineGapFt)),
         listOf("lineFillBagsShut", sv(farm.lineFillBagsShut)),
-        listOf("padLayout", farm.padLayout), listOf("malesIn10", sv(farm.malesIn10))
+        listOf("padLayout", farm.padLayout), listOf("malesIn10", sv(farm.malesIn10)),
+        listOf("alarmOfflineMin", sv(farm.alarmOfflineMin)), listOf("alarmColdBelow", sv(farm.alarmColdBelow)),
+        listOf("alarmHotAbove", sv(farm.alarmHotAbove))
     )
 
     /** Farm settings from the _Farm key/value tab, laid over [base]; a key the sheet lacks keeps the base value. Keys match case-insensitively. */
@@ -575,9 +577,16 @@ object SheetSchema {
             panSpacingFt = db("panSpacingFt", base.panSpacingFt), feederLineGapFt = db("feederLineGapFt", base.feederLineGapFt),
             lineFillBagsShut = db("lineFillBagsShut", base.lineFillBagsShut),
             padLayout = st("padLayout", base.padLayout).lowercase().takeIf { it in listOf("side", "c") } ?: base.padLayout,
-            malesIn10 = st("malesIn10", base.malesIn10.toString()).toDoubleOrNull()?.toInt()?.coerceIn(0, 10) ?: base.malesIn10
+            malesIn10 = st("malesIn10", base.malesIn10.toString()).toDoubleOrNull()?.toInt()?.coerceIn(0, 10) ?: base.malesIn10,
+            alarmOfflineMin = it2("alarmOfflineMin", base.alarmOfflineMin).coerceIn(ALARM_OFFLINE_MIN, ALARM_OFFLINE_MAX),
+            alarmColdBelow = db("alarmColdBelow", base.alarmColdBelow).coerceIn(ALARM_MARGIN_MIN, ALARM_MARGIN_MAX),
+            alarmHotAbove = db("alarmHotAbove", base.alarmHotAbove).coerceIn(ALARM_MARGIN_MIN, ALARM_MARGIN_MAX)
         )
     }
+
+    // the farm alarms' limits (v72): a typed value outside them is taken as the nearest
+    const val ALARM_OFFLINE_MIN = 3; const val ALARM_OFFLINE_MAX = 120
+    const val ALARM_MARGIN_MIN = 0.5; const val ALARM_MARGIN_MAX = 15.0
 
     fun configToKV(c: ConfigEntity): List<List<Any>> = typedKV(configToKVText(c))
     private fun configToKVText(c: ConfigEntity): List<List<String>> = listOf(

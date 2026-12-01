@@ -84,25 +84,55 @@ class SensorsTest {
         val r = com.example.flock.notify.FarmAlarms.Rules()
         val now = 1_800_000_000L
         fun reading(ago: Long, t: Double, set: Double = 33.0) = SensorReadingEntity("S", now - ago, "ok", avgTemp = t, targetTemp = set)
-        fun keys(l: SensorReadingEntity?, last: SensorReadingEntity? = l) = A.evaluate("KGF", l, last, now, r).map { it.key }
-        assertEquals(emptyList<String>(), keys(reading(60, 32.0)))                    // 1 °C under: fine
-        assertEquals(listOf("cold"), keys(reading(60, 29.9)))                         // 3.1 °C under
-        assertEquals(emptyList<String>(), keys(reading(60, 30.0)))                    // exactly 3 under: not yet
-        assertEquals(listOf("hot"), keys(reading(60, 39.1)))                          // 6.1 over
-        assertEquals(listOf("offline"), keys(reading(6 * 60, 25.0)))                  // 6 min old: offline only (not judged cold)
+        // two readings in a row (newest first), 2 minutes apart, as the controller sends them
+        fun two(t: Double, t2: Double = t, ago: Long = 60) = listOf(reading(ago, t), reading(ago + 120, t2))
+        fun keys(rs: List<SensorReadingEntity>, latest: SensorReadingEntity? = rs.firstOrNull()) = A.evaluate("KGF", latest, rs, now, r).map { it.key }
+        assertEquals(emptyList<String>(), keys(two(32.0)))                            // 1 °C under: fine
+        assertEquals(listOf("cold"), keys(two(29.9)))                                 // 3.1 °C under, twice
+        assertEquals(emptyList<String>(), keys(two(29.9, 31.0)))                      // only the newest under: one odd reading does not ring
+        assertEquals(emptyList<String>(), keys(listOf(reading(60, 29.9))))           // a single reading is not enough
+        assertEquals(emptyList<String>(), keys(two(30.0)))                            // exactly 3 under: not yet
+        assertEquals(listOf("hot"), keys(two(39.1)))                                  // 6.1 over
+        assertEquals(listOf("offline"), keys(two(25.0, ago = 6 * 60)))                // 6 min old: offline only (not judged cold)
         val mark = SensorReadingEntity("S", now - 30, "offline", note = "board not reachable")
-        assertEquals(listOf("offline"), keys(mark, reading(200, 33.0)))               // the uploader said offline
-        assertTrue(A.evaluate("KGF", null, null, now, r).isEmpty())                   // a farm without a controller
-        assertTrue(A.evaluate("KGF", reading(60, 20.0), reading(60, 20.0), now, r.copy(on = false)).isEmpty())
-        assertTrue(A.evaluate("KGF", reading(60, 29.0), reading(60, 29.0), now, r)[0].text.contains("set 33.0"))
-        // answered on this phone
+        assertEquals(emptyList<String>(), keys(two(33.0, ago = 200), mark))           // the uploader's mark alone does not ring before the limit
+        assertTrue(A.evaluate("KGF", mark, two(33.0, ago = 400), now, r)[0].text.contains("(offline)"))
+        assertTrue(A.evaluate("KGF", null, emptyList(), now, r).isEmpty())            // a farm without a controller
+        assertTrue(A.evaluate("KGF", reading(60, 20.0), two(20.0), now, r.copy(on = false)).isEmpty())
+        assertTrue(A.evaluate("KGF", reading(60, 29.0), two(29.0), now, r)[0].text.contains("set 33.0"))
+        // the rules are the farm's
+        val farm = com.example.flock.data.FarmEntity(spreadsheetId = "S", alarmOfflineMin = 10, alarmColdBelow = 5.0, alarmHotAbove = 2.0)
+        val fr = A.rulesOf(farm)
+        assertTrue(A.evaluate("KGF", reading(400, 30.0), listOf(reading(400, 30.0), reading(520, 30.0)), now, fr).isEmpty())  // 6.7 min old, 10 allowed; 3 under, 5 allowed
+        assertEquals(listOf("hot"), A.evaluate("KGF", reading(60, 35.5), two(35.5), now, fr).map { it.key })
+        // the replayed farm log (29 Nov – 1 Dec): the house ran 3–5 °C under the set temperature for hours while chicks
+        // were placed; with the default rule it rings cold then — the setting is there to change for brooding
+        assertEquals(listOf("cold"), keys(two(29.5, 29.4)))
+        // answered on this phone; a clear that does not last does not ring it again
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val id = "S|cold"
-        assertTrue(A.shouldRing(ctx, id, true))
-        A.attend(ctx, id); assertFalse(A.shouldRing(ctx, id, true))                   // attended: quiet while it lasts
-        assertFalse(A.shouldRing(ctx, id, false)); assertTrue(A.shouldRing(ctx, id, true))   // cleared, back: rings again
-        A.snooze(ctx, id, 10); assertFalse(A.shouldRing(ctx, id, true))               // snoozed
-        A.setRules(ctx, com.example.flock.notify.FarmAlarms.Rules(offlineMin = 1, coldBelow = 30.0)); assertEquals(2, A.rules(ctx).offlineMin); assertEquals(15.0, A.rules(ctx).coldBelow, 1e-9)
+        val id = "S|cold"; val t0 = 1_000_000L; val min = 60_000L
+        assertTrue(A.shouldRing(ctx, id, true, t0))
+        A.attend(ctx, id); assertFalse(A.shouldRing(ctx, id, true, t0))                // attended: quiet while it lasts
+        assertFalse(A.shouldRing(ctx, id, false, t0 + 1 * min))                       // clear for a moment …
+        assertFalse(A.shouldRing(ctx, id, true, t0 + 3 * min))                        // … back within 10 min: still answered
+        assertFalse(A.shouldRing(ctx, id, false, t0 + 4 * min))
+        assertFalse(A.shouldRing(ctx, id, false, t0 + 15 * min))                      // clear for 11 min: forgotten
+        assertTrue(A.shouldRing(ctx, id, true, t0 + 16 * min))                        // back: rings again
+        A.snooze(ctx, id, 10, t0 + 16 * min); assertFalse(A.shouldRing(ctx, id, true, t0 + 20 * min))   // snoozed
+        assertTrue(A.shouldRing(ctx, id, true, t0 + 27 * min))                        // snooze over, still true
+        A.setRingsHere(ctx, false); assertFalse(A.ringsHere(ctx)); A.setRingsHere(ctx, true)
+    }
+
+    /** v72: the farm's alarm settings travel in the _Farm tab, so every phone uses the same; nonsense is brought in range. */
+    @Test fun theAlarmSettingsAreTheFarms() {
+        val f = com.example.flock.data.FarmEntity(spreadsheetId = "S", alarmOfflineMin = 8, alarmColdBelow = 4.5, alarmHotAbove = 5.0)
+        val kv = SheetSchema.farmToKV(f).map { row -> row.map { it as Any? } }
+        val back = SheetSchema.kvToFarm("S", kv, com.example.flock.data.FarmEntity(spreadsheetId = "S"))
+        assertEquals(8, back.alarmOfflineMin); assertEquals(4.5, back.alarmColdBelow, 0.0); assertEquals(5.0, back.alarmHotAbove, 0.0)
+        val bad = SheetSchema.kvToFarm("S", listOf(listOf("Key", "Value"), listOf("alarmOfflineMin", "0"), listOf("alarmColdBelow", "99")),
+            com.example.flock.data.FarmEntity(spreadsheetId = "S"))
+        assertEquals(SheetSchema.ALARM_OFFLINE_MIN, bad.alarmOfflineMin); assertEquals(SheetSchema.ALARM_MARGIN_MAX, bad.alarmColdBelow, 0.0)
+        assertEquals(6.0, bad.alarmHotAbove, 0.0)                                     // not in the sheet: the default
     }
 
     /** v67: the uploader sends to the one batch picked on the PC; another batch's rows are counted, not shown. */

@@ -8,6 +8,20 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v72 — 2026-12-01 · Farm alarms you can trust: no "offline" from a phone's own lost connection, the settings are the farm's, notifications open FlockIt and carry its logo · **DB v26** (adds three farm columns; installs over v71, nothing cleared) · the sheet's _Farm tab gains three keys
+- **No more false "controller offline".** Replaying the farm's Sensors log showed the uploader never left a gap over 5
+  minutes (about 10 s from reading to sheet); the alarms came from phones whose own connection (or sign-in) had dropped,
+  so their copy of the readings went stale. Now a phone rings "offline" only right after it has read the sheet; if it
+  cannot read it for 5 minutes it shows one quiet notice "FlockIt cannot check the farm … the controller may be fine".
+  A sign-in token Google turns down is renewed and the read tried again.
+- **Fewer repeats.** Cold and hot need two readings in a row (about 4 minutes). Attended stays answered until the alarm
+  has been clear for 10 minutes, so a reading that hovers at the line does not ring again and again.
+- **The alarm settings are the farm's**, kept in the sheet's _Farm tab (alarmOfflineMin, alarmColdBelow,
+  alarmHotAbove), the same on every phone: change them in Output → Air → Controller and tap "Save for all phones".
+  Each phone keeps only its own "Ring the alarms on this phone" switch. Other phones pick a change up within 15 minutes.
+- **Tapping a notification opens FlockIt** (task reminders, farm alarms, the farm watch). All of them show the FlockIt
+  rooster instead of the eye, warning and bell icons.
+
 ## v71 — 2026-12-01 · Air and ventilation refined: the controller's numbers against the plan, ideal fan timer, pads in Air, humidity as fog, the floor's temperature map · no DB change · no sheet layout change
 - **Fans view, every line the controller's (green) against the app's plan (blue), with min / max bars and the flock's own
   day average ("own", orange):** ventilation level (plan min–max levels); **fan on time against the ideal on time** —

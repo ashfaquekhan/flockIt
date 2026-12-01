@@ -233,4 +233,8 @@ interface SensorDao {
     /** the newest controller reading (not a connection mark) */
     @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') ORDER BY epoch DESC LIMIT 1")
     suspend fun latestReading(spreadsheetId: String): SensorReadingEntity?
+
+    /** the newest [n] controller readings, newest first (the farm alarms want two in a row before ringing, v72) */
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') ORDER BY epoch DESC LIMIT :n")
+    suspend fun recentReadings(spreadsheetId: String, n: Int): List<SensorReadingEntity>
 }

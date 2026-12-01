@@ -736,9 +736,11 @@ class ScreensRenderTest {
         }.filter { it.epoch !in (day0 + 50000)..(day0 + 52000) } +
             listOf(com.example.flock.data.SensorReadingEntity("S", day0 + 50100, "offline", note = "board not reachable since 13:55"),
                    com.example.flock.data.SensorReadingEntity("S", day0 + 52100, "resumed"))
+        var savedFarm: com.example.flock.data.FarmEntity? = null
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            androidx.compose.foundation.layout.Column { com.example.flock.ui.screens.ControllerSection(d, readings.sortedBy { it.epoch }, readings.maxBy { it.epoch }, (day0 + 15 * 3600) * 1000, z) }
+            androidx.compose.foundation.layout.Column { com.example.flock.ui.screens.ControllerSection(d, readings.sortedBy { it.epoch }, readings.maxBy { it.epoch }, (day0 + 15 * 3600) * 1000, z,
+                onFarmChange = { savedFarm = it }) }
         } } }
         rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("controller_link", useUnmergedTree = true).assertExists()
@@ -751,6 +753,12 @@ class ScreensRenderTest {
             rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
         assertTrue(rule.onAllNodesWithTag("ctl_sensors", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("T1", substring = true).fetchSemanticsNodes().isEmpty())
+        // v72: the alarm settings are the farm's — changed here, saved for every phone only with "Save for all phones"
+        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("alarm_cold_plus", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        assertEquals(null, savedFarm)
+        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        assertEquals(3.5, savedFarm!!.alarmColdBelow, 0.0); assertEquals(5, savedFarm!!.alarmOfflineMin)
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_controller.png")
     }
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun aClosedBatchTakesNoEntry() {

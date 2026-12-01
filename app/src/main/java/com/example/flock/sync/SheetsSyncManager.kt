@@ -1180,19 +1180,49 @@ class SheetsSyncManager(
      * The Sensors tab (v66), read on from the last row this phone has: [overlap] rows before it are read again, so a row
      * the uploader completed later (the outside weather filled in) is picked up too. Returns the rows read (0: no tab yet).
      */
-    suspend fun pullSensors(spreadsheetId: String, overlap: Int = 300): Int = withContext(Dispatchers.IO) {
-        val authHeader = authManager.getAuthHeader() ?: return@withContext 0
+    suspend fun pullSensors(spreadsheetId: String, overlap: Int = 300): Int = checkSensors(spreadsheetId, overlap) ?: 0
+
+    /**
+     * Reads the Sensors tab from [overlap] rows before the last one kept; the rows read, or null when the sheet could not
+     * be read (no sign-in, no network, no tab). The farm watch (v72) rings "controller offline" only after a read that
+     * worked — a phone that cannot reach the sheet does not know the controller is offline. A token Google turns down
+     * (401) is dropped and the read tried once more with a new one.
+     */
+    suspend fun checkSensors(spreadsheetId: String, overlap: Int = 300): Int? = withContext(Dispatchers.IO) {
         try {
             val last = db.sensorDao().lastRow(spreadsheetId) ?: 0
             val from = maxOf(2, last - overlap)
-            val res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId,
-                listOf(a1(SheetSchema.SENSORS_TAB, "1:1"), a1(SheetSchema.SENSORS_TAB, "A$from:BZ")))
-            if (!res.isSuccessful) return@withContext 0                    // no Sensors tab yet: 400
+            val ranges = listOf(a1(SheetSchema.SENSORS_TAB, "1:1"), a1(SheetSchema.SENSORS_TAB, "A$from:BZ"))
+            var authHeader = authManager.getAuthHeader() ?: return@withContext null
+            var res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, ranges)
+            if (res.code() == 401) {
+                authManager.invalidate()
+                authHeader = authManager.getAuthHeader() ?: return@withContext null
+                res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, ranges)
+            }
+            if (!res.isSuccessful) return@withContext null                 // no Sensors tab yet: 400
             val vr = res.body()?.valueRanges.orEmpty()
             val rows = SheetSchema.parseSensors(spreadsheetId, vr.getOrNull(0)?.values?.firstOrNull(), vr.getOrNull(1)?.values, from)
             rows.chunked(500).forEach { db.sensorDao().upsert(it) }
             rows.size
-        } catch (e: Exception) { Log.w(TAG, "pullSensors: ${e.message}"); 0 }
+        } catch (e: Exception) { Log.w(TAG, "checkSensors: ${e.message}"); null }
+    }
+
+    /**
+     * The farm's alarm settings from the sheet's _Farm tab into this phone's farm row (v72), so a change made on one phone
+     * reaches the others' farm watch without a full sync. Only the three alarm settings are taken; nothing is written.
+     */
+    suspend fun pullAlarmRules(spreadsheetId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val authHeader = authManager.getAuthHeader() ?: return@withContext false
+            val local = db.farmDao().getFarm(spreadsheetId) ?: return@withContext false
+            val res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Farm", "A1:B200")))
+            if (!res.isSuccessful) return@withContext false
+            val sheet = SheetSchema.kvToFarm(spreadsheetId, res.body()?.valueRanges?.firstOrNull()?.values, local)
+            val merged = local.copy(alarmOfflineMin = sheet.alarmOfflineMin, alarmColdBelow = sheet.alarmColdBelow, alarmHotAbove = sheet.alarmHotAbove)
+            if (merged != local) db.farmDao().insertOrUpdateFarm(merged)
+            true
+        } catch (e: Exception) { Log.w(TAG, "pullAlarmRules: ${e.message}"); false }
     }
 
     /** The sheet's Events tab (null: no tab yet, or it could not be read). */

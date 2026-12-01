@@ -313,7 +313,7 @@ fun OutputScreen(
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
-            if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone)
+            if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange)
             AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
         // 5. water, 6. the graphs, the trends and the book

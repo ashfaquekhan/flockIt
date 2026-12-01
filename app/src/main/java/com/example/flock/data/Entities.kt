@@ -97,7 +97,12 @@ data class FarmEntity(
     // how the cooling pads sit ("side": both side walls · "c": the end wall and both sides) (v53)
     val padLayout: String = "side",
     // males in every 10 birds placed (v59): 3 = 3 males to 7 females; the ideal mix of the birds caught for weighing
-    val malesIn10: Int = 3
+    val malesIn10: Int = 3,
+    // the farm's alarms (v72), the same on every phone: no controller reading for so many minutes, the house so many °C
+    // under or over the controller's set temperature. Whether a phone rings at all is that phone's own choice.
+    val alarmOfflineMin: Int = 5,
+    val alarmColdBelow: Double = 3.0,
+    val alarmHotAbove: Double = 6.0
 )
 
 @Entity(tableName = "config")

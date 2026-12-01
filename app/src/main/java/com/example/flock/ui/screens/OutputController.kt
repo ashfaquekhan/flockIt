@@ -72,7 +72,8 @@ fun readingAt(readings: List<SensorReadingEntity>, atS: Long): SensorReadingEnti
  * Measured numbers green, the controller's settings blue, names white.
  */
 @Composable
-fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: SensorReadingEntity?, viewMs: Long, zone: java.time.ZoneId) {
+fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: SensorReadingEntity?, viewMs: Long, zone: java.time.ZoneId,
+                      onFarmChange: ((com.example.flock.data.FarmEntity) -> Unit)? = null) {
     val nowS = System.currentTimeMillis() / 1000
     val link = linkState(latest, nowS, zone)
     val (readings, elsewhere) = readingsOfBatch(all, d.flock?.flockId)
@@ -144,47 +145,65 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
             }
         }
         ControllerDayChart(readings, viewMs / 1000, zone)
-        AlarmSettings()
+        AlarmSettings(d.farm, onFarmChange)
     }
 }
 
 /**
- * The farm alarms for this phone (v69): on or off, and when they ring — no reading for so many minutes, the house so many
- * °C under or over the controller's setting. Every phone with FlockIt rings on its own; Attended or Snooze on the alarm.
+ * The farm alarms (v69; v72: the settings are the farm's). When they ring — no reading for so many minutes, the house so
+ * many °C under or over the controller's setting — is kept with the farm in the sheet, the same on every phone; a change
+ * is saved for everyone with "Save for all phones". Whether this phone rings is its own switch.
  */
 @Composable
-private fun AlarmSettings() {
+private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange: ((com.example.flock.data.FarmEntity) -> Unit)?) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var r by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.example.flock.notify.FarmAlarms.rules(ctx)) }
-    fun set(n: com.example.flock.notify.FarmAlarms.Rules) {
-        com.example.flock.notify.FarmAlarms.setRules(ctx, n); r = com.example.flock.notify.FarmAlarms.rules(ctx)
-        if (r.on) com.example.flock.notify.FarmWatch.start(ctx) else com.example.flock.notify.FarmWatch.stop(ctx)
-    }
+    val FA = com.example.flock.notify.FarmAlarms
+    val S = com.example.flock.sync.SheetSchema
+    var here by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FA.ringsHere(ctx)) }
+    // the farm's settings being edited; follows the farm when it changes (another phone, a sync)
+    var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove) {
+        androidx.compose.runtime.mutableStateOf(FA.rulesOf(farm)) }
+    val saved = FA.rulesOf(farm)
     val dim = Color.White.copy(alpha = 0.6f)
     val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(checked = r.on, onCheckedChange = { set(r.copy(on = it)) }, modifier = Modifier.testTag("alarm_on"),
+            Text("Ring the alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = here, modifier = Modifier.testTag("alarm_on"),
+                onCheckedChange = {
+                    FA.setRingsHere(ctx, it); here = it
+                    if (it) com.example.flock.notify.FarmWatch.start(ctx) else com.example.flock.notify.FarmWatch.stop(ctx)
+                },
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
                     uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
         }
-        if (!r.on) return@Column
+        Text("The farm's alarms · the same on every phone", style = MaterialTheme.typography.labelMedium, color = dim)
+        val canEdit = onFarmChange != null
         @Composable fun Step(name: String, value: String, tag: String, minus: () -> Unit, plus: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
-                Text("−", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                if (canEdit) Text("−", style = MaterialTheme.typography.titleMedium, color = Color.White,
                     modifier = Modifier.clickable { minus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_minus"))
                 Text(value, style = mono, color = kindColor(I), modifier = Modifier.width(64.dp).testTag(tag),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text("+", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                if (canEdit) Text("+", style = MaterialTheme.typography.titleMedium, color = Color.White,
                     modifier = Modifier.clickable { plus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_plus"))
             }
         }
-        Step("No reading for", "${r.offlineMin} min", "alarm_offline", { set(r.copy(offlineMin = r.offlineMin - 1)) }, { set(r.copy(offlineMin = r.offlineMin + 1)) })
-        Step("Colder than set by", Fmt.n(r.coldBelow, 1) + " °C", "alarm_cold", { set(r.copy(coldBelow = r.coldBelow - 0.5)) }, { set(r.copy(coldBelow = r.coldBelow + 0.5)) })
-        Step("Hotter than set by", Fmt.n(r.hotAbove, 1) + " °C", "alarm_hot", { set(r.copy(hotAbove = r.hotAbove - 0.5)) }, { set(r.copy(hotAbove = r.hotAbove + 0.5)) })
-        Text("Rings until Attended (or Snooze 10 / 30 min) on each phone with FlockIt; checks every minute, also with the app closed.",
+        fun mins(v: Int) = v.coerceIn(S.ALARM_OFFLINE_MIN, S.ALARM_OFFLINE_MAX)
+        fun deg(v: Double) = v.coerceIn(S.ALARM_MARGIN_MIN, S.ALARM_MARGIN_MAX)
+        Step("No reading for", "${edit.offlineMin} min", "alarm_offline", { edit = edit.copy(offlineMin = mins(edit.offlineMin - 1)) }, { edit = edit.copy(offlineMin = mins(edit.offlineMin + 1)) })
+        Step("Colder than set by", Fmt.n(edit.coldBelow, 1) + " °C", "alarm_cold", { edit = edit.copy(coldBelow = deg(edit.coldBelow - 0.5)) }, { edit = edit.copy(coldBelow = deg(edit.coldBelow + 0.5)) })
+        Step("Hotter than set by", Fmt.n(edit.hotAbove, 1) + " °C", "alarm_hot", { edit = edit.copy(hotAbove = deg(edit.hotAbove - 0.5)) }, { edit = edit.copy(hotAbove = deg(edit.hotAbove + 0.5)) })
+        if (canEdit && edit != saved) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Save for all phones", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                modifier = Modifier.clickable { onFarmChange?.invoke(farm.copy(alarmOfflineMin = edit.offlineMin, alarmColdBelow = edit.coldBelow, alarmHotAbove = edit.hotAbove)) }
+                    .padding(vertical = 6.dp).testTag("alarm_save"))
+            Text("Undo", style = MaterialTheme.typography.labelLarge, color = dim,
+                modifier = Modifier.clickable { edit = saved }.padding(vertical = 6.dp).testTag("alarm_undo"))
+        }
+        Text("Rings until Attended (or Snooze 10 / 30 min) on each phone that rings; checks every minute, also with the app " +
+            "closed. Cold and hot need two readings in a row. A phone that cannot reach the sheet does not ring \"offline\" — it says it cannot check.",
             style = MaterialTheme.typography.labelSmall, color = dim)
     }
 }
