@@ -8,6 +8,21 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v78 — 2026-12-03 · Manual feeding when the bags are too few, one bags line with company, ideal, min and max, a pull-to-refresh that ends · no DB change · no sheet change
+- **No more "All shut":** the v77 tray split (trays taking every chick, every pan shut, no feeding drawn) is gone; every
+  bird is planned on the pans again.
+- **Too few bags → Manual feeding preferred:** when the day's bags cannot run the lines safely as often as the age needs
+  (5 a day to day 3, 4 to day 7, 3 to day 21; 4 at most), the plan says so and every choice (2×, 3×, 4×, "by hand") shows
+  the most pans its pour fills by hand, as an on · off series over the floor ("3 on · 2 off · max 30 a line"). The farm
+  fixture: days 0–7 by hand, from day 8 the lines.
+- **Enough bags:** 2×, 3×, 4× each with its own on · off pattern, as before; the best one marked.
+- **Bags to use** is back as a line like every other number: the value, company, ideal, the age's min and max, its point
+  on the bar, the kilos under it. The pour table keeps Each feeding, Each line, Pans, Times; the Today and Auto feeder
+  rows are gone (one number for the bags).
+- **Pull-to-refresh:** the spinner stops after 8 s while a slow load goes on behind it (the strip says "syncing"); a load
+  gives up after 60 s and one call to Google after 45 s (its retries included). Before, a weak network could keep it
+  turning for minutes.
+
 ## v77 — 2026-12-02 · Trays in the first week, pans only for the chicks the trays don't take, the feeding drawn on the farm view · no DB change · no sheet change
 - **Day 2 had too many pans open.** The plan poured the whole day's feed into the pans and ignored the trays. Now the
   trays take their chicks (1 tray to 100, the trays kept for the day: all to day 3, out by day 7) and their share of

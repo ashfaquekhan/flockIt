@@ -51,7 +51,7 @@ class V76Test {
             assertEquals(d.dayBags, d.planBags, 1e-9)
             d.feedOptions.forEach { o ->
                 assertEquals(d.dayBags, o.bagsPerFeeding * o.feedings, 1e-9)
-                assertEquals(d.panBags / o.feedings / d.feederLines, o.bagsPerLine, 1e-9)   // v77: the pans' share (the trays take theirs)
+                assertEquals(d.dayBags / o.feedings / d.feederLines, o.bagsPerLine, 1e-9)
             }
         }
     }
@@ -65,7 +65,7 @@ class V76Test {
             com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         settle(1500)
-        listOf("feed_pour", "feed_conclusion", "feed_auto", "feed_each", "feed_line", "feed_pans", "feed_times", "feeder_anim")
+        listOf("feed_pour", "feed_conclusion", "feed_each", "feed_line", "feed_pans", "feed_times", "feeder_anim")
             .forEach { rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
         assertTrue(text("feed_times").isNotBlank())
         assertTrue(rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "tile_hungry")).fetchSemanticsNodes().isEmpty())

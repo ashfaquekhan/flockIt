@@ -281,15 +281,23 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isRefreshing.value = true
             _syncStatus.value = "syncing"
+            // v78: the pull's spinner stops after [PULL_CAP_MS]; a slow network keeps loading behind it (the strip says so)
+            val cap = launch { kotlinx.coroutines.delay(PULL_CAP_MS); _isRefreshing.value = false }
             authManager.refreshAccessToken()
             val imported = runCatching { runFullSync() }.getOrDefault(0)
             _syncStatus.value = "synced"
             if (imported > 0) _userMessage.value = "Loaded $imported farm(s) from your account"
+            cap.cancel()
             _isRefreshing.value = false
         }
     }
 
     private var loadJob: Job? = null
+    private companion object {
+        /** v78: the longest the pull-to-refresh spinner turns; the longest one load from the sheet may take */
+        const val PULL_CAP_MS = 8_000L
+        const val LOAD_CAP_MS = 60_000L
+    }
 
     /**
      * Loads the open farm from its sheet (and the weather): pull-to-refresh, opening a farm or a flock, coming back to
@@ -301,13 +309,16 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
             _isRefreshing.value = true
+            // v78: the pull's spinner stops after [PULL_CAP_MS]; the sheet keeps loading behind it, the whole load capped too
+            val cap = launch { kotlinx.coroutines.delay(PULL_CAP_MS); _isRefreshing.value = false }
             if (!authState.value.isDemoMode && authState.value.isSignedIn && id != "local_default") {
                 _syncStatus.value = "syncing"
-                val ok = runCatching { repository.refreshFromCloud(id, quiet) }.getOrDefault(false)
+                val ok = runCatching { kotlinx.coroutines.withTimeoutOrNull(LOAD_CAP_MS) { repository.refreshFromCloud(id, quiet) } ?: false }.getOrDefault(false)
                 _syncStatus.value = if (ok) "synced" else "offline"
                 if (ok) _loadedAt.value = System.currentTimeMillis()
             }
             refreshWeather()
+            cap.cancel()
             _isRefreshing.value = false
         }
     }

@@ -391,7 +391,14 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
     }
     SectionCard(GIcon.BAGS, "Feed and floor", "plan") {
         PickChips(d.feedOptions.mapIndexed { i, opt -> i.toString() to "${opt.feedings} ×" }, pick.toString(), { onPick(it.toInt()) },
-            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { !opt.safe -> "too few bags"; i == d.recommendedOption -> "best"; else -> "ok" } }.toMap())
+            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { opt.manual -> "by hand"; !opt.safe -> "too few bags"; i == d.recommendedOption -> "best"; else -> "ok" } }.toMap())
+        // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
+        ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
+            refs = listOf("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
+                "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX)),
+            sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
+            min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+        if (o.manual) Text("Manual feeding preferred", style = MaterialTheme.typography.titleSmall, color = kindColor(MX), modifier = Modifier.testTag("feed_manual"))
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -930,14 +937,11 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("bags", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
-        row("Today, by hand", d.dayBags, "age " + Fmt.n(d.ageFeedMinBags, 1) + "–" + Fmt.n(d.ageFeedMaxBags, 1), "feed_conclusion")
-        if (d.trayBags > 0.005) row("Trays", d.trayBags, d.traysKeepYours.roundToInt().toString() + " trays", "feed_trays")
-        if (d.panBags > 0.005) row("Auto feeder", d.panBags, "first fill +" + Fmt.n(d.tubeBagsAll, 1), "feed_auto")
         row("Each feeding", o.bagsPerFeeding, "× ${o.feedings}", "feed_each")
-        if (d.panBags > 0.005) row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
+        row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Pans", style = name, color = Color.White, modifier = Modifier.weight(1.6f))
-            Text(pat.label.lowercase() + " · " + pat.openPerLine + " a line", style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
+            Text(pat.label.lowercase() + " · " + (if (o.manual) "max " else "") + pat.openPerLine + " a line", style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
                 modifier = Modifier.weight(2.1f).testTag("feed_pans"))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

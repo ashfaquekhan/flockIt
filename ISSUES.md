@@ -134,12 +134,15 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O130 | The feed's age span is a rule | Week 1 1.0–1.6 ×, to day 21 0.85–1.25 ×, after 0.85–1.20 × the breed's feed, times the weather factor. Learned appetite and FeedCorrection move inside it. |
 | O131 | The feeder drawing fills lines one after another | By hand a line is poured at a time; an auto feeder's lines fill together. The pans filled per line are the same either way. |
 | O132 | Gain in the flock book is between weighings | (weight − the weighing before) ÷ the days between; a bulk weighing's noise shows in it. |
-| O133 | Day 0–3 the pans stay shut when the trays hold every chick | Ross: 1 tray to 100 chicks. If the farm also floods the pans from day 1, say so and the pans get a first-week share. Tray count is the farm setting (Manual feeders). |
+| O134 | When feeding is "by hand" is a rule | The lines must serve the age's feedings safely (5 to day 3, 4 to day 7, 3 to day 21, 4 at most; walk and birds per pan inside their limits). If the farm runs the lines in week 1 anyway, say so. |
+| O135 | Why a farm's load is slow is not measured | v78 caps the spinner (8 s), a load (60 s) and a call (45 s). If loads are still slow, time one on the farm's network. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v78 | Day 0–3 showed every pan shut, no feeding drawn, no bags line | v77 gave every chick to the trays when they nearly covered them; v76 had moved the bags into a table | Trays no longer shut the pans; too few bags → manual feeding with the most pans on; Bags to use a line with com, ideal, min, max |
+| v78 | Pull-to-refresh turned for minutes | No cap on a load: 30 s timeouts per call, retries, many calls on a weak network | Spinner ≤ 8 s, load ≤ 60 s, call ≤ 45 s |
 | v77 | Day 2 showed most pans open | The feed plan gave the pans the whole day's feed and the chicks the trays already fed | Trays take their chicks and feed; pans the rest |
 | v77 | A pour too small for the pans showed "All on" | The unsafe choice fell back to the first series (all on) | The pans it fills, spread over the floor |
 | v76 | The pans, feedings and lines were planned on a different bag count than the one shown | The plan used whole bags (rounded up, own clamp); "bags to use" was raw | One definition: the day's bags = the bags needed |

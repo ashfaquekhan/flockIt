@@ -485,15 +485,8 @@ class OutputData(
      * (line gap × repeat length ÷ pans on) and the birds on it at today's density; [birdsPerPan] = every
      * bird shared over the open pans (the feeder-space check).
      */
-    /**
-     * v77: the first week's trays take their chicks (Ross: 1 tray to 100 chicks) and their share of the feed; the pans
-     * serve the rest. With trays for every chick the pans stay shut; as the trays go out (day 4–7) the pans take over.
-     */
-    val trayBirds: Int get() = if (day > 7) 0 else (traysKeepYours * TRAY_CHICKS).toInt().let { cap -> if (cap >= live * 0.9) live else min(live, cap) }
-    val panBirds: Int get() = max(0, live - trayBirds)
-    val panShare: Double get() = if (live <= 0) 1.0 else panBirds.toDouble() / live
-    val panBags: Double get() = dayBags * panShare
-    val trayBags: Double get() = dayBags - panBags
+    /** v78: every bird is planned on the pans (the v77 tray split shut every pan in the first days) */
+    val panBirds: Int get() = live
 
     data class PanPattern(val on: Int, val off: Int, val openPerLine: Int, val lastIdx: Int, val travelM: Double, val birdsPerPan: Double,
                           val cellFt2: Double, val cellBirds: Double, val first: Int = 0, val count: Int = Int.MAX_VALUE) {
@@ -528,10 +521,7 @@ class OutputData(
         PanPattern(on, off, open.size, open.lastOrNull()?.let { it + panFirst } ?: -1, travel,
             if (n == 0) Double.MAX_VALUE else panBirds.toDouble() / n, cell, cell * panBirds / areaInUseFt2, panFirst, pansInArea)
     }
-    /** v77: every pan shut — the trays feed all the chicks */
-    val shutPattern = PanPattern(0, 1, 0, -1, 0.0, Double.MAX_VALUE, 0.0, 0.0, panFirst, pansInArea)
-    /** while trays are down they are spread over the floor, so the walk to a pan does not decide (v77) */
-    private fun safe(p: PanPattern) = p.openPerLine > 0 && (trayBirds > 0 || p.travelM <= ALLOWED_TRAVEL_M) && p.birdsPerPan <= birdsPerPanMax
+    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= ALLOWED_TRAVEL_M && p.birdsPerPan <= birdsPerPanMax
 
     /** The plan in whole bags — never more than that (15.27 needed → 16). */
     val chartBags: Double = if (giveBags > 0) ceil(giveBags - 1e-6) else 0.0
@@ -620,7 +610,9 @@ class OutputData(
      */
     data class FeedOption(
         val feedings: Int, val bagsPerFeeding: Double, val bagsPerLine: Double, val kgPerLine: Double,
-        val canFill: Double, val pattern: PanPattern, val safe: Boolean, val adLib: Boolean
+        val canFill: Double, val pattern: PanPattern, val safe: Boolean, val adLib: Boolean,
+        /** v78: too few bags for this many feedings by the feeder lines: poured by hand into the most pans it fills */
+        val manual: Boolean = false
     ) {
         /** Share of the open pans the pour fills (100 % = feed reaches the last open pan). */
         val fillPct get() = if (pattern.openPerLine > 0) min(100.0, canFill / pattern.openPerLine * 100) else 0.0
@@ -634,24 +626,34 @@ class OutputData(
             val can = pansFilledBy(perLine)
             FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine * 0.97, false)
         }
-    } else (2..4).map { n ->
-        // v77: the pans' share only (the trays take theirs); trays for every chick: pans shut
-        val perLine = panBags / (feederLines * n)
-        val can = pansFilledBy(perLine)
-        if (panBirds == 0) return@map FeedOption(n, dayBags / n, 0.0, 0.0, 0.0, shutPattern, true, false)
-        val fits = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }
-        val p = fits.maxByOrNull { it.openPerLine }
-        // a pour too small for any whole-floor series: the pans it fills, spread over the floor (never all on)
-        val spread = if (p == null) spreadOf(kotlin.math.floor(can * 1.03).toInt()) else null
-        val q = p ?: spread!!
-        FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, q, p != null || (trayBirds > 0 && safe(q)),
-            p != null && p.off == 0 && can >= pansInArea)
+    } else {
+        // v78: by hand, the most pans a pour of [n] a day fills (no tube to fill): the widest series that many reach, else one
+        // in every few over the floor — never all shut, never all on
+        fun byHand(n: Int): FeedOption {
+            val perLine = dayBags / (feederLines * n)
+            val hand = perLine * pansPerBag
+            val k = max(1, kotlin.math.floor(hand * 1.03).toInt())
+            val q = patterns.filter { it.off > 0 && it.openPerLine in 1..k }.maxByOrNull { it.openPerLine } ?: spreadOf(k)
+            return FeedOption(n, dayBags / n, perLine, perLine * bagKg, hand, q, false, false, manual = true)
+        }
+        val byLines = (2..4).map { n ->
+            val perLine = dayBags / (feederLines * n)
+            val can = pansFilledBy(perLine)
+            val p = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }.maxByOrNull { it.openPerLine }
+            if (p != null) FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, p, true, p.off == 0 && can >= pansInArea) else byHand(n)
+        }
+        // too few bags for the feedings the age needs (5 to day 3, 4 to day 7, …; 4 at most): every choice by hand
+        if (byLines.none { it.safe && it.feedings >= min(4, feedingsWanted) }) (2..4).map { byHand(it) } else byLines
     }
+    /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand */
+    val manualFeeding: Boolean get() = floorPlan == null && feedOptions.all { it.manual }
     /**
      * Recommended: a safe option; if the pour covers every pan (all on, the hopper tops the line up) the
      * fewer feedings; otherwise the one whose pour goes into the pans best (5 % steps), then more pans open.
      */
     val recommendedOption: Int = if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
+        // by hand: the fewest feedings, the most pans on
+        else if (feedOptions.none { it.safe }) feedOptions.indices.maxByOrNull { feedOptions[it].pattern.openPerLine } ?: 0
         else feedOptions.indices.sortedWith(compareBy<Int>(
         { if (feedOptions[it].safe) 0 else 1 },
         { if (feedOptions[it].adLib) 0 else 1 },
@@ -663,7 +665,7 @@ class OutputData(
     fun patternFor(pick: Int): PanPattern = feedOptions[pick.coerceIn(0, feedOptions.size - 1)].pattern
     val patternFits: Boolean = chosen.safe
     /** First week: trays and paper carry the chicks, pans in the brooding area stay all on. */
-    val feedings: Int = if (!chosen.safe && day <= 7) feedingsWanted else chosen.feedings
+    val feedings: Int = chosen.feedings
     val feedPattern: PanPattern = chosen.pattern
     val planBags: Double = dayBags
     /** The feed the tubes of every feeder line hold (bags): the farm's "pans shut" fill, else worked out from the length. */
@@ -684,7 +686,7 @@ class OutputData(
     val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
     val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
-    val bagsPerLinePerFeeding: Double = panBags / max(1, feedings) / feederLines
+    val bagsPerLinePerFeeding: Double = dayBags / max(1, feedings) / feederLines
     /** The rounding up to whole bags. */
     val extraBags = planBags - giveBags
     /** Pans one feeding fills per line, and the pans open per line. */
@@ -786,6 +788,8 @@ class OutputData(
     // ------------------------------- the standards for the glance -------------------------------
     /** Ross: birds drink about 1.8 × the feed they eat at 21 °C. */
     val idealBags: Double get() = idealPerBird * live / 1000.0 / bagKg
+    /** v78: the company's feed for the birds alive, bags */
+    val comBags: Double? get() = comPerBird?.let { it * live / 1000.0 / bagKg }
     val waterIdealL: Double get() = idealPerBird * WATER_PER_FEED * live / 1000.0
     val waterIdealPerBird: Double get() = idealPerBird * WATER_PER_FEED
     /** Birds in the house had the flock died at the company's rate, and at the breed's (lifted birds taken off both). */
