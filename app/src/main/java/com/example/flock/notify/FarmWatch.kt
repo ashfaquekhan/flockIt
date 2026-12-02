@@ -62,6 +62,18 @@ object FarmAlarms {
     fun valuesLine(r: SensorReadingEntity): String =
         listOfNotNull(r.avgTemp?.let { f(it) + " °C" }, r.humidity?.let { it.toInt().toString() + " %" }, hm(r.epoch)).joinToString(" · ")
 
+    /** v74: the watch card's house line — each value with the controller's setting: "29.8 °C set 31.0 · 64 % set 60 · 14:02". */
+    fun watchLine(r: SensorReadingEntity): String = listOfNotNull(
+        r.avgTemp?.let { f(it) + " °C" + (r.targetTemp?.let { t -> " set " + f(t) } ?: "") },
+        r.humidity?.let { it.toInt().toString() + " %" + (r.targetHum?.let { t -> " set " + t.toInt() } ?: "") },
+        hm(r.epoch)).joinToString(" · ")
+
+    /** v74: the flock on the watch card: "d12 · 0.418 kg · 15,890 birds · 0.94 % dead". */
+    fun flockLine(day: Int, avgWeightG: Double?, live: Int, cumMortPct: Double?): String = listOfNotNull(
+        "d$day", avgWeightG?.let { String.format(java.util.Locale.US, "%.3f kg", it / 1000) },
+        String.format(java.util.Locale.US, "%,d birds", live.coerceAtLeast(0)),
+        cumMortPct?.let { String.format(java.util.Locale.US, "%.2f %% dead", it) }).joinToString(" · ")
+
     /**
      * The alarms true now. [latest] is the newest row of any kind (a reading, or the uploader's offline / silent mark);
      * [recent] the newest readings, newest first.
@@ -293,7 +305,21 @@ class FarmWatchService : Service() {
                 val rules = db.farmDao().getFarm(sid)?.let { FarmAlarms.rulesOf(it) } ?: FarmAlarms.Rules()
                 val latest = db.sensorDao().latestOnce(sid)
                 val recent = db.sensorDao().recentReadings(sid, FarmAlarms.ATTEND_READINGS + 2)
-                recent.firstOrNull()?.let { notes += farm.farmName + "  " + FarmAlarms.valuesLine(it) }
+                recent.firstOrNull()?.let { r ->
+                    notes += farm.farmName + "  " + FarmAlarms.watchLine(r)
+                    // v74: the flock the reading is for (else the farm's running flock), on the day of the reading
+                    runCatching {
+                        val fl = db.flockDao().getAllFlocksList(sid).filter { !it.deleted }
+                        val f = fl.firstOrNull { it.flockId == r.flockId } ?: fl.filter { it.status != "closed" }.maxByOrNull { it.startDate }
+                        if (f != null) {
+                            val rows = db.dailyDataDao().getDailyDataList(sid, f.flockId)
+                            val today = java.time.LocalDate.now().toString()
+                            val row = (if (f.flockId == r.flockId) r.flockDay?.let { d -> rows.firstOrNull { it.dayNumber == d } } else null)
+                                ?: rows.filter { it.date <= today }.maxByOrNull { it.dayNumber }
+                            if (row != null) notes += "    " + FarmAlarms.flockLine(row.dayNumber, row.avgWeight, row.liveBirds, row.cumMortPct)
+                        }
+                    }
+                }
                 val active = FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key }
                 for (key in FarmAlarms.KEYS) {
                     val id = FarmAlarmNotify.idOf(sid, key)

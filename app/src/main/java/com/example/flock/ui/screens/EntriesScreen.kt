@@ -306,6 +306,8 @@ fun EntriesScreen(
     // the lifting's own time: as saved, else now (today) or 20:00 (a past day: the trucks are loaded in the evening)
     val laps = remember(entry?.liftLaps, entry?.birdsLifted, entry?.weightLifted, entry?.liftedAt) { entry?.lapsShown(zone).orEmpty() }
     var liftPicked by remember(draftKey) { mutableStateOf<String?>(null) }
+    // v74: the lifting being added is the lame birds' own
+    var liftLame by remember(draftKey) { mutableStateOf(false) }
     // a new lifting: now (today) or 20:00 (a past day: the trucks are loaded in the evening), unless picked
     val liftHHmm = liftPicked ?: if (isToday) nowHHmm else "20:00"
     var askLiftTime by remember(draftKey) { mutableStateOf(false) }
@@ -334,7 +336,7 @@ fun EntriesScreen(
                 kotlin.math.ceil(perBird * before / bagKg).toInt(), kotlin.math.ceil(perBird * left / bagKg).toInt(),
                 area?.let { a -> a / before.coerceAtLeast(1) }, area?.let { a -> a / left.coerceAtLeast(1) })
         }
-        saveLaps(laps + com.example.flock.data.LiftLap(liftHHmm, n, kg)) { remind = r; birdsLifted = ""; weightLifted = "" }
+        saveLaps(laps + com.example.flock.data.LiftLap(liftHHmm, n, kg, liftLame)) { remind = r; birdsLifted = ""; weightLifted = ""; liftLame = false }
         liftPicked = null
     }
     var askTime by remember(draftKey) { mutableStateOf(false) }
@@ -516,6 +518,18 @@ fun EntriesScreen(
                 enabled = mortEnabled,
                 modifier = Modifier.fillMaxWidth().testTag("mortality_input")
             )
+            // v74: lame birds separated today — counted up with +, not typed; they stay alive in their pen until lifted
+            Row(Modifier.fillMaxWidth().testTag("lame_row"), verticalAlignment = Alignment.CenterVertically) {
+                Text("Lame", style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+                val n = lameSeparated.toCount() ?: 0
+                OutlinedButton(onClick = { lameSeparated = (n - 1).coerceAtLeast(0).let { if (it == 0) "" else it.toString() } },
+                    enabled = othersEnabled && n > 0, shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("lame_minus")) { Text("−") }
+                Text(n.toString(), style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
+                    color = if (n > 0) com.example.ui.theme.ValuePresent else Color.White.copy(alpha = 0.5f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(64.dp).testTag("lame_count"))
+                Button(onClick = { lameSeparated = (n + 1).toString() }, enabled = othersEnabled,
+                    shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("lame_plus")) { Text("+") }
+            }
 
             val isDay0 = dayNumber == 0
             Text(
@@ -588,6 +602,8 @@ fun EntriesScreen(
                     Row(Modifier.fillMaxWidth().testTag("lift_lap_$i"), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(22.dp))
                         Text(l.hhmm, style = num, color = Color.White, modifier = Modifier.width(54.dp))
+                        Text(if (l.lame) "lame" else "", style = MaterialTheme.typography.labelSmall, color = com.example.ui.theme.StatusWarn,
+                            modifier = Modifier.width(34.dp).testTag("lift_lap_lame_$i"))
                         Text(String.format("%,d", l.birds), style = num, color = com.example.ui.theme.ValuePresent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         Text(Fmt.n(l.kg, 1) + " kg", style = num, color = com.example.ui.theme.ValuePresent, modifier = Modifier.weight(1.3f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         Text(if (l.birds > 0 && l.kg > 0) Fmt.n(l.kg / l.birds, 3) else "", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(0.9f),
@@ -598,7 +614,7 @@ fun EntriesScreen(
                     }
                 }
                 if (laps.size > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("all", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(76.dp))
+                    Text("all", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(110.dp))
                     Text(String.format("%,d", laps.sumOf { it.birds }), style = num, color = Color.White, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     Text(Fmt.n(laps.sumOf { it.kg }, 1) + " kg", style = num, color = Color.White, modifier = Modifier.weight(1.3f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     Text(laps.sumOf { it.birds }.takeIf { it > 0 }?.let { Fmt.n(laps.sumOf { l -> l.kg } / it, 3) } ?: "", style = num, color = Color.White.copy(alpha = 0.6f),
@@ -610,7 +626,7 @@ fun EntriesScreen(
                 OutlinedTextField(
                     colors = entryFieldColors(),
                     value = birdsLifted, onValueChange = { birdsLifted = it },
-                    label = { Text(if (laps.isEmpty()) "Birds lifted" else "Birds, lifting ${laps.size + 1}") },
+                    label = { Text(if (liftLame) "Lame birds lifted" else if (laps.isEmpty()) "Birds lifted" else "Birds, lifting ${laps.size + 1}") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     enabled = liftOpen, modifier = Modifier.weight(1f).testTag("birds_lifted_input")
                 )
@@ -621,6 +637,12 @@ fun EntriesScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     enabled = liftOpen, modifier = Modifier.weight(1f).testTag("weight_lifted_input")
                 )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(selected = !liftLame, onClick = { liftLame = false }, enabled = liftOpen,
+                    label = { Text("Birds") }, modifier = Modifier.testTag("lift_kind_birds"))
+                androidx.compose.material3.FilterChip(selected = liftLame, onClick = { liftLame = true }, enabled = liftOpen,
+                    label = { Text("Lame") }, modifier = Modifier.testTag("lift_kind_lame"))
             }
             val liftN = birdsLifted.toCount() ?: 0
             val liftKg = weightLifted.replace(",", ".").toNum() ?: 0.0
@@ -634,14 +656,7 @@ fun EntriesScreen(
             )
         }
 
-        Section(title = "Culls and barricades") {
-            OutlinedTextField(
-                colors = entryFieldColors(),
-                value = lameSeparated, onValueChange = { lameSeparated = it },
-                label = { Text("Culls (birds taken out by hand)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                enabled = othersEnabled, modifier = Modifier.fillMaxWidth().testTag("lame_separated_input")
-            )
+        Section(title = "Barricades") {
             // the birds' floor between two barricades: each holds until changed; empty = no barricade at that end
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

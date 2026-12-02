@@ -3,6 +3,8 @@ package com.example.flock.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -140,7 +142,12 @@ fun OutputScreen(
     sensors: List<com.example.flock.data.SensorReadingEntity> = emptyList(),
     latestSensor: com.example.flock.data.SensorReadingEntity? = null,
     /** v73: each day's house and outside air from the controller, by flock day (the flock book's highs) */
-    dayClimate: Map<Int, com.example.flock.data.DayClimate> = emptyMap()
+    dayClimate: Map<Int, com.example.flock.data.DayClimate> = emptyMap(),
+    /** v74: the farm's own crowding cap from its earlier flocks (kg/m²) */
+    crowdCap: Double? = null,
+    /** v74: the sheet's last load and its state — old data is veiled, not shown as now */
+    syncStatus: String = "synced",
+    loadedAt: Long = 0L
 ) {
     // one scroll position for every day; the section being read stays put when the day changes
     val scroll = rememberScrollState()
@@ -208,6 +215,17 @@ fun OutputScreen(
     val dayDate = remember(entry.date) { try { java.time.LocalDate.parse(entry.date) } catch (e: Exception) { null } }
     val viewZ = if (live || dayDate == null) nowZ else dayDate.atTime(minutesNow / 60, minutesNow % 60).atZone(zone)
     val viewMs = viewZ.toInstant().toEpochMilli()
+    // v74: data that may be old is veiled, not shown as now: the sheet not read for 30 min (or out of reach), the
+    // controller silent past its limit — each veil says since when, a tap lifts it
+    fun hm(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
+    fun ago(ms: Long) = ((now - ms) / 60_000).let { m -> if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }
+    val sheetStale: String? = if (!isToday) null else when {
+        syncStatus == "offline" -> "Sheet " + (if (loadedAt > 0) hm(loadedAt) + " · " + ago(loadedAt) else "not reached")
+        syncStatus == "synced" && loadedAt > 0 && now - loadedAt > SHEET_STALE_MS -> "Sheet " + hm(loadedAt) + " · " + ago(loadedAt)
+        else -> null
+    }
+    val sensorStale: String? = latestSensor?.takeIf { isToday && now / 1000 - it.epoch > CONTROLLER_STALE_S }?.let {
+        "Controller " + hm(it.epoch * 1000) + " · " + ago(it.epoch * 1000) }
     // when the day's entries were made: the weighing, else the last save on that day (the lifting keeps its own time, v57)
     val entryHHmm = remember(d) { d.entryAtMs?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }?.let { String.format("%02d:%02d", it.hour, it.minute) } }
     // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel
@@ -292,18 +310,18 @@ fun OutputScreen(
         // 1. the birds: the house and the birds in it at the time on the rail, then their seven numbers and the radar
         Anchored("birds") {
             Coop3D(coop.copy(feedTimes = dv.modelFeedTimes(dv.feedOptions[feedPick.coerceIn(0, dv.feedOptions.size - 1)].feedings)))
-            BirdsSection(dv, view, entryHHmm, live, { pinned = null }, hour, tv.pre, tv.pre?.let { d.beforeEntry })
+            StaleVeil(sheetStale) { BirdsSection(dv, view, entryHHmm, live, { pinned = null }, hour, tv.pre, tv.pre?.let { d.beforeEntry }) }
             // v68: only what needs doing (the important alerts), in short words
             AlertList(dv.allAlerts.filter { it.level >= 2 })
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
-        Anchored("feed") { FeedSection(dv, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) }
+        Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) } }
         // 3. lifting (v54: above the air)
-        Anchored("lift") { LiftSection(dv, view) }
+        Anchored("lift") { StaleVeil(sheetStale) { LiftSection(dv, view, crowdCap) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
-            if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange)
+            if (sensors.isNotEmpty() || latestSensor != null) StaleVeil(sensorStale) { ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange) }
             AirSection(dv, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
         // 5. water, 6. the graphs, the trends and the book
@@ -652,6 +670,30 @@ class ScrollAnchors(private val scroll: androidx.compose.foundation.ScrollState)
 }
 
 val LocalScrollAnchors = androidx.compose.runtime.staticCompositionLocalOf<ScrollAnchors?> { null }
+
+/** v74: the sheet counts as old when it has not been read for this long (the page reads it every few minutes). */
+const val SHEET_STALE_MS = 30 * 60_000L
+
+/**
+ * v74: a block that may show old data, veiled — blurred and dimmed, with since when on top; a tap on the mark lifts the
+ * veil (and a second tap puts it back). [stale] null: shown as it is.
+ */
+@Composable
+fun StaleVeil(stale: String?, content: @Composable () -> Unit) {
+    var lifted by remember(stale == null) { mutableStateOf(false) }
+    val veiled = stale != null && !lifted
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().then(if (veiled) Modifier.blur(4.dp).graphicsLayer { alpha = 0.45f } else Modifier),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        if (stale != null) Surface(
+            color = com.example.ui.theme.StatusWarn, shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).clickable { lifted = !lifted }.testTag("stale_veil")
+        ) {
+            Text("⚠ " + stale, style = MaterialTheme.typography.labelLarge, color = Color.White,
+                maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+    }
+}
 
 /** A block of the Output page that the scroll position can hold on to. */
 @Composable

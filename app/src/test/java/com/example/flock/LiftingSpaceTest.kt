@@ -224,8 +224,8 @@ class LiftingSpaceTest {
             feedKg += FlockCalc.usedKg(d, kgOf, bag)
             val tag = "day ${d.dayNumber}"
             // birds
-            assertEquals(tag, entry - dead - culled - lifted, d.liveBirds)
-            assertEquals(tag, (dead + culled) * 100.0 / entry, d.cumMortPct!!, 1e-9)   // culls are mortality too (v60)
+            assertEquals(tag, entry - dead - lifted, d.liveBirds)                      // v74: lame birds stay in the house until lifted
+            assertEquals(tag, dead * 100.0 / entry, d.cumMortPct!!, 1e-9)
             assertEquals(tag, (d.liveBirds + lifted) * 100.0 / entry, d.livability!!, 1e-9)
             // meat
             val m = mass[d.dayNumber]!!
@@ -465,14 +465,14 @@ class LiftingSpaceTest {
             x.cumFeedPerBirdG?.let { assertTrue("day ${d.dayNumber} per bird till date $it", it in 2000.0..8000.0) }
         }
         assertTrue("days checked $checked", checked >= 5)
-        // culls are deaths in the projections too
+        // v74: lame birds are not deaths: the projected losses do not move
         val culled = KgfFlock.rows(lastDay = 20, upTo = 19).map { if (it.dayNumber in 10..19) it.copy(lameSeparated = 40) else it }
         val cc = FlockCalc.compute(KgfFlock.flock, KgfFlock.farm, KgfFlock.config, culled, KgfFlock.kgOf)
         val plain = FlockCalc.projections(KgfFlock.flock, KgfFlock.farm,
             FlockCalc.compute(KgfFlock.flock, KgfFlock.farm, KgfFlock.config, KgfFlock.rows(lastDay = 20, upTo = 19), KgfFlock.kgOf), KgfFlock.kgOf).first { it.day == 20 }
         val withCulls = FlockCalc.projections(KgfFlock.flock, KgfFlock.farm, cc, KgfFlock.kgOf).first { it.day == 20 }
-        assertTrue("culls raise the projected losses: ${plain.deaths} → ${withCulls.deaths}", withCulls.deaths!! > plain.deaths!! + 5)
-        assertTrue(withCulls.cumMortPct!! > plain.cumMortPct!! + 1.0)
+        assertEquals(plain.deaths!!, withCulls.deaths!!, 1e-9)
+        assertEquals(plain.cumMortPct!!, withCulls.cumMortPct!!, 1e-9)
         // EPEF: one definition
         assertEquals(96.0 * 2.5 * 100 / (40 * 1.6), FlockCalc.epef(40, 96.0, 2.5, 1.6)!!, 1e-9)
         assertNull(FlockCalc.epef(6, 96.0, 0.2, 0.9))

@@ -269,7 +269,7 @@ private val blank = V("", NE)
 private fun bookCols(): List<BookCol> = listOf(
     BookCol("Date", 58) { _, r -> vt(try { java.time.LocalDate.parse(r.date).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM", java.util.Locale.US)) } catch (e: Exception) { r.date }, NE) },
     BookCol("SoD", 66) { d, r -> vBook(d.bookLiveOn(r.dayNumber - 1), P, d.countOff(r.dayNumber - 1)) },
-    BookCol("Mort", 46) { _, r -> vi(r.mortality + r.lameSeparated, P) },
+    BookCol("Mort", 46) { _, r -> vi(r.mortality, P) },
     BookCol("Tot mort", 62) { d, r -> vi(d.mortTDOn(r.dayNumber), P) },
     BookCol("Mort %", 54) { _, r -> v(r.cumMortPct, 2, P) },
     BookCol("Lifted", 62) { _, r -> if (r.birdsLifted > 0) vi(r.birdsLifted, P) else blank },

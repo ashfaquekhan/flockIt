@@ -408,6 +408,9 @@ class FlockRepository(
     fun lastDayFor(flock: FlockEntity, timeZone: String, rows: List<DailyDataEntity>): Int =
         if (flock.status == "closed") FlockCalc.lastEnteredDay(rows).coerceAtLeast(0) else lastDayFor(flock, timeZone)
 
+    /** Every flock of a farm, closed ones too (v74: the farm's own crowding cap is learned from them). */
+    suspend fun allFlocks(spreadsheetId: String): List<FlockEntity> = withContext(Dispatchers.IO) { flockDao.getAllFlocksList(spreadsheetId) }
+
     suspend fun dayRows(spreadsheetId: String, flockId: String): List<DailyDataEntity> =
         withContext(Dispatchers.IO) { dailyDataDao.getDailyDataList(spreadsheetId, flockId) }
 

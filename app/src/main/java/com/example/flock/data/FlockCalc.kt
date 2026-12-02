@@ -57,7 +57,7 @@ object FlockCalc {
         val m = massByDay ?: mass(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows, kgOf).associateBy { it.day }
         return com.example.flock.domain.Projection.history(
             rows.map {
-                com.example.flock.domain.Projection.DayIn(it.dayNumber, it.avgWeight, it.inHouse, it.mortality + it.lameSeparated,
+                com.example.flock.domain.Projection.DayIn(it.dayNumber, it.avgWeight, it.inHouse, it.mortality,
                     usedKg(it, kgOf, bag), planEatenKg(it, zone), eaters(it, zone), m[it.dayNumber]?.liftedKg ?: 0.0,
                     m[it.dayNumber]?.takeIf { x -> x.liftedToday > 0 }?.avgAfterKg?.times(1000.0))
             },
@@ -230,7 +230,8 @@ object FlockCalc {
 
             // v62: the count as the entries give it is what is kept, with its sign; the house's sums (feed, floor, air)
             // work on the birds that can be there
-            val count = flock.birdsPlaced - flock.receptionMort - cumMort - cumLift - cumLame
+            // v74: lame birds stay in the house (in their pen) until they die or are lifted; a lame lifting is in cumLift
+            val count = flock.birdsPlaced - flock.receptionMort - cumMort - cumLift
             val live = count.coerceAtLeast(0)
 
             // every sample location of the day (five, or as many as were added)
@@ -282,7 +283,7 @@ object FlockCalc {
                 }
             }
             cumLiftKg += r.weightLifted.coerceAtLeast(0.0)
-            cumDeadKg += (r.mortality + r.lameSeparated).coerceAtLeast(0) * avgKg
+            cumDeadKg += r.mortality.coerceAtLeast(0) * avgKg
             val liveKg = live * avgAfterKg
             val producedKg = liveKg + cumLiftKg
             val producedBirds = live + cumLift
@@ -353,10 +354,10 @@ object FlockCalc {
 
             // Reception / transit deaths only reduce the entry flock; they are not flock mortality.
             val entryBirds = (flock.birdsPlaced - flock.receptionMort).coerceAtLeast(0)
-            val cumMortPct = if (entryBirds > 0) ((cumMort + cumLame).toDouble() / entryBirds) * 100.0 else null   // culls are mortality too (v60)
+            val cumMortPct = if (entryBirds > 0) (cumMort.toDouble() / entryBirds) * 100.0 else null   // v74: the dead only (a culled bird is entered as dead; lame birds are alive)
             // birds lifted (sold) are not lost: livability is the share still alive in the house or on the trucks
             // (v61: from the losses themselves, so a count that does not add up after the last lifting cannot move it)
-            val livability = if (entryBirds > 0) ((entryBirds - cumMort - cumLame).coerceAtLeast(0).toDouble() / entryBirds) * 100.0 else null
+            val livability = if (entryBirds > 0) ((entryBirds - cumMort).coerceAtLeast(0).toDouble() / entryBirds) * 100.0 else null
 
             // Area & density: the floor the birds have (the barricade entered, else the brooding plan) and the birds after any lifting
             r.broodingLength?.let { penSet = true; penFt = if (it <= 0 || it >= farm.usableLengthFt) null else it }
@@ -422,9 +423,13 @@ object FlockCalc {
             }
 
             // the day's losses (dead and culled) over the birds the day began with (v61: not over those left after a lifting)
-            val lostToday = r.mortality + r.lameSeparated
+            val lostToday = r.mortality
             val dayStart = live + lostToday + r.birdsLifted
             val tmPct = if (dayStart > 0) (lostToday.toDouble() / dayStart) * 100.0 else 0.0
+            // v74: lame birds against the tolerance (3–4 % of the birds started with)
+            val lamePct = if (entryBirds > 0) cumLame * 100.0 / entryBirds else 0.0
+            if (lamePct > 4.0) { alertMsgs.add(String.format("Lame %.1f%% over 4%%", lamePct)); sev = max(sev, 2) }
+            else if (lamePct > 3.0) { alertMsgs.add(String.format("Lame %.1f%% over 3%%", lamePct)); sev = max(sev, 1) }
             if (tmPct > 0.30) {
                 alertMsgs.add(String.format("Today's mortality %d (%.2f%%) high", lostToday, tmPct))
                 sev = max(sev, 2)

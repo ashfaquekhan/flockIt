@@ -148,6 +148,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _dayClimate = MutableStateFlow<Map<Int, com.example.flock.data.DayClimate>>(emptyMap())
     val dayClimate: StateFlow<Map<Int, com.example.flock.data.DayClimate>> = _dayClimate.asStateFlow()
+    /** v74: the farm's own crowding cap (kg/m²), learned from its earlier flocks; null until one shows it */
+    private val _crowdCap = MutableStateFlow<Double?>(null)
+    val crowdCap: StateFlow<Double?> = _crowdCap.asStateFlow()
 
     private val _flockEvents = MutableStateFlow<List<com.example.flock.data.FlockEventEntity>>(emptyList())
     val flockEvents: StateFlow<List<com.example.flock.data.FlockEventEntity>> = _flockEvents.asStateFlow()
@@ -428,6 +431,22 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
             // the event log
             launch { repository.eventsFlow(spreadsheetId, flockId).collect { _flockEvents.value = it } }
+            // v74: the density at which deaths doubled in this farm's earlier flocks (the lowest of them)
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                val farm = runCatching { repository.getFarm(spreadsheetId) }.getOrNull() ?: _farm.value
+                val areaM2 = farm.usableLengthFt * farm.usableWidthFt * 0.09290304
+                _crowdCap.value = if (areaM2 <= 0) null else runCatching {
+                    repository.allFlocks(spreadsheetId).filter { it.flockId != flockId && !it.deleted }.mapNotNull { f ->
+                        val rows = repository.dayRows(spreadsheetId, f.flockId).sortedBy { it.dayNumber }
+                        val by = rows.associateBy { it.dayNumber }
+                        com.example.flock.domain.Congestion.learn(rows.mapNotNull { r ->
+                            val start = by[r.dayNumber - 1]?.liveBirds ?: return@mapNotNull null
+                            val w = r.avgWeight ?: return@mapNotNull null
+                            com.example.flock.domain.Congestion.PastDay(r.dayNumber, start, r.mortality, r.birdsLifted, start * w / 1000 / areaM2)
+                        })
+                    }.minOrNull()
+                }.getOrNull()
+            }
             // v73: each day's house and outside air from the controller (the flock book's highs)
             launch {
                 val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }

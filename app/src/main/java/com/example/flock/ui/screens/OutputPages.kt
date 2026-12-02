@@ -238,13 +238,17 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
             sub = lf?.let { day -> d.massByDay[day] }?.let { mm -> mm.fcr?.let { Fmt.n(it, 3) + " + (2 − " + Fmt.n(mm.cumBwKg, 3) + ") × 0.25" } }, subKind = P, actual = cfcr1),
         PLine("Mortality", v(mortPresent, 2, P), "%", trendOf(mort1, d.comCumPct, Better.LOWER), d.comCumPct, d.ceilingPct, 2, Better.LOWER, actual = mort1,
             own = d.mortOwn, projected = mortProj?.let { v(it, 2, PR) },
-            sub = (asOf(lm?.dayNumber?.takeIf { !d.mortEntered })?.let { "$it · " } ?: "") + Fmt.i(d.mortTD - d.lameTD) + " dead · " + Fmt.i(d.lameTD) + " culled", subKind = P),
+            sub = (asOf(lm?.dayNumber?.takeIf { !d.mortEntered })?.let { "$it · " } ?: "") + Fmt.i(d.mortTD) + " dead", subKind = P),
         // the day's own losses (v59; v60: the dead and the culls): the count, and its share of the birds the day began with
         PLine("Deaths today", if (d.mortEntered) vi(d.mortToday, P) else vt("—", NE), "", trendOf(deathsNow, d.comMortBirdsToday, Better.LOWER, 15.0),
             refs = listOf("com " + Fmt.n(d.comMortBirdsToday, 1) to kindColor(C), Fmt.n(d.comDailyPct, 3) + " %" to kindColor(C)),
             projected = if (pre != null) v(pre.deaths, 1, PR) else if (d.mortEntered) null else v(deathsNow, 1, PR),
             sub = if (d.mortEntered) Fmt.n(if (d.startLive > 0) deathsNow * 100.0 / d.startLive else 0.0, 3) + " % of ${Fmt.i(d.startLive)}" +
-                (if (d.e.lameSeparated > 0) " · ${d.e.lameSeparated} culled" else "") else null, subKind = P, tag = "tile_deaths_today"),
+                (if (d.e.lameSeparated > 0) " · ${d.e.lameSeparated} lame" else "") else null, subKind = P, tag = "tile_deaths_today"),
+        // v74: lame birds, only once there are any — their share of the birds started with against the 3–4 % tolerance
+        if (d.lameTD > 0) PLine("Lame", v(d.lamePct, 2, P), "%", rangeTrend(d.lamePct, null, 4.0),
+            refs = listOf("ideal ≤ 3.0" to kindColor(I), "max 4.0" to kindColor(MX)), actual = d.lamePct, max = 4.0, band = 0.0 to 3.0,
+            sub = "${Fmt.i(d.lameTD)} lame · ${Fmt.i(d.lameInPen)} in pen · ${Fmt.i(d.lameLiftedTD)} lifted", subKind = P, tag = "tile_lame") else null,
         PLine("CV, how even", v(d.cvEst, 1, if (d.cvMeasured) P else PR), "%", d.cvEst?.let { rangeTrend(it, null, 10.0) },
             refs = listOf("ideal ≤ 8.0" to kindColor(I), "max 10.0" to kindColor(MX)), actual = d.cvEst, max = 10.0, band = 0.0 to 8.0, tag = "tile_cv",
             extra = {
@@ -358,11 +362,12 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
     }
     val lines = buildList {
         // v73: by hand the bags poured are the feed eaten; the auto feeder also fills its tubes, which hold feed uneaten
-        add(PLine("Bags to use, by hand", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.giveBags, Better.CLOSER, 10.0), d.giveBags, d.idealBags, 1, Better.CLOSER,
-            sub = "${o.feedings} × ${Fmt.n(o.bagsPerFeeding, 1)}", subKind = PR, actual = d.dayBags, tag = "feed_conclusion"))
-        add(PLine("Bags to pour, auto feeder", v(d.autoPourBags, 1, PR), "bags", null, refs = listOf("tubes " + Fmt.n(d.tubeBagsAll, 1) to kindColor(I)),
-            sub = "${o.feedings} × ${Fmt.n(d.autoPourBags / o.feedings.coerceAtLeast(1), 1)} · ${Fmt.n(d.autoPourBags / o.feedings.coerceAtLeast(1) / d.feederLines.coerceAtLeast(1), 2)} per line",
-            subKind = PR, tag = "feed_auto"))
+        // v74: the feed the birds need today as it is (no rounding, no feedings ×), with its kilos; the auto feeder pours the
+        // same once its tubes are full — the tubes' fill is poured once, the first time, and stays in them
+        add(PLine("Bags to use, by hand", v(d.needBags, 1, PR), "bags", trendOf(d.needBags, d.giveBags, Better.CLOSER, 10.0), d.giveBags, d.idealBags, 1, Better.CLOSER,
+            sub = Fmt.n(d.needBags * d.bagKg, 0) + " kg", subKind = PR, actual = d.needBags, tag = "feed_conclusion"))
+        add(PLine("Bags to pour, auto feeder", v(d.needBags, 1, PR), "bags", null, refs = listOf("tubes, first fill " + Fmt.n(d.tubeBagsAll, 1) to kindColor(I)),
+            sub = Fmt.n(d.needBags * d.bagKg, 0) + " kg", subKind = PR, tag = "feed_auto"))
         add(PLine("Feed per bird", v(perBird, 1, PR), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))
         add(PLine("Yesterday's gain", v(d.gainYesterday, 1, d.gainYesterdayKind), "g", trendOf(d.gainYesterday, d.gainYesterdayCom, Better.HIGHER),
             d.gainYesterdayCom, d.gainYesterdayIdeal, 1, actual = d.gainYesterday))
@@ -447,9 +452,23 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
  * its curves; FCR and cFCR are in Birds, one of each.)
  */
 @Composable
-fun LiftSection(d: OutputData, view: OutputData.NowView? = null) {
+fun LiftSection(d: OutputData, view: OutputData.NowView? = null, learnedCap: Double? = null) {
     val m = d.mass
+    val crowd = remember(d, learnedCap) { d.crowd(learnedCap) }
     val lines = buildList {
+        // v74: crowding first — the floor's cap, the days before the flock reaches it, the birds to lift to stay under it
+        crowd?.let { c ->
+            add(PLine("Density", v(c.nowKgM2, 1, d.vk), "kg/m²", rangeTrend(c.nowKgM2, null, c.capKgM2),
+                refs = listOf("cap " + Fmt.n(c.capKgM2, 1) to kindColor(MX)), actual = c.nowKgM2, max = c.capKgM2,
+                band = 0.0 to c.capKgM2 - com.example.flock.domain.Congestion.MARGIN, tag = "crowd_density"))
+            add(PLine("Days before crowding", vt(when (c.daysLeft) { null -> "14+"; 0 -> "now"; else -> c.daysLeft.toString() },
+                if (c.daysLeft != null && c.daysLeft <= 3) MX else PR), "", null, refs = emptyList(), tag = "crowd_days",
+                extra = { CrowdStrip(c) }))
+            if (c.lift3 > 0 || c.deathsUp) add(PLine(if (c.deathsUp) "Deaths up · thin now" else "Lift to stay under",
+                vi(c.lift3, PR), "birds", TrendMark(1, Grade.BAD), refs = listOf("3 days" to kindColor(PR), "7 days " + Fmt.i(c.lift7) to kindColor(PR)),
+                sub = listOfNotNull(c.recentPct?.let { "deaths " + Fmt.n(it, 3) + " %/day" }, c.usualPct?.let { "usual " + Fmt.n(it, 3) }).joinToString(" · ").ifBlank { null },
+                subKind = P, tag = "crowd_lift"))
+        }
         // the day's own liftings, truck by truck (v59), as far as the time on the rail
         if (d.lapsToday.isNotEmpty()) {
             val h = view?.let { (it.hhmm.substringBefore(":").toIntOrNull() ?: 0) + (it.hhmm.substringAfter(":").toIntOrNull() ?: 0) / 60.0 } ?: 24.0
@@ -467,8 +486,8 @@ fun LiftSection(d: OutputData, view: OutputData.NowView? = null) {
         add(PLine("Birds lifted", vi(lifted, P), "", null, refs = listOf(Fmt.n(m?.liftedKg ?: d.liftKgTD, 1) + " kg" to kindColor(P)),
             sub = if (days.isEmpty()) "none yet" else "days " + days.joinToString(","), subKind = if (days.isEmpty()) null else P))
         add(PLine("Left by the count", vBook(d.bookLive, P, d.countGap != null), "", null,
-            refs = listOf(Fmt.i(d.mortTD - d.lameTD) + " dead" to kindColor(P), Fmt.i(d.lameTD) + " culled" to kindColor(P)),
-            sub = d.countNote ?: "received − dead − culled − lifted", subKind = null, tag = "tile_count"))
+            refs = listOfNotNull(Fmt.i(d.mortTD) + " dead" to kindColor(P), if (d.lameInPen > 0) Fmt.i(d.lameInPen) + " lame in pen" to kindColor(P) else null),
+            sub = d.countNote ?: "received − dead − lifted", subKind = null, tag = "tile_count"))
         if (m != null && m.liftedBirds > 0) add(PLine("Lifted, per bird", v(m.liftedKg / m.liftedBirds, 3, P), "kg", null,
             refs = listOfNotNull(if (m.liftedToday > 0) "left " + Fmt.n(m.avgAfterKg * 1000, 0) + " g" to kindColor(PR) else null),
             sub = if (m.liftedToday > 0) "today ${m.liftedToday} · " + Fmt.n(m.liftAvgKg, 3) + " kg" else null, subKind = P))
@@ -488,12 +507,39 @@ fun LiftSection(d: OutputData, view: OutputData.NowView? = null) {
 }
 
 /**
+ * v74: the next 14 days' density as a row of days, each against the cap: clear under it, amber within [Congestion.MARGIN] × 2,
+ * red at or over it. The day it is reached is outlined.
+ */
+@Composable
+private fun CrowdStrip(c: com.example.flock.domain.Congestion.Outlook) {
+    Column(Modifier.fillMaxWidth().testTag("crowd_strip"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            c.ahead.forEachIndexed { i, k ->
+                val col = when {
+                    k >= c.capKgM2 -> com.example.ui.theme.StatusCrit
+                    k >= c.capKgM2 - 2 * com.example.flock.domain.Congestion.MARGIN -> com.example.ui.theme.StatusWarn
+                    else -> Color.White.copy(alpha = 0.18f)
+                }
+                Box(Modifier.weight(1f).height(14.dp).background(col, RoundedCornerShape(2.dp))
+                    .then(if (i == c.daysLeft) Modifier.border(1.dp, Color.White, RoundedCornerShape(2.dp)) else Modifier))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf("today", "+7", "+14").forEachIndexed { i, t ->
+                Text(t, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(1f),
+                    textAlign = when (i) { 0 -> TextAlign.Start; 1 -> TextAlign.Center; else -> TextAlign.End })
+            }
+        }
+    }
+}
+
+/**
  * Where the flock's meat is, read at a glance (v56): one line each — in the house, lifted, dead and culled — its name and
  * kilos above a thin bar filled to its share of all of it.
  */
 @Composable
 private fun MeatShares(m: com.example.flock.data.FlockCalc.Mass, liveKind: ValueKind) {
-    val parts = listOf(Triple("In the house", m.liveKg, liveKind), Triple("Lifted", m.liftedKg, P), Triple("Dead and culled", m.deadKg, PR))
+    val parts = listOf(Triple("In the house", m.liveKg, liveKind), Triple("Lifted", m.liftedKg, P), Triple("Dead", m.deadKg, PR))
     val total = parts.sumOf { it.second }.takeIf { it > 0 } ?: return
     Column(Modifier.fillMaxWidth().testTag("meat_bar"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Where the meat is · ${Fmt.i(total.roundToInt())} kg in all", style = MaterialTheme.typography.labelLarge, color = Color.White)

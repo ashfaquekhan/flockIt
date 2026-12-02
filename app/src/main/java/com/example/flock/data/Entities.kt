@@ -422,8 +422,8 @@ fun DailyDataEntity.locationsShown(): Int {
  * Days saved by older versions have no record, so infer it from what they actually contain —
  * an empty field stays open.
  */
-/** One lifting of a day: a truck or a lap — when, how many birds, how many kg. */
-data class LiftLap(val hhmm: String, val birds: Int, val kg: Double) {
+/** One lifting of a day: a truck or a lap — when, how many birds, how many kg; [lame]: the lame birds' own lifting (v74). */
+data class LiftLap(val hhmm: String, val birds: Int, val kg: Double, val lame: Boolean = false) {
     val hour: Double get() = (hhmm.substringBefore(":").toIntOrNull() ?: 20) + (hhmm.substringAfter(":").toIntOrNull() ?: 0) / 60.0
 }
 
@@ -433,11 +433,17 @@ fun parseLiftLaps(s: String): List<LiftLap> = s.split(";").mapNotNull { part ->
     val t = kv[0].trim(); val bk = kv[1].split(":")
     val b = bk.getOrNull(0)?.trim()?.toDoubleOrNull()?.toInt() ?: return@mapNotNull null
     val k = bk.getOrNull(1)?.trim()?.replace(",", ".")?.toDoubleOrNull() ?: 0.0
-    if (!Regex("^\\d{1,2}:\\d{2}$").matches(t) || b <= 0) null else LiftLap(t.padStart(5, '0'), b, k)
+    // v74: a third part "L" marks the lame birds' lifting (older phones read the birds and kg and pass over it)
+    val lame = bk.getOrNull(2)?.trim()?.equals("L", ignoreCase = true) == true
+    if (!Regex("^\\d{1,2}:\\d{2}$").matches(t) || b <= 0) null else LiftLap(t.padStart(5, '0'), b, k, lame)
 }.sortedBy { it.hhmm }
 
 fun formatLiftLaps(laps: List<LiftLap>): String = laps.sortedBy { it.hhmm }.joinToString(";") {
-    it.hhmm + "=" + it.birds + ":" + (if (it.kg % 1.0 == 0.0) it.kg.toLong().toString() else it.kg.toString()) }
+    it.hhmm + "=" + it.birds + ":" + (if (it.kg % 1.0 == 0.0) it.kg.toLong().toString() else it.kg.toString()) + (if (it.lame) ":L" else "") }
+
+/** Lame birds lifted on a day (v74), and their kg — part of [DailyDataEntity.birdsLifted] and [DailyDataEntity.weightLifted]. */
+val DailyDataEntity.lameLifted: Int get() = parseLiftLaps(liftLaps).filter { it.lame }.sumOf { it.birds }
+val DailyDataEntity.lameLiftedKg: Double get() = parseLiftLaps(liftLaps).filter { it.lame }.sumOf { it.kg }
 
 /** The day's liftings: its laps, or — a day lifted before laps were kept — the one lifting as entered (at its time, else 20:00). */
 /**

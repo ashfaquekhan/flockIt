@@ -3,6 +3,8 @@ package com.example.flock.ui.screens
 import com.example.flock.data.DailyDataEntity
 import com.example.flock.data.lapsShown
 import com.example.flock.data.inHouse
+import com.example.flock.data.lameLifted
+import com.example.flock.data.lameLiftedKg
 import com.example.flock.data.savedGroups
 import com.example.flock.data.FarmEntity
 import com.example.flock.data.FeedTypeEntity
@@ -110,11 +112,11 @@ class OutputData(
     /** The birds that can be in the house: the count, never fewer than none (the count itself, signed, is [bookLive]). */
     val live = e.inHouse
     val liveSafe = live.coerceAtLeast(1)
-    /** Birds lost today: the dead and the culls (birds taken out by hand are mortality too, v60). */
-    val mortToday = e.mortality + e.lameSeparated
+    /** Birds dead today (v74: a bird culled by hand is entered as dead; lame birds stay alive in their pen). */
+    val mortToday = e.mortality
     /** Birds that started the flock: placed minus reception / transit deaths (those are not flock mortality). */
     val entryBirds = max(1, placed - reception)
-    val mortTD = upto.sumOf { it.mortality + it.lameSeparated }
+    val mortTD = upto.sumOf { it.mortality }
     /** The birds in the house when this day began: yesterday's count (the day's deaths, culls and liftings come off it). */
     val startLive: Int = byDay[day - 1]?.inHouse ?: (live + mortToday + e.birdsLifted)
     /** Today's deaths as a share of the birds the day began with (v59: not of the birds left after a lifting): unknown (—) until entered. */
@@ -125,7 +127,29 @@ class OutputData(
     val comMortBirdsToday = comDailyPct * startLive / 100.0
     /** Industry benchmark mortality (shown as the Ideal). */
     val ceilingPct = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_MAXMORT_BY_AGE, day.toDouble())
+    /** v74: lame birds separated so far, lifted as lame, and in their pen now; their share of the birds started with. */
     val lameTD = upto.sumOf { it.lameSeparated }
+    val lameLiftedTD = upto.sumOf { it.lameLifted }
+    val lameLiftedKgTD = upto.sumOf { it.lameLiftedKg }
+    val lameInPen = max(0, lameTD - lameLiftedTD)
+    val lamePct: Double = lameTD * 100.0 / entryBirds
+    /** v74: deaths as % a day of the birds each day began with, by day (lifting days left out: their count moves) */
+    private fun rateOn(r: DailyDataEntity): Double? = byDay[r.dayNumber - 1]?.inHouse?.takeIf { it > 0 && r.birdsLifted == 0 }?.let { r.mortality * 100.0 / it }
+    /**
+     * v74: crowding — the floor's cap today (season, the day's heat and humidity, the farm's own [learned] cap, the farm
+     * setting), the days before the flock reaches it and the birds to lift to stay under it.
+     */
+    fun crowd(learned: Double?): com.example.flock.domain.Congestion.Outlook? {
+        val areaM2 = farm.usableLengthFt * farm.usableWidthFt * 0.09290304
+        val today = hourly.filter { it.date == e.date }
+        val cap = com.example.flock.domain.Congestion.cap(farm.season, today.maxOfOrNull { it.tempC }, today.maxOfOrNull { it.rhPct }, learned, farm.densityCapDefault)
+        val rates = upto.filter { it.dayNumber >= 1 && (it.dayNumber < day || mortEntered) }.mapNotNull { r -> rateOn(r)?.let { r.dayNumber to it } }
+        val recent = rates.takeLast(3).map { it.second }.takeIf { it.size == 3 }?.average()
+        val usual = rates.filter { it.first in 14..(day - 4) }.map { it.second }.sorted().takeIf { it.size >= 5 }?.let { it[it.size / 2] }
+        val week = rates.takeLast(7).map { it.second }.takeIf { it.isNotEmpty() }?.average() ?: comDailyPct
+        return com.example.flock.domain.Congestion.outlook(live, bwNow, areaM2, cap, week,
+            { w, n -> com.example.flock.data.FlockCalc.grow(w, n.toDouble(), breed) }, recent, usual)
+    }
     val liftTD = upto.sumOf { it.birdsLifted }
     /**
      * The birds by the count (v61): received − died on the way − dead − culled − lifted, with its sign. It is never
@@ -133,7 +157,7 @@ class OutputData(
      * the entries stay as they were entered. The house's own numbers (feed, floor, air) work on the birds that can be
      * there (never fewer than none).
      */
-    fun bookLiveOn(dayN: Int): Int = placed - reception - rows.filter { it.dayNumber <= dayN }.sumOf { it.mortality + it.lameSeparated + it.birdsLifted }
+    fun bookLiveOn(dayN: Int): Int = placed - reception - rows.filter { it.dayNumber <= dayN }.sumOf { it.mortality + it.birdsLifted }
     val bookLive: Int = placed - reception - mortTD - liftTD
     /** The birds by the count when this day began. */
     val startBook: Int = bookLive + mortToday + e.birdsLifted
@@ -606,6 +630,13 @@ class OutputData(
      * the tubes and stays in them, uneaten — in whole bags.
      */
     val autoPourBags: Double = if (dayBags <= 0) 0.0 else ceil(dayBags + tubeBagsAll - 1e-6)
+    /**
+     * v74: the bags the birds need today, as they are (not rounded up): the plan (company feed for the flock's weight, the
+     * birds alive, the heat) and, once learned, the flock's own appetite less the feed still in the lines — never more than a
+     * quarter away from the plan. The auto feeder pours the same each day once its tubes are full.
+     */
+    val needBags: Double = if (giveBags <= 0) 0.0 else if (intake.learning) giveBags
+        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
     val bagsPerLinePerFeeding: Double = bagsPerFeeding / feederLines
     /** The rounding up to whole bags. */
@@ -806,7 +837,7 @@ class OutputData(
     }
     /** For the flock book (any day, whichever day is open): bags used on day [d] and feed per bird (g) — both entered the next morning. */
     /** Running totals to the end of day [d] for the flock book (v64): the dead and culled; the bags and kilos eaten (each day's feed is entered the next morning). */
-    fun mortTDOn(d: Int): Int = rows.filter { it.dayNumber <= d }.sumOf { it.mortality + it.lameSeparated }
+    fun mortTDOn(d: Int): Int = rows.filter { it.dayNumber <= d }.sumOf { it.mortality }
     fun liftedTDOn(d: Int): Int = rows.filter { it.dayNumber <= d }.sumOf { it.birdsLifted }
     fun liftKgTDOn(d: Int): Double = rows.filter { it.dayNumber <= d }.sumOf { it.weightLifted }
     fun bagsTDOn(d: Int): Double = rows.filter { it.dayNumber <= d + 1 }.sumOf { usedByType(it).values.sum() }
@@ -819,7 +850,7 @@ class OutputData(
     }
     val kpis: com.example.flock.domain.FlockKpis.Result = com.example.flock.domain.FlockKpis.compute(
         upto.sortedBy { it.dayNumber }.map { r ->
-            com.example.flock.domain.FlockKpis.Day(r.dayNumber, weightOn(r), r.avgWeight != null, eatenOn(r.dayNumber), r.mortality, r.lameSeparated, r.inHouse)
+            com.example.flock.domain.FlockKpis.Day(r.dayNumber, weightOn(r), r.avgWeight != null, eatenOn(r.dayNumber), r.mortality, 0, r.inHouse)
         }, day, entryBirds, usedKgTD)
     val adgCom: Double? = if (day >= 1) bwCom?.let { it / day } else null
     val adgIdeal: Double? = if (day >= 1) bwIdeal / day else null

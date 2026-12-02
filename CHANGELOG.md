@@ -8,6 +8,25 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v74 — 2026-12-02 · Lame birds, crowding and thinning, raw feed bags, old data veiled, the flock on the watch card · no DB change · no sheet change
+- **Lame birds:** counted with − / + under Mortality (no typing). A lame bird stays alive in its pen; it leaves the house
+  with a **lame lifting** (Lifting → Birds / Lame) or is entered as dead. Mortality is the dead only. Lame % (of the birds
+  started with, ideal ≤ 3, max 4) shows under Birds once there are any, with how many are in the pen and lifted; alerts
+  above 3 % and 4 %. A lame lifting is kept in the day's laps with an "L" mark (older phones read its birds and kg).
+- **Crowding (Lifting):** the density now against the day's cap, the next 14 days as a row of days (amber within 2 kg/m²,
+  red over the cap) and the days before crowding; when the flock will cross it, the birds to lift today to stay 1 kg/m²
+  under it for 3 and 7 days. Deaths doubled for three days while close to the cap: **Deaths up · thin now**, with the birds
+  to lift to get back under the density they died at. The cap: the season's for an open house, less the forecast's heat
+  and humidity, the farm's own (learned from its earlier flocks: where deaths doubled two days running), the farm setting
+  — the smallest. Batch 2: deaths doubled at 34.4–36.9 kg/m² (days 38–40) and fell back after the day-40 lifting.
+- **Feed:** "Bags to use, by hand" is the bags needed, not rounded up and without "feedings ×", with its kg. "Bags to
+  pour, auto feeder" is the same day's feed; the tubes' fill shows as "first fill" (it was added every day: 11 against 6).
+- **Old data veiled:** when the sheet has not been read for 30 minutes (or cannot be reached) the Birds, Feed and Lifting
+  blocks are blurred and dimmed under "⚠ Sheet 08:10 · 2 h 5 min"; the controller's chart the same when its last reading
+  is past its limit. A tap lifts the veil. The strip under the top bar says an old sheet too.
+- **Watch card:** each farm's house with the controller's settings (29.8 °C set 31.0 · 64 % set 60 · 14:02) and the
+  flock (d12 · 0.418 kg · 15,890 birds · 0.94 % dead).
+
 ## v73.1 — 2026-12-02 · The ideal regions stand out in the controller's chart · no DB change · no sheet change
 - The ideal temperature and humidity bands are filled clearly, with solid lines at the least and the most, the ideal
   dashed, and the range written at the band's right edge (in v73 they were a faint wash).
