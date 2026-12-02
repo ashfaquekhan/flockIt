@@ -107,6 +107,16 @@ fun FarmSettingsDialog(
     // pans on a line counted all together, the sensor pans among them (v54: "inclusive or exclusive?" — said plainly)
     var totalPans by remember { mutableStateOf((farm.pansPerFeederLine + farm.sensorPansPerLine).toString()) }
 
+    // v73: the farm's place, marked once from the phone's GPS; the weather is fetched for it from then on (no GPS needed)
+    var lat by remember { mutableStateOf(farm.weatherLat) }
+    var lon by remember { mutableStateOf(farm.weatherLon) }
+    var gpsNote by remember { mutableStateOf<String?>(null) }
+    val gpsCtx = androidx.compose.ui.platform.LocalContext.current
+    val askGps = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) { gpsNote = "…"; FarmGps.once(gpsCtx) { loc -> if (loc != null) { lat = loc.first; lon = loc.second; gpsNote = null } else gpsNote = "no fix" } }
+        else gpsNote = "no permission"
+    }
     var waterRefillFactor by remember { mutableStateOf(farm.waterRefillFactor.toString()) }
     var minVentFactor by remember { mutableStateOf(farm.minVentFactor.toString()) }
 
@@ -212,6 +222,18 @@ fun FarmSettingsDialog(
                             label = { Text("Time Zone (IANA)") },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("farm_location")) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Farm location", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon) + (gpsNote?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.example.ui.theme.NumberFont), modifier = Modifier.testTag("farm_location_value"))
+                            }
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                askGps.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }, border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.GlassLine), modifier = Modifier.testTag("farm_gps")) {
+                                Text("Mark from GPS", color = androidx.compose.ui.graphics.Color.White)
+                            }
+                        }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
@@ -588,7 +610,8 @@ fun FarmSettingsDialog(
                                 nipplesPerLine = nipplesPerLine.toIntOrNull() ?: farm.nipplesPerLine,
                                 panLipCm = panLipCm.toDoubleOrNull() ?: farm.panLipCm,
                                 padLayout = padLayout,
-                                malesIn10 = malesIn10
+                                malesIn10 = malesIn10,
+                                weatherLat = lat, weatherLon = lon
                             )
                             val updatedConfig = config.copy(
                                 tempBand = tempBand.toDoubleOrNull() ?: config.tempBand,
@@ -623,5 +646,27 @@ private fun ChoiceRow(items: List<Pair<String, String>>, current: String, onPick
                     .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.45f), RoundedCornerShape(10.dp))
                     .clickable { onPick(k) }.padding(vertical = 8.dp).testTag("${tag}_$k"))
         }
+    }
+}
+
+
+/** The phone's position once (v73): GPS when on, else the network's; null when there is no fix. Nothing is kept running. */
+object FarmGps {
+    @android.annotation.SuppressLint("MissingPermission")
+    fun once(ctx: android.content.Context, done: (Pair<Double, Double>?) -> Unit) {
+        val lm = ctx.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager ?: return done(null)
+        val provider = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        fun last() = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+        if (provider == null) { done(last()); return }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc -> done(loc?.let { it.latitude to it.longitude } ?: last()) }
+            } else {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(provider, { loc -> done(loc.latitude to loc.longitude) }, android.os.Looper.getMainLooper())
+            }
+        } catch (e: Exception) { done(last()) }
     }
 }

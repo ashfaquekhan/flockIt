@@ -364,23 +364,34 @@ private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, o
     val span = lastDay.coerceAtLeast(1)
     val periods = remember(span, plannedHarvest) { dayPeriods(span, plannedHarvest) }
     val cut = Color.Black
-    val select by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val commit by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    // v73: the bar follows the finger here alone; the day changes when the finger rests or lets go — not at every step
+    // (each step used to open a day: its numbers, its sensors, the whole page)
+    var drag by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(drag) {
+        val d = drag ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(com.example.flock.ui.screens.RAIL_REST_MS); commit(d)
+    }
+    val select: (Int) -> Unit = { drag = it }
+    @Suppress("NAME_SHADOWING") val day = drag ?: day
     androidx.compose.foundation.Canvas(
         modifier.height(42.dp).testTag("day_slider")
             .semantics {
                 contentDescription = "Day $day of $span" + (periods.firstOrNull { day in it.from..it.to }?.let { ", " + it.name } ?: "")
                 progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(day.toFloat(), 0f..span.toFloat(), (span - 1).coerceAtLeast(0))
-                setProgress { v -> select(v.roundToInt().coerceIn(0, span)); true }
+                setProgress { v -> commit(v.roundToInt().coerceIn(0, span)); true }
             }
             .pointerInput(span) {
                 detectTapGestures { o ->
                     val pad = TRACK_PAD.toPx()
-                    select(((o.x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, span))
+                    commit(((o.x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, span))
                 }
             }
             .pointerInput(span) {
                 fun dayAt(x: Float): Int { val pad = TRACK_PAD.toPx(); return ((x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, span) }
-                detectHorizontalDragGestures(onDragStart = { o -> select(dayAt(o.x)) }) { change, _ -> change.consume(); select(dayAt(change.position.x)) }
+                detectHorizontalDragGestures(onDragStart = { o -> select(dayAt(o.x)) },
+                    onDragEnd = { drag?.let { commit(it) }; drag = null }, onDragCancel = { drag?.let { commit(it) }; drag = null }) { change, _ ->
+                    change.consume(); select(dayAt(change.position.x)) }
             }
     ) {
         val pad = TRACK_PAD.toPx(); val w = size.width - 2 * pad
@@ -402,6 +413,12 @@ private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, o
         drawRect(cut, androidx.compose.ui.geometry.Offset(sel - tw / 2 - 3.dp.toPx(), cy - th), androidx.compose.ui.geometry.Size(tw + 6.dp.toPx(), th * 2))
         drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(sel - tw / 2, cy - 13.dp.toPx()), androidx.compose.ui.geometry.Size(tw, 26.dp.toPx()),
             androidx.compose.ui.geometry.CornerRadius(tw / 2, tw / 2))
+        // while dragging: the day under the finger beside the bar
+        if (drag != null) {
+            val tp = android.graphics.Paint().apply { isAntiAlias = true; textSize = 11.dp.toPx(); color = android.graphics.Color.WHITE
+                typeface = com.example.ui.theme.AppFonts.mono; textAlign = if (sel > size.width * 0.8f) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT }
+            drawContext.canvas.nativeCanvas.drawText("d$day", if (tp.textAlign == android.graphics.Paint.Align.RIGHT) sel - 7.dp.toPx() else sel + 7.dp.toPx(), cy - 6.dp.toPx(), tp)
+        }
         // each period's name under its stretch, in its colour (left out where the stretch is too short for it)
         val label = android.graphics.Paint().apply { isAntiAlias = true; textSize = 10.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
             typeface = com.example.ui.theme.AppFonts.text }

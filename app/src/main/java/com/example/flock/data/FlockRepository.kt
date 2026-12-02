@@ -63,6 +63,7 @@ class FlockRepository(
     /** The controller's readings between two moments (unix seconds), and the newest one (v66). */
     fun sensorsFlow(spreadsheetId: String, from: Long, to: Long): Flow<List<SensorReadingEntity>> = sensorDao.between(spreadsheetId, from, to)
     fun latestSensorFlow(spreadsheetId: String): Flow<SensorReadingEntity?> = sensorDao.latest(spreadsheetId)
+    fun dayClimateFlow(spreadsheetId: String, flockId: String, offsetS: Long): Flow<List<DayClimate>> = sensorDao.dayClimate(spreadsheetId, flockId, offsetS)
     /** New rows of the Sensors tab since the last read (a few rows: cheap enough to ask every 2 minutes). */
     suspend fun refreshSensors(spreadsheetId: String): Int {
         val s = sync ?: return 0

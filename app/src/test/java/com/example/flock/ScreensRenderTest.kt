@@ -577,7 +577,9 @@ class ScreensRenderTest {
         rule.setContent { MyApplicationTheme { output() } }
         rule.mainClock.advanceTimeBy(1200)
         rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
-        assertEquals(3, rule.onAllNodesWithText("no sensor reading", useUnmergedTree = true).fetchSemanticsNodes().size)     // temperature, humidity, birds feel
+        // v73: no sentence under them, the value is "—"
+        assertTrue(rule.onAllNodesWithText("no sensor reading", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("—", useUnmergedTree = true).fetchSemanticsNodes().size >= 3)
     }
     @Config(qualifiers = "w360dp-h12000dp-xhdpi") @Test fun noOutsideAirDials() {
         rule.mainClock.autoAdvance = false
@@ -746,8 +748,8 @@ class ScreensRenderTest {
         rule.onNodeWithTag("controller_link", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("ctl_temp", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("ctl_gps", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("ctl_chart", useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText("at 15:00", substring = true)[0].assertExists()
+        rule.onNodeWithTag("climate_chart", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("15:00", substring = true)[0].assertExists()
         // v68: the three large readings; the single sensors are kept in the sheet, not shown
         listOf("ctl_temp", "ctl_felt", "ctl_rh", "ctl_vent", "ctl_cycle", "ctl_heat", "ctl_age", "ctl_birds").forEach {
             rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
@@ -759,6 +761,10 @@ class ScreensRenderTest {
         assertEquals(null, savedFarm)
         rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
         assertEquals(3.5, savedFarm!!.alarmColdBelow, 0.0); assertEquals(5, savedFarm!!.alarmOfflineMin)
+        // v73: the humidity alarm, in 5 % steps
+        rule.onNodeWithTag("alarm_hum_minus", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        assertEquals(75.0, savedFarm!!.alarmHumAbove, 0.0)
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_controller.png")
     }
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun aClosedBatchTakesNoEntry() {

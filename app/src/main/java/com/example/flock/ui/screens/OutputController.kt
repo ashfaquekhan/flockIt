@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,17 +89,16 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
             Spacer(Modifier.width(8.dp))
             Text(link.text, style = small, color = if (link.good) Color.White else TrendBad)
         }
-        if (elsewhere > 0) Text("$elsewhere reading(s) of this day were sent to another batch: pick this batch in the uploader " +
-            "on the farm PC (flockit_sheets.py select)", style = small, color = TrendBad, modifier = Modifier.testTag("controller_other_batch"))
+        if (elsewhere > 0) Text("$elsewhere sent to another batch", style = small, color = TrendBad, modifier = Modifier.testTag("controller_other_batch"))
         if (r == null) {
-            Text(if (readings.isEmpty()) "No readings for this day." else "Only connection marks for this day.", style = small, color = dim)
+            Text("No readings", style = small, color = dim)
             readings.filter { !it.isReading }.forEach { m ->
                 Text("${hhmm(m.epoch)} ${m.status}" + (m.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall, color = TrendBad)
             }
             return@SectionCard
         }
-        Text("reading at ${hhmm(r.epoch)}" + if (r.status == "partial") " · part of this cycle lost, last good values" else "",
+        Text(hhmm(r.epoch) + if (r.status == "partial") " · partial" else "",
             style = MaterialTheme.typography.labelSmall, color = if (r.status == "partial") TrendAverage else dim)
         // v70: the three that matter most as the page's other numbers are shown — the value, the ideal, the min and the
         // max with the range bar — and the controller's own setting under it
@@ -144,7 +144,9 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
                 }
             }
         }
-        ControllerDayChart(readings, viewMs / 1000, zone)
+        val dayStart = java.time.Instant.ofEpochMilli(viewMs).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond()
+        val outside = d.hourly.filter { it.date == d.e.date }.map { (dayStart + it.hour * 3600L) to (it.tempC to it.rhPct) }
+        ClimateChart(remember(readings, outside) { airPointsOf(readings, outside) }, viewMs / 1000, dayStart, d.e, zone)
         AlarmSettings(d.farm, onFarmChange)
     }
 }
@@ -161,14 +163,14 @@ private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange:
     val S = com.example.flock.sync.SheetSchema
     var here by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FA.ringsHere(ctx)) }
     // the farm's settings being edited; follows the farm when it changes (another phone, a sync)
-    var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove) {
+    var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove) {
         androidx.compose.runtime.mutableStateOf(FA.rulesOf(farm)) }
     val saved = FA.rulesOf(farm)
     val dim = Color.White.copy(alpha = 0.6f)
     val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Ring the alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            Text("Alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(checked = here, modifier = Modifier.testTag("alarm_on"),
                 onCheckedChange = {
                     FA.setRingsHere(ctx, it); here = it
@@ -177,7 +179,6 @@ private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange:
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
                     uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
         }
-        Text("The farm's alarms · the same on every phone", style = MaterialTheme.typography.labelMedium, color = dim)
         val canEdit = onFarmChange != null
         @Composable fun Step(name: String, value: String, tag: String, minus: () -> Unit, plus: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,63 +196,15 @@ private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange:
         Step("No reading for", "${edit.offlineMin} min", "alarm_offline", { edit = edit.copy(offlineMin = mins(edit.offlineMin - 1)) }, { edit = edit.copy(offlineMin = mins(edit.offlineMin + 1)) })
         Step("Colder than set by", Fmt.n(edit.coldBelow, 1) + " °C", "alarm_cold", { edit = edit.copy(coldBelow = deg(edit.coldBelow - 0.5)) }, { edit = edit.copy(coldBelow = deg(edit.coldBelow + 0.5)) })
         Step("Hotter than set by", Fmt.n(edit.hotAbove, 1) + " °C", "alarm_hot", { edit = edit.copy(hotAbove = deg(edit.hotAbove - 0.5)) }, { edit = edit.copy(hotAbove = deg(edit.hotAbove + 0.5)) })
+        fun hum(v: Double) = v.coerceIn(S.ALARM_HUM_MIN, S.ALARM_HUM_MAX)
+        Step("Humidity over", if (edit.humAbove >= S.ALARM_HUM_MAX) "off" else Fmt.n(edit.humAbove, 0) + " %", "alarm_hum",
+            { edit = edit.copy(humAbove = hum(edit.humAbove - 5)) }, { edit = edit.copy(humAbove = hum(edit.humAbove + 5)) })
         if (canEdit && edit != saved) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Save for all phones", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                modifier = Modifier.clickable { onFarmChange?.invoke(farm.copy(alarmOfflineMin = edit.offlineMin, alarmColdBelow = edit.coldBelow, alarmHotAbove = edit.hotAbove)) }
+            Text("Save", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                modifier = Modifier.clickable { onFarmChange?.invoke(farm.copy(alarmOfflineMin = edit.offlineMin, alarmColdBelow = edit.coldBelow, alarmHotAbove = edit.hotAbove, alarmHumAbove = edit.humAbove)) }
                     .padding(vertical = 6.dp).testTag("alarm_save"))
             Text("Undo", style = MaterialTheme.typography.labelLarge, color = dim,
                 modifier = Modifier.clickable { edit = saved }.padding(vertical = 6.dp).testTag("alarm_undo"))
-        }
-        Text("Rings until Attended (or Snooze 10 / 30 min) on each phone that rings; checks every minute, also with the app " +
-            "closed. Cold and hot need two readings in a row. A phone that cannot reach the sheet does not ring \"offline\" — it says it cannot check.",
-            style = MaterialTheme.typography.labelSmall, color = dim)
-    }
-}
-
-/**
- * The day's house temperature (green) against the controller's target (blue) and the outside air at the farm (amber), 0–24 h;
- * a line breaks where readings are more than 6 minutes apart, and connection marks are red ticks on the base line.
- */
-@Composable
-private fun ControllerDayChart(readings: List<SensorReadingEntity>, atS: Long, zone: java.time.ZoneId) {
-    val rs = readings.filter { it.isReading }
-    if (rs.size < 2) return
-    val day0 = java.time.Instant.ofEpochSecond(rs.first().epoch).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond()
-    val vals = rs.flatMap { listOfNotNull(it.avgTemp, it.targetTemp, it.gpsTemp) }
-    if (vals.isEmpty()) return
-    val lo = kotlin.math.floor(vals.min() - 1); val hi = kotlin.math.ceil(vals.max() + 1)
-    val cHouse = kindColor(P); val cSet = kindColor(I); val cOut = kindColor(ValueKind.PREDICTED)
-    Column(Modifier.fillMaxWidth().testTag("ctl_chart")) {
-        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-            val w = size.width; val h = size.height - 8.dp.toPx()
-            fun x(ep: Long) = ((ep - day0) / 86400f * w).coerceIn(0f, w)
-            fun y(v: Double) = (h - (v - lo) / (hi - lo) * h).toFloat()
-            for (k in 0..4) { val gx = w * k / 4; drawLine(Color.White.copy(alpha = 0.10f), Offset(gx, 0f), Offset(gx, h), 1f) }
-            fun series(c: Color, f: (SensorReadingEntity) -> Double?) {
-                val path = Path(); var prev: SensorReadingEntity? = null
-                rs.forEach { r ->
-                    val v = f(r) ?: run { prev = null; return@forEach }
-                    val p = prev
-                    if (p == null || r.epoch - p.epoch > CONTROLLER_STALE_S || f(p) == null) path.moveTo(x(r.epoch), y(v)) else path.lineTo(x(r.epoch), y(v))
-                    prev = r
-                }
-                drawPath(path, c, style = Stroke(2.dp.toPx()))
-            }
-            series(cSet) { it.targetTemp }
-            series(cOut) { it.gpsTemp }
-            series(cHouse) { it.avgTemp }
-            readings.filter { !it.isReading }.forEach { m -> drawLine(TrendBad, Offset(x(m.epoch), h), Offset(x(m.epoch), h + 8.dp.toPx()), 3.dp.toPx()) }
-            drawLine(Color.White, Offset(x(atS), 0f), Offset(x(atS), h), 1.5.dp.toPx())
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            listOf("house" to cHouse, "set" to cSet, "outside" to cOut).forEach { (t, c) ->
-                Canvas(Modifier.width(10.dp).height(3.dp)) { drawRect(c) }
-                Spacer(Modifier.width(4.dp))
-                Text(t, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
-                Spacer(Modifier.width(10.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Text("${Fmt.n(lo, 0)}–${Fmt.n(hi, 0)} °C · 0–24 h", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
         }
     }
 }

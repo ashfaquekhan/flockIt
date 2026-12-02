@@ -599,6 +599,13 @@ class OutputData(
     val feedings: Int = if (!chosen.safe && day <= 7) feedingsWanted else chosen.feedings
     val feedPattern: PanPattern = if (chosen.safe) chosen.pattern else patterns.first()
     val planBags: Double = dayBags
+    /** The feed the tubes of every feeder line hold (bags): the farm's "pans shut" fill, else worked out from the length. */
+    val tubeBagsAll: Double = feederLines * (if (bagsTubeLine > 0) bagsTubeLine else tubeEstimateBags)
+    /**
+     * v73: bags to pour into the auto feeder today — the day's feed (what the birds eat, as by hand) and the feed that fills
+     * the tubes and stays in them, uneaten — in whole bags.
+     */
+    val autoPourBags: Double = if (dayBags <= 0) 0.0 else ceil(dayBags + tubeBagsAll - 1e-6)
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
     val bagsPerLinePerFeeding: Double = bagsPerFeeding / feederLines
     /** The rounding up to whole bags. */
@@ -859,6 +866,42 @@ class OutputData(
     /** Mortality till date as projected the day before against the entry. */
     val mortAccuracy: com.example.flock.domain.FlockKpis.Accuracy by lazy { checks({ r -> r.cumMortPct.takeIf { r.mortality > 0 || "M" in r.savedGroups() } }, { it.cumMortPct }, 2) }
 
+    // ------------------------------- projected against entered, KPI by KPI (v73) -------------------------------
+    /** One day: what the app projected for it (from the days before), what the flock's own curve expected, what was entered. */
+    class KpiCheck(val day: Int, val projected: Double, val entered: Double, val own: Double?) {
+        val errPct: Double get() = if (entered != 0.0) (projected - entered) / entered * 100 else 0.0
+        val ownErrPct: Double? get() = own?.let { if (entered != 0.0) (it - entered) / entered * 100 else 0.0 }
+    }
+    /** Errors of a list (%): bias (mean, + = projected too high), the average miss, the spread (standard deviation). */
+    class ErrStats(errs: List<Double>) {
+        val n = errs.size
+        val bias: Double? = errs.takeIf { it.isNotEmpty() }?.average()
+        val miss: Double? = errs.takeIf { it.isNotEmpty() }?.map { abs(it) }?.average()
+        val sd: Double? = if (errs.size < 2) null else errs.average().let { m -> Math.sqrt(errs.sumOf { (it - m) * (it - m) } / (errs.size - 1)) }
+        val variance: Double? get() = sd?.let { it * it }
+        val accuracy: Double? get() = miss?.let { (100 - it).coerceAtLeast(0.0) }
+    }
+    class KpiAccuracy(val key: String, val title: String, val unit: String, val dec: Int, val checks: List<KpiCheck>) {
+        val app = ErrStats(checks.map { it.errPct })
+        val own = ErrStats(checks.mapNotNull { it.ownErrPct })
+        val app7 = ErrStats(checks.takeLast(7).map { it.errPct })
+        val own7 = ErrStats(checks.takeLast(7).mapNotNull { it.ownErrPct })
+        val latest: KpiCheck? get() = checks.lastOrNull()
+    }
+    /** Weight, feed, FCR, mortality: every day entered, the app's projection and the own curve's against the entry. */
+    val kpiAccuracy: List<KpiAccuracy> by lazy {
+        val owns = HashMap<Int, Own>()
+        fun ownBeforeDay(k: Int) = owns.getOrPut(k) { ownFits(k - 1) }
+        fun of(a: com.example.flock.domain.FlockKpis.Accuracy, own: (Int) -> Double?) =
+            a.upTo(day).checks.map { c -> KpiCheck(c.day, c.projected, c.actual, own(c.day)) }
+        listOf(
+            KpiAccuracy("weight", "Weight", "g", 0, of(weightAccuracy) { k -> ownBeforeDay(k).weight.at(k) }),
+            KpiAccuracy("feed", "Feed", "bags", 1, of(feedAccuracy) { k -> ownBeforeDay(k).feed.at(k)?.let { g -> eatersOn(k - 1)?.let { it * g / 1000.0 / bagKg } } }),
+            KpiAccuracy("fcr", "FCR", "", 3, of(fcrAccuracy) { k -> ownBeforeDay(k).fcr.at(k) }),
+            KpiAccuracy("mort", "Mortality", "%", 2, of(mortAccuracy) { k -> ownBeforeDay(k).mort.at(k) })
+        )
+    }
+
     // ------------------------------- what was entered last (v60: the present leads, the projection sits under it) -------------------------------
     /** The last day (up to this one) whose deaths were entered, its weighing, and the last day with an FCR on a weighing. */
     val lastMortRow: DailyDataEntity? get() = sortedRows.lastOrNull { it.dayNumber <= day && ("M" in it.savedGroups() || it.mortality > 0 || it.dayNumber == 0) }
@@ -948,13 +991,36 @@ class OutputData(
     fun weightShown(now: NowView?): Double = if (vk == ValueKind.PRESENT) bw else now?.weightG ?: bw
     fun fcrShown(now: NowView?): Double? = if (fcrKind == ValueKind.PRESENT) e.fcr else now?.fcr ?: e.fcr
 
+    // ------------------------------- the day before its entries (v73) -------------------------------
+    /**
+     * When this day's entries were made: the weighing's time, else the day's last save (on the same date). Before it the
+     * page shows the day as it stood then — nothing of the day entered, every number projected.
+     */
+    val entryAtMs: Long? = run {
+        if (savedGroups.none { it == "W" || it == "M" || it == "F" } && e.avgWeight == null && e.mortality == 0 && e.lameSeparated == 0 && e.feedBagsUsed <= 0) return@run null
+        val sameDay = { ms: Long -> try { java.time.Instant.ofEpochMilli(ms).atZone(farmZone).toLocalDate().toString() == e.date } catch (ex: Exception) { false } }
+        e.weighedAt.takeIf { it > 0 && sameDay(it) } ?: e.updatedAt.takeIf { it > 0 && sameDay(it) }
+    }
+    /** This day with its entries taken out (weights, deaths and culls, the feed entered), the flock worked out again. */
+    val beforeEntry: OutputData? by lazy {
+        val f = flock ?: return@lazy null
+        if (entryAtMs == null) return@lazy null
+        val bare = e.copy(w1 = null, n1 = null, w2 = null, n2 = null, w3 = null, n3 = null, w4 = null, n4 = null, w5 = null, n5 = null,
+            moreSamples = "", indivWeights = "", sampleEntered = false, weighedAt = 0, avgWeight = null, cv = null,
+            mortality = 0, lameSeparated = 0, feedBagsUsed = 0.0, feedUsedBreakdown = "", savedFields = "", committed = false)
+        val rows2 = com.example.flock.data.FlockCalc.compute(f, farm, com.example.flock.data.ConfigEntity(),
+            sortedRows.map { if (it.dayNumber == day) bare else it }, kgMap)
+        val e2 = rows2.firstOrNull { it.dayNumber == day } ?: return@lazy null
+        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn).warm()
+    }
+
     /**
      * Everything the page reads, worked out at once (v66: called off the screen's thread, so changing day never freezes
      * the screen; what is computed here is not computed again when the page draws).
      */
     fun warm(): OutputData {
         massByDay; proj; own; ownBefore; env; kpis; suggest; cumFeedByDay; space; feedOptions; recommendedOption
-        weightAccuracy; feedAccuracy; fcrAccuracy; mortAccuracy; eatShares
+        weightAccuracy; feedAccuracy; fcrAccuracy; mortAccuracy; eatShares; kpiAccuracy
         return this
     }
 

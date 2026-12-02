@@ -297,15 +297,28 @@ private fun bookCols(): List<BookCol> = listOf(
 )
 
 /**
+ * v73: the day's air — the house's highest temperature and humidity (the controller), and the outside's (the farm's GPS
+ * weather with the readings, else the weather kept with the day); red above the day's most.
+ */
+private fun climateCols(clim: Map<Int, com.example.flock.data.DayClimate>): List<BookCol> = listOf(
+    BookCol("House hi °C", 82) { _, r -> clim[r.dayNumber]?.maxT?.let { t -> V(Fmt.n(t, 1), P, color = if (t > r.tempMax) TrendBad else null) } ?: blank },
+    BookCol("House avg °C", 86) { _, r -> clim[r.dayNumber]?.avgT?.let { v(it, 1, P) } ?: blank },
+    BookCol("House hi %", 76) { _, r -> clim[r.dayNumber]?.maxRh?.let { h -> V(Fmt.n(h, 0), P, color = if (h > r.rhMax) TrendBad else null) } ?: blank },
+    BookCol("House avg %", 80) { _, r -> clim[r.dayNumber]?.avgRh?.let { v(it, 0, P) } ?: blank },
+    BookCol("Out hi °C", 72) { _, r -> v(clim[r.dayNumber]?.maxOutT ?: r.outTempMax, 1, P) },
+    BookCol("Out hi %", 66) { _, r -> v(clim[r.dayNumber]?.maxOutRh ?: r.outRhMax, 0, P) }
+)
+
+/**
  * The flock book: one line a day, the numbers that matter side by side like a small sheet — entered ones as entered,
  * projected ones marked; lifting days stand out. A tap lights a cell, its day and its column (v61: the book stays open;
  * days are opened from the top bar). Day stays put while the rest scrolls sideways.
  */
 @Composable
-fun FlockBookCard(d: OutputData) {
+fun FlockBookCard(d: OutputData, clim: Map<Int, com.example.flock.data.DayClimate> = emptyMap()) {
     var full by remember { mutableStateOf(false) }
     OutputCard(title = "Flock book", info = "book") {
-        FlockBookGrid(d, Modifier.fillMaxWidth().heightIn(max = 380.dp))
+        FlockBookGrid(d, Modifier.fillMaxWidth().heightIn(max = 380.dp), clim)
         OutlinedButton(onClick = { full = true }, border = androidx.compose.foundation.BorderStroke(1.dp, GlassLine), modifier = Modifier.fillMaxWidth().testTag("book_full")) {
             Text("Full screen", color = Color.White)
         }
@@ -326,17 +339,17 @@ fun FlockBookCard(d: OutputData) {
                 Text("Close", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal), color = Color.White,
                     modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).clickable { full = false }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
-            FlockBookGrid(d, Modifier.fillMaxWidth().weight(1f))
+            FlockBookGrid(d, Modifier.fillMaxWidth().weight(1f), clim)
         }
     }
 }
 
 @Composable
-private fun FlockBookGrid(d: OutputData, modifier: Modifier) {
+private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.example.flock.data.DayClimate> = emptyMap()) {
     // the cell touched: its day and its column (−1: the day itself); touched again, it goes out
     var pick by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     fun touch(day: Int, col: Int) { pick = if (pick == day to col) null else day to col }
-    val cols = remember { bookCols() }
+    val cols = remember(clim) { bookCols() + climateCols(clim) }
     // columns grow with the phone's text size, and room is kept after the last one and under the last day, so nothing
     // is cut by the frame (v59)
     val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
@@ -383,5 +396,5 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier) {
             }
         }
     }
-    Text("SoD start of day · EoD end of day · Tot: running total · L lifting · red: the count does not add up", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+    Text("SoD start of day · EoD end of day · L lifting", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
 }

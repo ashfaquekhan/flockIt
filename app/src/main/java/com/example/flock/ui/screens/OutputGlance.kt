@@ -197,6 +197,8 @@ fun SectionTabs(items: List<Pair<String, String>>, current: String?, onJump: (St
  */
 /** A drag on the rail let go this close to now (minutes) goes back to the clock. */
 const val NOW_SNAP_MIN = 15
+/** How long the finger rests on the rail (or the day slider) before the page follows it (v73). */
+const val RAIL_REST_MS = 140L
 
 /**
  * Back to the time now, from anywhere on the page: a button at the bottom of the rail, shown only while another time
@@ -224,6 +226,11 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
     val setMin by rememberUpdatedState(onMinutes)
     val goNow by rememberUpdatedState(onNow)
     val nowAt by rememberUpdatedState(nowMinutes)
+    // v73: the handle follows the finger here alone; the page is told the time only when the finger rests (or lets go),
+    // so a drag redraws the rail, not the whole page, at every step
+    var drag by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(drag) { val m = drag ?: return@LaunchedEffect; kotlinx.coroutines.delay(RAIL_REST_MS); setMin(m) }
+    val shownMin = drag ?: minutes
     Box(modifier.width(width).fillMaxHeight().padding(vertical = 10.dp)
         .semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(minutes.toFloat(), 0f..1435f)
@@ -241,17 +248,19 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
                 val onNowMark = n != null && abs(down.position.y - n / 1440f * size.height) < 18.dp.toPx()
                 var moved = false
                 var last = minAt(down.position.y)
-                if (!onNowMark) setMin(last)
+                if (!onNowMark) drag = last
                 while (true) {
                     val ev = awaitPointerEvent()
                     val ch = ev.changes.firstOrNull() ?: break
                     if (!ch.pressed) break
                     if (abs(ch.position.y - down.position.y) > 6.dp.toPx()) moved = true
-                    if (moved || !onNowMark) { last = minAt(ch.position.y); setMin(last) }
+                    if (moved || !onNowMark) { last = minAt(ch.position.y); drag = last }
                     ch.consume(); touch++
                 }
                 // back to the clock: a tap on the now mark, or a drag let go within a quarter of an hour of now
                 if ((onNowMark && !moved) || (moved && n != null && abs(last - n) <= NOW_SNAP_MIN)) goNow()
+                else if (moved || !onNowMark) setMin(last)
+                drag = null
             }
         }) {
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -276,13 +285,13 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
             entryMinutes?.let { drawLine(Color.White, Offset(x - 6f * px, y(it)), Offset(x + 6f * px, y(it)), 2f * px) }
             nowMinutes?.let { drawCircle(Color.White, (if (engaged) 6f else 3.5f) * px, Offset(x, y(it))); if (engaged) drawCircle(Color.Black, 2.5f * px, Offset(x, y(it))) }
             // the handle: the time shown
-            val hy = y(minutes)
+            val hy = y(shownMin)
             drawRoundRect(Color.White, Offset(x - 4f * px, hy - 12f * px), Size(8f * px, 24f * px), CornerRadius(4f * px))
         }
         // the time on a bubble beside the handle
-        val label = hhmmOf(minutes)
+        val label = hhmmOf(shownMin)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxHeight()) {
-            val top = (maxHeight * (minutes / 1440f) - 12.dp).coerceIn(0.dp, maxHeight - 24.dp)
+            val top = (maxHeight * (shownMin / 1440f) - 12.dp).coerceIn(0.dp, maxHeight - 24.dp)
             if (engaged) Text(label, Modifier.padding(top = top).background(Color.White, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal), color = Color.Black,
                 textAlign = TextAlign.Center)

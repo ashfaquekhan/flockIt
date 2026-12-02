@@ -237,4 +237,19 @@ interface SensorDao {
     /** the newest [n] controller readings, newest first (the farm alarms want two in a row before ringing, v72) */
     @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') ORDER BY epoch DESC LIMIT :n")
     suspend fun recentReadings(spreadsheetId: String, n: Int): List<SensorReadingEntity>
+
+    /**
+     * Each day's house and outside air (v73): highest and average of the controller's readings of one batch, by the farm's
+     * local day ([offsetS] = the farm's offset from UTC; dayIdx = days since 1970 at the farm).
+     */
+    @Query("SELECT (epoch + :offsetS) / 86400 AS dayIdx, MAX(avgTemp) AS maxT, AVG(avgTemp) AS avgT, MIN(avgTemp) AS minT, " +
+        "MAX(humidity) AS maxRh, AVG(humidity) AS avgRh, MAX(gpsTemp) AS maxOutT, AVG(gpsTemp) AS avgOutT, " +
+        "MAX(gpsRh) AS maxOutRh, AVG(gpsRh) AS avgOutRh, COUNT(*) AS n FROM sensor_readings " +
+        "WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') AND (flockId = '' OR flockId = :flockId) " +
+        "GROUP BY dayIdx ORDER BY dayIdx")
+    fun dayClimate(spreadsheetId: String, flockId: String, offsetS: Long): Flow<List<DayClimate>>
 }
+
+/** One day of the controller's air (v73): the house's and the outside's highest and average. */
+data class DayClimate(val dayIdx: Long, val maxT: Double?, val avgT: Double?, val minT: Double?, val maxRh: Double?, val avgRh: Double?,
+                      val maxOutT: Double?, val avgOutT: Double?, val maxOutRh: Double?, val avgOutRh: Double?, val n: Int)

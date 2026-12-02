@@ -138,7 +138,9 @@ fun OutputScreen(
     flockEvents: List<com.example.flock.data.FlockEventEntity> = emptyList(),
     /** the controller's readings for the day shown, and the newest one (v66: the sheet's Sensors tab) */
     sensors: List<com.example.flock.data.SensorReadingEntity> = emptyList(),
-    latestSensor: com.example.flock.data.SensorReadingEntity? = null
+    latestSensor: com.example.flock.data.SensorReadingEntity? = null,
+    /** v73: each day's house and outside air from the controller, by flock day (the flock book's highs) */
+    dayClimate: Map<Int, com.example.flock.data.DayClimate> = emptyMap()
 ) {
     // one scroll position for every day; the section being read stays put when the day changes
     val scroll = rememberScrollState()
@@ -203,43 +205,31 @@ fun OutputScreen(
     val live = isToday && pinned == null
     // (v61) a day gone by opens at its last time — everything that happened in it is in; a day to come at midday
     val minutesNow = pinned ?: if (isToday) nowZ.hour * 60 + nowZ.minute else if (d.isFuture) 12 * 60 else 1435
-    // v66: the rail's handle follows the finger at once; the page's numbers follow when the finger rests (90 ms), so a
-    // drag does not redraw the whole page at every step
-    val minutes by androidx.compose.runtime.produceState(minutesNow, minutesNow) {
-        if (pinned != null) kotlinx.coroutines.delay(90)
-        value = minutesNow
-    }
     val dayDate = remember(entry.date) { try { java.time.LocalDate.parse(entry.date) } catch (e: Exception) { null } }
-    val viewZ = if (live || dayDate == null) nowZ else dayDate.atTime(minutes / 60, minutes % 60).atZone(zone)
+    val viewZ = if (live || dayDate == null) nowZ else dayDate.atTime(minutesNow / 60, minutesNow % 60).atZone(zone)
     val viewMs = viewZ.toInstant().toEpochMilli()
-    val view = remember(d, viewZ) { d.nowView(viewZ) }
-    val hour = viewZ.hour
-    // the house at that hour, worked out from the weather (null with the switch off: the ideal house)
-    val air = d.envAt(hour)
-    // hungry, thirsty, panting at that time: likelihoods from the feedings (those logged; else the plan's), the lights and the weather
-    val viewHour = hour + viewZ.minute / 60.0
-    val logged = remember(events, viewMs, d) { loggedFeedings(events, viewMs, zone, d.kgPerBag(d.phase)) }
-    val fedKnown = logged.isNotEmpty()
-    val fed = if (fedKnown) logged else d.plannedFeedings
-    val needsNow = remember(d, viewMs, events) { d.needsAt(viewHour, fed) }
-    val feeder = remember(events, viewMs, d) {
-        feederState(events, zone, needsNow, (d.bagsFillOpen * d.kgPerBag(d.phase)).takeIf { it > 0 } ?: d.giveKg)
-    }
     // when the day's entries were made: the weighing, else the last save on that day (the lifting keeps its own time, v57)
-    val entryHHmm = remember(entry) {
-        entry.weighedAt.takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
-            ?.let { String.format("%02d:%02d", it.hour, it.minute) }
-            ?: entry.updatedAt.takeIf { it > 0 && entry.savedGroups().isNotEmpty() }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }
-                ?.takeIf { it.toLocalDate() == dayDate }?.let { String.format("%02d:%02d", it.hour, it.minute) }
-    }
+    val entryHHmm = remember(d) { d.entryAtMs?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }?.let { String.format("%02d:%02d", it.hour, it.minute) } }
     // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel
     // the house as the controller measures it, and its numbers are shown on the window
     val batchSensors = remember(sensors, flock?.flockId) { readingsOfBatch(sensors, flock?.flockId).first }
-    val ctl = remember(batchSensors, viewMs) {
-        readingAt(batchSensors, viewMs / 1000)?.takeIf { kotlin.math.abs(it.epoch - viewMs / 1000) <= CONTROLLER_STALE_S }
+    val params = remember { com.example.flock.models.ModelStore.params(ctx) }
+    // v73: everything that follows the time shown is worked out off the screen's thread, once the rail rests; before the
+    // day's entries were made the page shows the day as it stood then (every number projected)
+    val tvKey = listOf(d, viewMs, events, batchSensors)
+    val first = remember { timeViewOf(d, viewZ, events, zone, batchSensors, params, tvKey) }
+    val tvState = androidx.compose.runtime.produceState(first, tvKey) {
+        if (value.key != tvKey) value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) { timeViewOf(d, viewZ, events, zone, batchSensors, params, tvKey) }
     }
-    // the house floor place by place at the time shown (the model suite's house map)
-    val houseMap = remember(d, hour, ctl) { houseMapOf(d, hour, com.example.flock.models.ModelStore.params(ctx), ctl) }
+    val tv = tvState.value
+    val dv = tv.dv
+    val view = tv.view
+    val hour = tv.hour
+    val air = dv.envAt(hour)
+    val needsNow = tv.needs
+    val feeder = tv.feeder
+    val ctl = tv.ctl
+    val houseMap = tv.houseMap
     // kept for the long-term data: the house map's run and the day's inputs and projections (one line each a day)
     androidx.compose.runtime.LaunchedEffect(flockKey, d.day, isToday) {
         if (isToday && flock != null) {
@@ -254,33 +244,33 @@ fun OutputScreen(
             live = latestSensor != null && System.currentTimeMillis() / 1000 - latestSensor.epoch <= CONTROLLER_STALE_S)
     }
     val coop = CoopInput(
-        age = d.day, meanG = view.weightG.takeIf { d.vk != ValueKind.PRESENT } ?: d.bw, cvPct = d.cvEst?.coerceIn(3.0, 20.0), live = d.live, entry = d.entryBirds, stage = d.stage, light = light, feeder = feeder,
-        zoneId = zone, airC = air?.air?.tempC ?: entry.tempIdeal, rhPct = air?.air?.rhPct ?: entry.rhIdeal, feelsC = air?.r?.feltC ?: d.plan.comfort,
-        chillC = com.example.flock.engine.IbController.levelChill(d.minLevel, d.day, d.plan.comfort, d.fanCfm, d.plan.crossFt2),
-        pressurePa = 22.5, litterC = d.litterTemp.second, litterMoist = 25.0, bodyC = d.bodyTemp.second,
+        age = dv.day, meanG = view.weightG.takeIf { dv.vk != ValueKind.PRESENT } ?: dv.bw, cvPct = dv.cvEst?.coerceIn(3.0, 20.0), live = dv.live, entry = dv.entryBirds, stage = dv.stage, light = light, feeder = feeder,
+        zoneId = zone, airC = air?.air?.tempC ?: entry.tempIdeal, rhPct = air?.air?.rhPct ?: entry.rhIdeal, feelsC = air?.r?.feltC ?: dv.plan.comfort,
+        chillC = com.example.flock.engine.IbController.levelChill(dv.minLevel, dv.day, dv.plan.comfort, dv.fanCfm, dv.plan.crossFt2),
+        pressurePa = 22.5, litterC = dv.litterTemp.second, litterMoist = 25.0, bodyC = dv.bodyTemp.second,
         waterC = 18.0 to 21.0, waterPh = 6.0 to 6.8, travelM = ALLOWED_TRAVEL_M,
-        layout = FarmLayout(farm.usableLengthFt, farm.usableWidthFt, d.lineOrder, d.lineGapFt, d.lineStartFt, d.panSpacingFt, d.pansPerLine,
-            d.sensorPans, d.feedPattern.on, d.feedPattern.off, d.pansInArea, NIPPLE_SPACING_FT, d.drinkerLenFt, d.drinkerHtIn * 0.0254,
-            d.barricadeFtNow, d.live.toDouble() / d.areaInUseFt2, d.penStartFt),
-        minVentCfmBird = d.minVentCfmBird, minVentCfm = d.minVentCfmBird * d.live, idealC = entry.tempIdeal,
-        nh3Max = entry.nh3Max, co2Max = entry.co2Max, ventC = d.bodyTemp, feetC = d.footTemp.second,
-        breaths = d.breathsIdeal, pantAbove = PANT_ABOVE_PER_MIN, weightMeasured = d.vk == ValueKind.PRESENT,
+        layout = FarmLayout(farm.usableLengthFt, farm.usableWidthFt, dv.lineOrder, dv.lineGapFt, dv.lineStartFt, dv.panSpacingFt, dv.pansPerLine,
+            dv.sensorPans, dv.feedPattern.on, dv.feedPattern.off, dv.pansInArea, NIPPLE_SPACING_FT, dv.drinkerLenFt, dv.drinkerHtIn * 0.0254,
+            dv.barricadeFtNow, dv.live.toDouble() / dv.areaInUseFt2, dv.penStartFt),
+        minVentCfmBird = dv.minVentCfmBird, minVentCfm = dv.minVentCfmBird * dv.live, idealC = entry.tempIdeal,
+        nh3Max = entry.nh3Max, co2Max = entry.co2Max, ventC = dv.bodyTemp, feetC = dv.footTemp.second,
+        breaths = dv.breathsIdeal, pantAbove = PANT_ABOVE_PER_MIN, weightMeasured = dv.vk == ValueKind.PRESENT,
         heatLoadC = air?.r?.heatLoadC ?: 0.0, airModelled = air != null, bodyNowC = air?.r?.bodyTempC, breathsNow = air?.r?.breathsPerMin,
         stateWord = air?.r?.state?.label, airFrom = air?.air?.source?.label,
-        densityKgFt2 = d.live * d.bwNow / 1000.0 / d.areaInUseFt2, cvEstimated = !d.cvMeasured, compact = false,
+        densityKgFt2 = dv.live * dv.bwNow / 1000.0 / dv.areaInUseFt2, cvEstimated = !dv.cvMeasured, compact = false,
         hungry = needsNow.hungry, thirsty = needsNow.thirsty, panting = needsNow.panting,
-        atMs = if (live) null else viewMs, ft2PerBird = d.space.ft2PerBird, roam = d.roam,
+        atMs = if (live) null else viewMs, ft2PerBird = dv.space.ft2PerBird, roam = dv.roam,
         map = houseMap, facts = emptyList(), controller = ctlNow
     ).let { c ->
         if (ctl == null) c else c.copy(airC = ctl.avgTemp ?: c.airC, rhPct = ctl.humidity ?: c.rhPct, feelsC = ctl.feltTemp ?: c.feelsC,
-            chillC = ctl.chill ?: c.chillC, heatLoadC = (ctl.feltTemp ?: ctl.avgTemp)?.let { it - d.plan.comfort } ?: c.heatLoadC,
+            chillC = ctl.chill ?: c.chillC, heatLoadC = (ctl.feltTemp ?: ctl.avgTemp)?.let { it - dv.plan.comfort } ?: c.heatLoadC,
             airFrom = "the controller")
     }
     var confirmClose by remember { mutableStateOf(false) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun minutesOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).let { it.hour * 60 + it.minute }
-    val entryMin = entry.weighedAt.takeIf { it > 0 }?.let { minutesOf(it) }
+    val entryMin = d.entryAtMs?.let { minutesOf(it) }
 
     // the page's sections in the farm's order (v53): the birds (the window and their numbers), feed and floor, air and
     // ventilation, lifting, water, then the graphs and the records
@@ -291,7 +281,7 @@ fun OutputScreen(
     val reading by remember { androidx.compose.runtime.derivedStateOf { anchors.currentOf(tabs.map { it.first }, scroll.value + tabsPx + with(dens) { 24.dp.toPx() }) } }
     // how many times to feed today: chosen in the feed card; the pans it opens count in the glance and the walk too
     var feedPick by rememberSaveable(d.day, d.recommendedOption) { androidx.compose.runtime.mutableIntStateOf(d.recommendedOption) }
-    val pat = d.patternFor(feedPick)
+    val pat = dv.patternFor(feedPick)
 
     androidx.compose.runtime.CompositionLocalProvider(LocalScrollAnchors provides anchors) {
     Box(modifier.fillMaxSize().onGloballyPositioned { anchors.viewportTop = it.positionInRoot().y }) {
@@ -301,27 +291,28 @@ fun OutputScreen(
     ) {
         // 1. the birds: the house and the birds in it at the time on the rail, then their seven numbers and the radar
         Anchored("birds") {
-            Coop3D(coop.copy(feedTimes = d.modelFeedTimes(d.feedOptions[feedPick.coerceIn(0, d.feedOptions.size - 1)].feedings)))
-            BirdsSection(d, view, entryHHmm, live, { pinned = null }, hour)
+            Coop3D(coop.copy(feedTimes = dv.modelFeedTimes(dv.feedOptions[feedPick.coerceIn(0, dv.feedOptions.size - 1)].feedings)))
+            BirdsSection(dv, view, entryHHmm, live, { pinned = null }, hour, tv.pre, tv.pre?.let { d.beforeEntry })
             // v68: only what needs doing (the important alerts), in short words
-            AlertList(d.allAlerts.filter { it.level >= 2 })
+            AlertList(dv.allAlerts.filter { it.level >= 2 })
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
-        Anchored("feed") { FeedSection(d, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) }
+        Anchored("feed") { FeedSection(dv, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) }
         // 3. lifting (v54: above the air)
-        Anchored("lift") { LiftSection(d, view) }
+        Anchored("lift") { LiftSection(dv, view) }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
             if (sensors.isNotEmpty() || latestSensor != null) ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange)
-            AirSection(d, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
+            AirSection(dv, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
         // 5. water, 6. the graphs, the trends and the book
-        Anchored("water") { WaterSection(d, needsNow, onFarmChange, view) }
+        Anchored("water") { WaterSection(dv, needsNow, onFarmChange, view) }
         Anchored("graphs") {
             GraphsCard(d)
+            AccuracyCard(d)
             TrendsSection(d)
-            FlockBookCard(d)
+            FlockBookCard(d, dayClimate)
         }
         if (onCloseBatch != null && flock?.status != "closed") {
             OutlinedButton(onClick = { confirmClose = true }, modifier = Modifier.fillMaxWidth(),
@@ -335,11 +326,11 @@ fun OutputScreen(
     SectionTabs(tabs, reading, onJump = { key ->
         anchors.topOf(key)?.let { y -> scope.launch { scroll.animateScrollTo((y - tabsPx - with(dens) { 8.dp.toPx() }.toInt()).coerceAtLeast(0)) } }
     }, modifier = Modifier.align(Alignment.TopStart).onGloballyPositioned { tabsPx = it.size.height })
-    if (catching) androidx.compose.material3.LinearProgressIndicator(color = Color.White,
+    if (catching || tv.key != tvKey) androidx.compose.material3.LinearProgressIndicator(color = Color.White,
         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).testTag("output_catching"))
     // the time of the day: a rail down the right edge, opened by touching it
     TimeRail(minutesNow, if (isToday) nowZ.hour * 60 + nowZ.minute else null, entryMin, light, { pinned = it }, { pinned = null },
-        side = if (isToday) 0 else if (d.isFuture) 1 else -1, modifier =
+        side = if (isToday) 0 else if (dv.isFuture) 1 else -1, modifier =
         Modifier.align(Alignment.CenterEnd).padding(top = tabsDp, bottom = 64.dp))
     // back to the present in one tap, wherever the page is scrolled to
     if (isToday && pinned != null) NowButton({ pinned = null }, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
@@ -712,6 +703,32 @@ fun dayRecord(d: OutputData, flockId: String, atMs: Long): com.example.flock.mod
             "dayBags" to d.dayBags, "feedings" to d.feedings, "feedTimes" to d.modelFeedTimes(d.feedings), "waterL" to d.waterL,
             "kgM2" to d.space.kgM2, "walkFeedM" to d.feedWalkM(d.feedPattern), "walkWaterM" to d.waterWalkM,
             "expectedDeaths" to d.expectedDeaths, "litterMoistPct" to litterOf(d, 12).moisturePct))
+}
+
+/**
+ * Everything on the page that follows the time shown (v73: worked out off the screen's thread once the rail rests):
+ * [dv] the day as it stood then (before the day's entries were made: [OutputData.beforeEntry]), the clock's numbers,
+ * [pre] what the app projected for that time before the day's entries (null when the day has none or the time is
+ * before them), the likelihoods, the feeder, the controller's reading and the house map.
+ */
+class TimeView(val key: Any, val dv: OutputData, val view: OutputData.NowView, val pre: OutputData.NowView?, val hour: Int,
+               val needs: com.example.flock.domain.FlockNeeds.State, val feeder: FeederState,
+               val ctl: com.example.flock.data.SensorReadingEntity?, val houseMap: com.example.flock.models.HouseMap.Field)
+
+fun timeViewOf(d: OutputData, viewZ: java.time.ZonedDateTime, events: List<FeedEvent>, zone: java.time.ZoneId,
+               batchSensors: List<com.example.flock.data.SensorReadingEntity>, params: com.example.flock.models.ModelParams, key: Any): TimeView {
+    val viewMs = viewZ.toInstant().toEpochMilli()
+    val at = d.entryAtMs
+    val dv = if (at != null && viewMs < at) d.beforeEntry ?: d else d
+    val view = dv.nowView(viewZ)
+    val pre = if (dv === d && at != null) d.beforeEntry?.nowView(viewZ) else null
+    val hour = viewZ.hour
+    val logged = loggedFeedings(events, viewMs, zone, dv.kgPerBag(dv.phase))
+    val fed = if (logged.isNotEmpty()) logged else dv.plannedFeedings
+    val needs = dv.needsAt(hour + viewZ.minute / 60.0, fed)
+    val feeder = feederState(events, zone, needs, (dv.bagsFillOpen * dv.kgPerBag(dv.phase)).takeIf { it > 0 } ?: dv.giveKg)
+    val ctl = readingAt(batchSensors, viewMs / 1000)?.takeIf { kotlin.math.abs(it.epoch - viewMs / 1000) <= CONTROLLER_STALE_S }
+    return TimeView(key, dv, view, pre, hour, needs, feeder, ctl, houseMapOf(dv, hour, params, ctl))
 }
 
 /** Where the Output page works its numbers out (v66): off the screen's thread; tests set an immediate dispatcher. */

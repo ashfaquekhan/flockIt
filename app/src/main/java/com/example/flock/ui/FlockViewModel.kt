@@ -146,6 +146,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _dayClimate = MutableStateFlow<Map<Int, com.example.flock.data.DayClimate>>(emptyMap())
+    val dayClimate: StateFlow<Map<Int, com.example.flock.data.DayClimate>> = _dayClimate.asStateFlow()
+
     private val _flockEvents = MutableStateFlow<List<com.example.flock.data.FlockEventEntity>>(emptyList())
     val flockEvents: StateFlow<List<com.example.flock.data.FlockEventEntity>> = _flockEvents.asStateFlow()
 
@@ -425,6 +428,15 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
             // the event log
             launch { repository.eventsFlow(spreadsheetId, flockId).collect { _flockEvents.value = it } }
+            // v73: each day's house and outside air from the controller (the flock book's highs)
+            launch {
+                val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }
+                val off = zone.rules.getOffset(java.time.Instant.now()).totalSeconds.toLong()
+                val start = try { LocalDate.parse(flock.startDate).toEpochDay() } catch (e: Exception) { 0L }
+                repository.dayClimateFlow(spreadsheetId, flockId, off).collect { rows ->
+                    _dayClimate.value = rows.associateBy { (it.dayIdx - start).toInt() }
+                }
+            }
 
             // Collect DailyData
             launch {

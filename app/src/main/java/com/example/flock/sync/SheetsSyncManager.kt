@@ -1219,7 +1219,7 @@ class SheetsSyncManager(
             val res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Farm", "A1:B200")))
             if (!res.isSuccessful) return@withContext false
             val sheet = SheetSchema.kvToFarm(spreadsheetId, res.body()?.valueRanges?.firstOrNull()?.values, local)
-            val merged = local.copy(alarmOfflineMin = sheet.alarmOfflineMin, alarmColdBelow = sheet.alarmColdBelow, alarmHotAbove = sheet.alarmHotAbove)
+            val merged = local.copy(alarmOfflineMin = sheet.alarmOfflineMin, alarmColdBelow = sheet.alarmColdBelow, alarmHotAbove = sheet.alarmHotAbove, alarmHumAbove = sheet.alarmHumAbove)
             if (merged != local) db.farmDao().insertOrUpdateFarm(merged)
             true
         } catch (e: Exception) { Log.w(TAG, "pullAlarmRules: ${e.message}"); false }

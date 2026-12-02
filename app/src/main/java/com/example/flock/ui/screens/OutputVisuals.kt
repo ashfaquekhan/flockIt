@@ -323,8 +323,6 @@ private fun ZoomedChart(c: ChartSpec, sel0: Int, onSel: (Int) -> Unit, onClose: 
                 }
                 ChartCanvas(c, win.start.toDouble(), win.endInclusive.toDouble(), sel, { sel = it }, Modifier.fillMaxWidth().weight(1f), 12f, labelArgb,
                     dotLabels = true, onWindow = { a, b -> win = a.toFloat()..b.toFloat(); sel = sel.coerceIn(a.roundToInt(), b.roundToInt()) })
-                Text("Two fingers: more or fewer days · one finger: read a day", style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.5f))
             }
         }
     }

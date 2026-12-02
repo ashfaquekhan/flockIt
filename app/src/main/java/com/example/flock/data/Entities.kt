@@ -102,7 +102,9 @@ data class FarmEntity(
     // under or over the controller's set temperature. Whether a phone rings at all is that phone's own choice.
     val alarmOfflineMin: Int = 5,
     val alarmColdBelow: Double = 3.0,
-    val alarmHotAbove: Double = 6.0
+    val alarmHotAbove: Double = 6.0,
+    // v73: the house's humidity above this (%) rings the humid alarm (100: off)
+    val alarmHumAbove: Double = 80.0
 )
 
 @Entity(tableName = "config")

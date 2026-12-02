@@ -28,30 +28,39 @@ import kotlinx.coroutines.launch
 
 /**
  * Farm alarms from the controller's readings (v69; v72: the farm's own settings, and no alarm from a phone that cannot
- * check). Pure rules here; [FarmWatchService] runs them every minute.
+ * check; v73: at the first reading, humidity, Attended waits two readings). Pure rules here; [FarmWatchService] runs them
+ * every minute.
  *
- * Three alarms, judged on the farm's Sensors tab as this phone has just read it:
- *  - offline: no controller reading for more than [Rules.offlineMin] minutes. Judged only right after this phone read
- *    the sheet: a phone without a connection does not know the controller is offline, so it says it cannot check
- *    (v72; before, a phone that lost its own connection rang "controller offline" while the controller was fine);
- *  - cold: the house more than [Rules.coldBelow] °C under the controller's set temperature in [CONFIRM] readings in a
- *    row (about 4 minutes: one odd reading does not ring);
- *  - hot: more than [Rules.hotAbove] °C over it, the same way.
- * The settings are the farm's (kept in the sheet's _Farm tab, the same on every phone); whether a phone rings is its own.
- * An alarm rings (sound repeating) until someone taps Attended on that phone, or Snooze (it rings again after the
- * snooze if still true). Attended holds until the alarm has been clear for [CLEAR_HOLD_MS], so a reading that comes and
- * goes does not ring it again and again.
+ * Four alarms, judged on the farm's Sensors tab as this phone has just read it:
+ *  - offline: no controller reading for more than [Rules.offlineMin] minutes (judged only right after this phone read
+ *    the sheet: a phone without a connection does not know the controller is offline, so it says it cannot check);
+ *  - cold: the newest reading more than [Rules.coldBelow] °C under the controller's set temperature;
+ *  - hot: more than [Rules.hotAbove] °C over it;
+ *  - humid: the house's humidity above [Rules.humAbove] % (100: off).
+ * v73: one reading is enough (v72's two in a row came about 4 minutes late). Attended quiets an alarm for the next
+ * [ATTEND_READINGS] readings; still true after them, it rings again with the values then (offline, when no reading
+ * comes: after [ATTEND_MAX_MS]). Snooze rings again after its minutes if still true.
  */
 object FarmAlarms {
-    data class Rules(val on: Boolean = true, val offlineMin: Int = 5, val coldBelow: Double = 3.0, val hotAbove: Double = 6.0)
+    data class Rules(val on: Boolean = true, val offlineMin: Int = 5, val coldBelow: Double = 3.0, val hotAbove: Double = 6.0, val humAbove: Double = 80.0)
     data class Alarm(val key: String, val title: String, val text: String)
 
-    const val CONFIRM = 2
-    const val CLEAR_HOLD_MS = 10 * 60_000L
+    val KEYS = listOf("offline", "cold", "hot", "humid")
+    /** readings an Attended alarm waits before it may ring again */
+    const val ATTEND_READINGS = 2
+    /** the longest an Attended alarm stays quiet when no readings come (offline) */
+    const val ATTEND_MAX_MS = 30 * 60_000L
     /** a phone that could not read the sheet for this long says so (a quiet notice, not an alarm) */
     const val CANT_CHECK_S = 5 * 60L
 
-    fun rulesOf(farm: FarmEntity, on: Boolean = true) = Rules(on, farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove)
+    fun rulesOf(farm: FarmEntity, on: Boolean = true) = Rules(on, farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove)
+
+    private fun f(x: Double) = String.format(java.util.Locale.US, "%.1f", x)
+    private fun hm(s: Long) = java.time.Instant.ofEpochSecond(s).atZone(java.time.ZoneId.systemDefault()).let { String.format("%02d:%02d", it.hour, it.minute) }
+
+    /** The house in one line for a notification: "29.8 °C · 64 % · 14:02". */
+    fun valuesLine(r: SensorReadingEntity): String =
+        listOfNotNull(r.avgTemp?.let { f(it) + " °C" }, r.humidity?.let { it.toInt().toString() + " %" }, hm(r.epoch)).joinToString(" · ")
 
     /**
      * The alarms true now. [latest] is the newest row of any kind (a reading, or the uploader's offline / silent mark);
@@ -61,22 +70,23 @@ object FarmAlarms {
         if (!r.on || latest == null) return emptyList()                 // a farm that never had readings: nothing to watch
         val newest = recent.firstOrNull()
         val ago = nowS - (newest?.epoch ?: latest.epoch)
-        val limit = r.offlineMin * 60L
-        if (ago > limit) {
+        if (ago > r.offlineMin * 60L) {
             val mins = ago / 60
             val span = if (mins < 90) "$mins min" else if (mins < 48 * 60) "${mins / 60} h" else "${mins / 1440} days"
             val mark = latest.takeIf { !it.isReading && it.status in setOf("offline", "silent") }
             return listOf(Alarm("offline", "$farm: controller offline", "No reading for $span" + (mark?.let { " (${it.status})" } ?: "")))
         }
-        // CONFIRM readings in a row, each with the house and the set temperature, none further apart than the offline limit
-        val run = recent.take(CONFIRM)
-        if (run.size < CONFIRM || run.any { it.avgTemp == null || it.targetTemp == null }) return emptyList()
-        if (run.zipWithNext().any { (a, b) -> a.epoch - b.epoch > limit }) return emptyList()
-        fun f(x: Double) = String.format(java.util.Locale.US, "%.1f", x)
-        val t = newest!!.avgTemp!!; val set = newest.targetTemp!!
+        val n = newest ?: return emptyList()
         val out = mutableListOf<Alarm>()
-        if (run.all { it.avgTemp!! < it.targetTemp!! - r.coldBelow }) out += Alarm("cold", "$farm: house too cold", "${f(t)} °C · set ${f(set)} °C (${f(t - set)})")
-        if (run.all { it.avgTemp!! > it.targetTemp!! + r.hotAbove }) out += Alarm("hot", "$farm: house too hot", "${f(t)} °C · set ${f(set)} °C (+${f(t - set)})")
+        val t = n.avgTemp; val set = n.targetTemp
+        val rh = n.humidity?.let { " · " + it.toInt() + " %" } ?: ""
+        if (t != null && set != null) {
+            if (t < set - r.coldBelow) out += Alarm("cold", "$farm: house too cold", "${f(t)} °C · set ${f(set)} (${f(t - set)})$rh · ${hm(n.epoch)}")
+            if (t > set + r.hotAbove) out += Alarm("hot", "$farm: house too hot", "${f(t)} °C · set ${f(set)} (+${f(t - set)})$rh · ${hm(n.epoch)}")
+        }
+        val h = n.humidity
+        if (h != null && r.humAbove < 100.0 && h > r.humAbove)
+            out += Alarm("humid", "$farm: house too humid", "${h.toInt()} % · most ${r.humAbove.toInt()} %" + (t?.let { " · ${f(it)} °C" } ?: "") + " · ${hm(n.epoch)}")
         return out
     }
 
@@ -85,25 +95,26 @@ object FarmAlarms {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun ringsHere(ctx: Context): Boolean = prefs(ctx).getBoolean("on", true)
     fun setRingsHere(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("on", on).apply()
-    fun attend(ctx: Context, id: String) = prefs(ctx).edit().putBoolean("ack|$id", true).remove("snooze|$id").apply()
+    fun attend(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()) =
+        prefs(ctx).edit().putLong("ackAt|$id", nowMs).remove("snooze|$id").apply()
+    /** when alarm [id] was attended on this phone (ms), null when it is not */
+    fun attendedAt(ctx: Context, id: String): Long? = prefs(ctx).getLong("ackAt|$id", 0L).takeIf { it > 0 }
     fun snooze(ctx: Context, id: String, minutes: Int, nowMs: Long = System.currentTimeMillis()) =
         prefs(ctx).edit().putLong("snooze|$id", nowMs + minutes * 60_000L).apply()
 
     /**
-     * Whether alarm [id] should ring now. An alarm no longer true forgets being attended or snoozed once it has stayed
-     * clear for [CLEAR_HOLD_MS]; back sooner, it stays answered.
+     * Whether alarm [id] should ring now. [readingsSince] = readings taken since it was attended. Attended: quiet for the
+     * next [ATTEND_READINGS] readings (at most [ATTEND_MAX_MS]); after them the answer is forgotten, and an alarm still
+     * true rings again.
      */
-    fun shouldRing(ctx: Context, id: String, active: Boolean, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun shouldRing(ctx: Context, id: String, active: Boolean, readingsSince: Int, nowMs: Long = System.currentTimeMillis()): Boolean {
         val p = prefs(ctx)
-        if (!active) {
-            val answered = p.contains("ack|$id") || p.contains("snooze|$id")
-            val since = p.getLong("clear|$id", 0L)
-            if (answered && since == 0L) p.edit().putLong("clear|$id", nowMs).apply()
-            else if (since != 0L && nowMs - since >= CLEAR_HOLD_MS) p.edit().remove("ack|$id").remove("snooze|$id").remove("clear|$id").apply()
-            return false
+        val ackAt = p.getLong("ackAt|$id", 0L)
+        if (ackAt > 0) {
+            if (readingsSince < ATTEND_READINGS && nowMs - ackAt < ATTEND_MAX_MS) return false
+            p.edit().remove("ackAt|$id").apply()
         }
-        if (p.contains("clear|$id")) p.edit().remove("clear|$id").apply()
-        if (p.getBoolean("ack|$id", false)) return false
+        if (!active) { p.edit().remove("snooze|$id").apply(); return false }
         return nowMs >= p.getLong("snooze|$id", 0L)
     }
 }
@@ -132,7 +143,7 @@ object FarmAlarmNotify {
         val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (mgr.getNotificationChannel(CHANNEL) == null) mgr.createNotificationChannel(
             NotificationChannel(CHANNEL, "Farm alarms", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "The controller offline, the house too cold or too hot"
+                description = "The controller offline, the house too cold, too hot or too humid"
                 setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 enableVibration(true); vibrationPattern = longArrayOf(0, 800, 400, 800)
@@ -241,9 +252,10 @@ class FarmWatchService : Service() {
         return START_STICKY
     }
 
-    private fun watchNote(text: String): Notification {
+    private fun watchNote(text: String, title: String? = null): Notification {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, FarmAlarmNotify.WATCH_CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
-        return b.setSmallIcon(R.drawable.ic_stat_flockit).setContentTitle("FlockIt farm watch").setContentText(text).setOngoing(true)
+        return b.setSmallIcon(R.drawable.ic_stat_flockit).setContentTitle(title ?: "FlockIt farm watch").setContentText(text.substringBefore("\n"))
+            .setStyle(Notification.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(FlockItOpen.intent(this, WATCH_ID)).build()
     }
 
@@ -262,6 +274,7 @@ class FarmWatchService : Service() {
             val nowS = System.currentTimeMillis() / 1000
             val refreshRules = nowS - rulesAt >= 15 * 60                    // other phones' changes to the farm's settings
             var watched = 0; var ringing = 0
+            val notes = mutableListOf<String>()
             val cant = mutableListOf<String>()
             val farms = runCatching { db.farmRegistryDao().getAllFarmsOnce() }.getOrDefault(emptyList()).filter { !it.deleted }
             for (farm in farms) {
@@ -279,12 +292,14 @@ class FarmWatchService : Service() {
                 if (refreshRules) runCatching { sync.pullAlarmRules(sid) }
                 val rules = db.farmDao().getFarm(sid)?.let { FarmAlarms.rulesOf(it) } ?: FarmAlarms.Rules()
                 val latest = db.sensorDao().latestOnce(sid)
-                val recent = db.sensorDao().recentReadings(sid, FarmAlarms.CONFIRM)
+                val recent = db.sensorDao().recentReadings(sid, FarmAlarms.ATTEND_READINGS + 2)
+                recent.firstOrNull()?.let { notes += farm.farmName + "  " + FarmAlarms.valuesLine(it) }
                 val active = FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key }
-                for (key in listOf("offline", "cold", "hot")) {
+                for (key in FarmAlarms.KEYS) {
                     val id = FarmAlarmNotify.idOf(sid, key)
                     val a = active[key]
-                    if (FarmAlarms.shouldRing(this, id, a != null) && a != null) { FarmAlarmNotify.ring(this, id, a); ringing++ }
+                    val since = FarmAlarms.attendedAt(this, id)?.let { at -> recent.count { it.epoch * 1000 > at } } ?: 0
+                    if (FarmAlarms.shouldRing(this, id, a != null, since) && a != null) { FarmAlarmNotify.ring(this, id, a); ringing++ }
                     else if (a == null) FarmAlarmNotify.clear(this, id)
                 }
             }
@@ -292,18 +307,18 @@ class FarmWatchService : Service() {
             if (watched == 0) { FarmAlarmNotify.cantCheck(this, null); stopSelf(); return }
             FarmAlarmNotify.cantCheck(this, if (cant.isEmpty()) null else cantText(cant, farms.mapNotNull { lastOk[it.spreadsheetId] }.maxOrNull()))
             val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // v73: the house as last read (temperature, humidity, the reading's time) on the watch's card
             runCatching { mgr.notify(WATCH_ID, watchNote(when {
-                ringing > 0 -> "$ringing alarm(s) ringing"
-                cant.isNotEmpty() -> "Cannot reach the sheet: alarms paused on this phone"
-                else -> "Watching $watched farm(s) · all well" })) }
+                cant.isNotEmpty() -> "Cannot reach the sheet"
+                notes.isNotEmpty() -> notes.joinToString("\n")
+                else -> "Watching" }, if (ringing > 0) "$ringing alarm(s) ringing" else null)) }
             delay(60_000)
         }
     }
 
     private fun cantText(farms: List<String>, lastOkS: Long?): String {
         val since = lastOkS?.let { "since " + java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) } ?: "yet"
-        return farms.joinToString(", ") + ": this phone could not read the farm's sheet $since (no internet, or signed out), " +
-            "so it cannot ring the farm alarms. The controller may be fine."
+        return farms.joinToString(", ") + ": no sheet $since"
     }
 
     override fun onDestroy() {

@@ -8,6 +8,39 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v73 — 2026-12-02 · Smooth sliders, the day before its entries, projected vs entered, the day's air as an interactive chart, humidity alarm, hand vs auto feeder bags, farm location from GPS · **DB v27** (adds one farm column; installs over v72, nothing cleared) · the sheet's _Farm tab gains alarmHumAbove
+- **The time rail and the day slider follow the finger at once.** Only the rail (or the slider) is redrawn while
+  dragging; the page follows when the finger rests (0.14 s) or lets go. Before, every step of a drag opened the day or
+  the time anew (its numbers, its sensors, the whole page). What follows the time on the rail is now worked out off the
+  screen's thread. The day slider shows the day under the finger.
+- **Before the day's entries, the page shows the day as it stood then.** Slide the rail to before the weighing (or the
+  day's save) and every number is the projection from the days before: the weight grown on from the last weighing,
+  the birds and deaths expected, the FCR. After the entry, each Birds line shows the entry and, under it, what the app
+  had projected for that time.
+- **Projected vs entered** (Graphs): Weight, Feed, FCR, Mortality — the day picked (entered, the app's projection, the
+  flock's own curve, each with its miss in %), then bias, average miss and spread (± one standard deviation) over the
+  whole flock and the last 7 days, for the app and for the own curve (which corrects itself with each entry). A scatter
+  of projected against entered (on the line = right, ±5 % dashed) and the miss day by day with the bias and spread.
+  Tap or drag to read a day.
+- **The controller's chart, redone:** temperature over humidity on one time axis — the house, the controller's setting,
+  the outside at the farm (GPS), the ideal band; stretches hotter or more humid than the most shaded red, colder than the
+  least blue. Tap or drag to read a moment (house, set, outside, ideal); two fingers zoom and slide along the day;
+  "whole day" goes back. Above it, the day so far to the time on the rail: average and highest of the house and the
+  outside, temperature and humidity.
+- **Flock book:** the house's highest and average temperature and humidity each day (controller; red above the day's
+  most), and the outside's highest (farm GPS with the readings, else the weather kept with the day).
+- **Alarms:** cold, hot and the new **too humid** (Humidity over, 5 % steps, 100 = off; default 80 %) ring at the first
+  reading over the line (v72 waited for two, about 4 minutes). **Attended** quiets an alarm for the next two readings;
+  still wrong after them, it rings again with the values then (offline: after 30 minutes). The alarm shows the house's
+  temperature, humidity and the reading's time. The farm watch card shows each farm's temperature, humidity and the last
+  reading's time.
+- **Feed:** "Bags to use, by hand" (the feed eaten) and "Bags to pour, auto feeder" (that and the feed that fills the
+  lines' tubes, uneaten; per feeding and per line).
+- **Farm settings → Farm location → Mark from GPS:** the phone's position is read once and kept with the farm (and in
+  the sheet); the weather is fetched for that place from then on, with no GPS.
+- **Less text:** the alarm settings' paragraph, the Air colour sentence, the chart instructions and other explanations
+  under numbers are gone.
+
 ## v72 — 2026-12-01 · Farm alarms you can trust: no "offline" from a phone's own lost connection, the settings are the farm's, notifications open FlockIt and carry its logo · **DB v26** (adds three farm columns; installs over v71, nothing cleared) · the sheet's _Farm tab gains three keys
 - **No more false "controller offline".** Replaying the farm's Sensors log showed the uploader never left a gap over 5
   minutes (about 10 s from reading to sheet); the alarms came from phones whose own connection (or sign-in) had dropped,

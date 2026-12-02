@@ -91,6 +91,7 @@ fun MainFlockScreen(
     val activeFlock by viewModel.activeFlock.collectAsState()
     val flockEvents by viewModel.flockEvents.collectAsState()
     val daySensors by viewModel.daySensors.collectAsState()
+    val dayClimate by viewModel.dayClimate.collectAsState()
     val latestSensor by viewModel.latestSensor.collectAsState()
     // v69: once a farm has controller readings, the farm watch (alarms) runs, also with the app closed
     val hasSensor = latestSensor != null
@@ -273,6 +274,7 @@ fun MainFlockScreen(
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,
                     sensors = daySensors,
+                    dayClimate = dayClimate,
                     latestSensor = latestSensor,
                     weatherOn = weatherOn,
                     onWeatherOn = { weatherOn = it; com.example.flock.network.ViewPrefs.setWeatherOn(ctx, it) },
