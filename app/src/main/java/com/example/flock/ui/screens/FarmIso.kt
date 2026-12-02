@@ -77,7 +77,9 @@ data class IsoFarm(
     val tunnel: Boolean,
     val map: com.example.flock.models.HouseMap.Field? = null,
     /** barricades along the house (v60): the floor across the width, ft from the near wall (0 … the width: none) */
-    val sideFromFt: Double = 0.0, val sideToFt: Double = Double.MAX_VALUE
+    val sideFromFt: Double = 0.0, val sideToFt: Double = Double.MAX_VALUE,
+    /** v77: a feeding drawn as it goes — the open pans one line's pour fills (< 0: no feeding drawn) */
+    val fillReach: Double = -1.0
 ) {
     fun panOpen(i: Int) = i >= firstPan && i - firstPan < pansInFloor && ((i - firstPan) % max(1, on + off)) < on
     fun lineZ(i: Int) = (i + 0.5) * lineGapFt
@@ -122,7 +124,7 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     // the fans turn and the air moves in the air views; the feed and water views stand still
-    val moving = view == IsoView.AIR || view == IsoView.FANS || view == IsoView.PADS
+    val moving = view == IsoView.AIR || view == IsoView.FANS || view == IsoView.PADS || (view == IsoView.FEED && f.fillReach >= 0)
     var t by remember { mutableFloatStateOf(0f) }
     if (moving) LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
     val grid = remember(f.map, layer) { if (f.map != null && layer != null) f.map.grid(layer) else null }
@@ -284,9 +286,20 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
             }
         }
     }
+    // v77: a feeding — a marker runs down one feeder line after another from its hopper; the open pans it passes fill
+    val feeding = feedView && f.fillReach >= 0
+    val nF = max(1, f.lineOrder.count { it == 'F' })
+    val perLineS = 2.4f
+    val tt = t % (perLineS * nF + 1.4f)
+    var fk = -1
     f.lineOrder.forEachIndexed { i, kind ->
         if (kind != 'F') return@forEachIndexed
+        fk++
         val z = f.lineZ(i)
+        val lt = ((tt - fk * perLineS) / perLineS).coerceIn(0f, 1f)
+        val lineDone = tt >= (fk + 1) * perLineS
+        var opened = 0
+        var lastFedX = f.lineStartFt
         val total = f.pansPerLine + f.sensorPans
         val endX = f.lineStartFt + total * f.panSpacingFt
         drawLine(Color.White.copy(alpha = if (feedView) 0.7f else 0.25f), P(f.lineStartFt, 1.7, z), P(endX, 1.7, z), if (feedView) 1.4f else 1f)
@@ -310,7 +323,15 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
                     if (panDetail) { drawLine(Color.White.copy(alpha = 0.4f), Offset(c.x - rx * 0.7f, c.y - ry * 0.7f), Offset(c.x + rx * 0.7f, c.y + ry * 0.7f), 1f)
                         drawLine(Color.White.copy(alpha = 0.4f), Offset(c.x - rx * 0.7f, c.y + ry * 0.7f), Offset(c.x + rx * 0.7f, c.y - ry * 0.7f), 1f) }
                 }
+                f.panOpen(p) && feeding && run { opened++; val markX = f.lineStartFt + lt * (min(to, endX) - f.lineStartFt)
+                        !(opened <= f.fillReach + 1e-6 && (lineDone || x <= markX)) } -> {
+                    // open, the feed not there yet (or the pour does not reach it): an empty pan
+                    if (panDetail) drawLine(Color.White.copy(alpha = 0.5f), P(x, 0.3, z), P(x, 1.7, z), 1f)
+                    drawOval(Color.Black, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
+                    drawOval(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.4f))
+                }
                 f.panOpen(p) -> {
+                    lastFedX = x
                     if (panDetail) drawLine(Color.White.copy(alpha = 0.5f), P(x, 0.3, z), P(x, 1.7, z), 1f)
                     drawOval(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
                     if (panDetail) drawOval(Color(0xFFE5534B), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.2f))
@@ -321,6 +342,12 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
                     drawOval(Color.White.copy(alpha = 0.55f), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
                 }
             }
+        }
+        // the feed's way down the tube to the marker (to the last pan it fills once the line is done), then the marker
+        if (feeding && f.fillReach > 0 && (lt > 0f || lineDone)) {
+            val mx = f.lineStartFt + lt * (min(to, endX) - f.lineStartFt)
+            drawLine(ValuePredicted, P(f.lineStartFt, 1.7, z), P(min(mx, lastFedX), 1.7, z), max(2.5f, 0.5f * S))
+            if (!lineDone) drawCircle(Color.White, max(4f, 1.5f * S), P(mx, 1.7, z))
         }
     }
 

@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v77 — 2026-12-02 · Trays in the first week, pans only for the chicks the trays don't take, the feeding drawn on the farm view · no DB change · no sheet change
+- **Day 2 had too many pans open.** The plan poured the whole day's feed into the pans and ignored the trays. Now the
+  trays take their chicks (1 tray to 100, the trays kept for the day: all to day 3, out by day 7) and their share of
+  the feed; the pans serve the rest. Trays within 10 % of every chick: all the chicks, pans shut (day 2: 150 trays,
+  15,541 chicks → all shut, 6.3 bags on the trays). Day 5: 113 trays, 4,162 chicks on the pans → 12 pans a line.
+- **A short pour no longer opens every pan.** A pour too small for a series over the whole floor opened "All on"; now it
+  opens the pans it fills, one in every few over the floor. Grown birds keep "too few bags" on that choice.
+- **Pour table:** a Trays row in the first week; Auto feeder and Each line are the pans' share (hidden when the pans are shut).
+- **The feeding on the farm view:** the separate flat drawing is gone; on the farm view a marker runs down each feeder line
+  from its hopper, the feed's way shown behind it, and the open pans fill as it passes (empty ones are outlined).
+
 ## v76 — 2026-12-02 · One number for the day's feed, a pour table, the feeder drawn filling, a clearer air chart, the book's main columns · no DB change · no sheet change
 - **Feed, cross-checked:** the day's bags were two numbers — "bags to use" (raw) and the plan behind the feedings, pans and
   lines (rounded up to whole bags, with its own appetite clamp). Now one: the bags needed, inside the age's range, and every

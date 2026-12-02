@@ -394,10 +394,9 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { !opt.safe -> "too few bags"; i == d.recommendedOption -> "best"; else -> "ok" } }.toMap())
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
-        FarmIso(iso, IsoView.FEED)
+        // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
+        FarmIso(iso.copy(fillReach = o.canFill), IsoView.FEED, Modifier.testTag("feeder_anim"))
         KeyLine(kindColor(PR) to "pan on", Color.White.copy(alpha = 0.55f) to "off", Color.White to "barricade", kindColor(I) to "ideal")
-        // v76: how a feeding goes: a marker runs down each line from the hopper and fills the open pans in turn
-        FeederFillAnim(d, pat, o)
         FeedPourTable(d, o, pat)
         // the first and last barricade: drag them along the house (5 ft steps), then set them from this day on
         if (onBarricades != null) {
@@ -932,9 +931,10 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
         row("Today, by hand", d.dayBags, "age " + Fmt.n(d.ageFeedMinBags, 1) + "–" + Fmt.n(d.ageFeedMaxBags, 1), "feed_conclusion")
-        row("Auto feeder", d.dayBags, "first fill +" + Fmt.n(d.tubeBagsAll, 1), "feed_auto")
+        if (d.trayBags > 0.005) row("Trays", d.trayBags, d.traysKeepYours.roundToInt().toString() + " trays", "feed_trays")
+        if (d.panBags > 0.005) row("Auto feeder", d.panBags, "first fill +" + Fmt.n(d.tubeBagsAll, 1), "feed_auto")
         row("Each feeding", o.bagsPerFeeding, "× ${o.feedings}", "feed_each")
-        row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
+        if (d.panBags > 0.005) row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Pans", style = name, color = Color.White, modifier = Modifier.weight(1.6f))
             Text(pat.label.lowercase() + " · " + pat.openPerLine + " a line", style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
@@ -944,60 +944,6 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("Times", style = name, color = Color.White, modifier = Modifier.weight(1.6f))
             Text(d.modelFeedTimes(o.feedings).joinToString("  "), style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
                 modifier = Modifier.weight(2.1f).testTag("feed_times"))
-        }
-    }
-}
-
-/**
- * v76: a feeding, drawn as it happens: the feeder lines from the hopper (left) to the motor, every pan on them; a marker
- * runs down one line after another and each open pan it passes fills, as far as that line's pour reaches. Shut pans stay
- * small and grey, the floor between the barricades is shaded. Loops.
- */
-@Composable
-fun FeederFillAnim(d: OutputData, pat: OutputData.PanPattern, o: OutputData.FeedOption) {
-    val lines = d.feederLines.coerceIn(1, 8)
-    val pans = d.pansPerLine
-    val reach = o.canFill   // open pans one line's pour fills
-    val perLine = 2.6f      // seconds a line
-    val cycle = perLine * lines + 1.2f
-    var t by remember { mutableStateOf(0f) }
-    androidx.compose.runtime.LaunchedEffect(lines, pans) {
-        var last = 0L
-        while (true) androidx.compose.runtime.withFrameNanos { now ->
-            if (last != 0L) t = (t + (now - last) / 1e9f) % cycle
-            last = now
-        }
-    }
-    val on = kindColor(PR); val off = Color.White.copy(alpha = 0.35f); val shade = Color.White.copy(alpha = 0.07f)
-    Canvas(Modifier.fillMaxWidth().height((14 + lines * 22).dp).testTag("feeder_anim")) {
-        val padX = 12.dp.toPx(); val rowH = 22.dp.toPx(); val top = 7.dp.toPx()
-        val w = size.width - padX * 2
-        val step = w / pans
-        // the birds' floor (between the barricades)
-        val last = (pat.first + minOf(pat.count, pans)).coerceAtMost(pans)
-        val f0 = padX + pat.first * step; val f1 = padX + last * step
-        drawRect(shade, Offset(f0, 0f), Size((f1 - f0).coerceAtLeast(0f), size.height))
-        for (ln in 0 until lines) {
-            val y = top + rowH * ln + rowH / 2
-            drawLine(Color.White.copy(alpha = 0.25f), Offset(padX, y), Offset(padX + w, y), 1.dp.toPx())
-            drawRect(Color.White, Offset(padX - 8.dp.toPx(), y - 5.dp.toPx()), Size(5.dp.toPx(), 10.dp.toPx()))   // hopper
-            val lt = ((t - ln * perLine) / perLine).coerceIn(0f, 1f)
-            val done = t >= (ln + 1) * perLine
-            val markX = padX + lt * w
-            var opened = 0
-            val bh = 8.dp.toPx(); val gap = if (step > 3f) 1f else 0f
-            for (i in 0 until pans) {
-                val x0 = padX + i * step
-                val open = pat.isOpen(i)
-                if (open) opened++
-                val fed = open && opened <= reach + 1e-6 && (done || x0 + step / 2 <= markX)
-                when {
-                    fed -> drawRect(on, Offset(x0, y - bh / 2), Size(step - gap, bh))
-                    open -> drawRect(on.copy(alpha = 0.28f), Offset(x0, y - bh / 2), Size(step - gap, bh))
-                    else -> drawRect(off.copy(alpha = 0.12f), Offset(x0, y - 1f), Size(step - gap, 2f))
-                }
-            }
-            if (lt > 0f && lt < 1f) drawCircle(Color.White, 4.dp.toPx(), Offset(markX, y))
         }
     }
 }

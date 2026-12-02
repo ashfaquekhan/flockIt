@@ -25,6 +25,8 @@ import kotlin.math.max
 
 /** Standard spacings: pans every 0.76 m (2.5 ft), nipples every 0.25 m; first pan ~5 ft from the front wall. */
 const val PAN_SPACING_FT = 2.5
+/** Ross: one feeder tray to 100 chicks (v77) */
+const val TRAY_CHICKS = 100.0
 const val NIPPLE_SPACING_FT = 0.82
 const val LINE_START_FT = 5.0
 /** breaths a minute above which birds are panting (heat stress) */
@@ -483,13 +485,39 @@ class OutputData(
      * (line gap × repeat length ÷ pans on) and the birds on it at today's density; [birdsPerPan] = every
      * bird shared over the open pans (the feeder-space check).
      */
+    /**
+     * v77: the first week's trays take their chicks (Ross: 1 tray to 100 chicks) and their share of the feed; the pans
+     * serve the rest. With trays for every chick the pans stay shut; as the trays go out (day 4–7) the pans take over.
+     */
+    val trayBirds: Int get() = if (day > 7) 0 else (traysKeepYours * TRAY_CHICKS).toInt().let { cap -> if (cap >= live * 0.9) live else min(live, cap) }
+    val panBirds: Int get() = max(0, live - trayBirds)
+    val panShare: Double get() = if (live <= 0) 1.0 else panBirds.toDouble() / live
+    val panBags: Double get() = dayBags * panShare
+    val trayBags: Double get() = dayBags - panBags
+
     data class PanPattern(val on: Int, val off: Int, val openPerLine: Int, val lastIdx: Int, val travelM: Double, val birdsPerPan: Double,
                           val cellFt2: Double, val cellBirds: Double, val first: Int = 0, val count: Int = Int.MAX_VALUE) {
-        val label get() = if (off == 0) "All on" else "$on on · $off off"
+        val label get() = if (on == 0) "All shut" else if (off == 0) "All on" else "$on on · $off off"
         /** pan [i] (counted from the hopper) is open: inside the birds' floor and on in the series, which starts at its first pan */
         fun isOpen(i: Int) = i >= first && i - first < count && ((i - first) % (on + off)) < on
         /** the series alone, counted from the floor's first pan */
         fun onInSeries(k: Int) = (k % (on + off)) < on
+    }
+    /** v77: [on] of every [on] + [off] pans open from the floor's first, over [count] pans of it */
+    fun seriesOf(on: Int, off: Int, count: Int): PanPattern {
+        val open = (0 until min(count, pansInArea)).filter { (it % (on + off)) < on }
+        val gapM = (off + 1) * panSpacingFt * 0.3048
+        val travel = com.example.flock.domain.Travel.furthest(feederGapFt * 0.3048, gapM)
+        val n = feederLines * open.size
+        val cell = feederGapFt * (on + off) * panSpacingFt / on
+        return PanPattern(on, off, open.size, open.lastOrNull()?.let { it + panFirst } ?: -1, travel,
+            if (n == 0) Double.MAX_VALUE else panBirds.toDouble() / n, cell, cell * panBirds / areaInUseFt2, panFirst, min(count, pansInArea))
+    }
+    /** v77: a pour that fills only [n] pans a line: that many, one in every few, spread over the whole floor */
+    fun spreadOf(n: Int): PanPattern {
+        val k = n.coerceIn(1, max(1, pansInArea))
+        val every = max(1, pansInArea / k)
+        return seriesOf(1, every - 1, k * every)
     }
     val patterns: List<PanPattern> = listOf(1 to 0, 4 to 1, 3 to 1, 2 to 1, 3 to 2, 1 to 1, 2 to 3, 1 to 2, 1 to 3).map { (on, off) ->
         val open = (0 until pansInArea).filter { (it % (on + off)) < on }
@@ -498,9 +526,12 @@ class OutputData(
         val n = feederLines * open.size
         val cell = feederGapFt * (on + off) * panSpacingFt / on
         PanPattern(on, off, open.size, open.lastOrNull()?.let { it + panFirst } ?: -1, travel,
-            if (n == 0) Double.MAX_VALUE else live.toDouble() / n, cell, cell * live / areaInUseFt2, panFirst, pansInArea)
+            if (n == 0) Double.MAX_VALUE else panBirds.toDouble() / n, cell, cell * panBirds / areaInUseFt2, panFirst, pansInArea)
     }
-    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= ALLOWED_TRAVEL_M && p.birdsPerPan <= birdsPerPanMax
+    /** v77: every pan shut — the trays feed all the chicks */
+    val shutPattern = PanPattern(0, 1, 0, -1, 0.0, Double.MAX_VALUE, 0.0, 0.0, panFirst, pansInArea)
+    /** while trays are down they are spread over the floor, so the walk to a pan does not decide (v77) */
+    private fun safe(p: PanPattern) = p.openPerLine > 0 && (trayBirds > 0 || p.travelM <= ALLOWED_TRAVEL_M) && p.birdsPerPan <= birdsPerPanMax
 
     /** The plan in whole bags — never more than that (15.27 needed → 16). */
     val chartBags: Double = if (giveBags > 0) ceil(giveBags - 1e-6) else 0.0
@@ -604,11 +635,16 @@ class OutputData(
             FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine * 0.97, false)
         }
     } else (2..4).map { n ->
-        val perLine = dayBags / (feederLines * n)
+        // v77: the pans' share only (the trays take theirs); trays for every chick: pans shut
+        val perLine = panBags / (feederLines * n)
         val can = pansFilledBy(perLine)
+        if (panBirds == 0) return@map FeedOption(n, dayBags / n, 0.0, 0.0, 0.0, shutPattern, true, false)
         val fits = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }
         val p = fits.maxByOrNull { it.openPerLine }
-        FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, p ?: patterns.first(), p != null,
+        // a pour too small for any whole-floor series: the pans it fills, spread over the floor (never all on)
+        val spread = if (p == null) spreadOf(kotlin.math.floor(can * 1.03).toInt()) else null
+        val q = p ?: spread!!
+        FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, q, p != null || (trayBirds > 0 && safe(q)),
             p != null && p.off == 0 && can >= pansInArea)
     }
     /**
@@ -624,11 +660,11 @@ class OutputData(
     )).first()
     val chosen: FeedOption = feedOptions[recommendedOption]
     /** The pans open for the feedings picked in the feed card ([pick] = the option's place in [feedOptions]). */
-    fun patternFor(pick: Int): PanPattern { val o = feedOptions[pick.coerceIn(0, feedOptions.size - 1)]; return if (o.safe) o.pattern else patterns.first() }
+    fun patternFor(pick: Int): PanPattern = feedOptions[pick.coerceIn(0, feedOptions.size - 1)].pattern
     val patternFits: Boolean = chosen.safe
     /** First week: trays and paper carry the chicks, pans in the brooding area stay all on. */
     val feedings: Int = if (!chosen.safe && day <= 7) feedingsWanted else chosen.feedings
-    val feedPattern: PanPattern = if (chosen.safe) chosen.pattern else patterns.first()
+    val feedPattern: PanPattern = chosen.pattern
     val planBags: Double = dayBags
     /** The feed the tubes of every feeder line hold (bags): the farm's "pans shut" fill, else worked out from the length. */
     val tubeBagsAll: Double = feederLines * (if (bagsTubeLine > 0) bagsTubeLine else tubeEstimateBags)
@@ -648,14 +684,14 @@ class OutputData(
     val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
     val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
-    val bagsPerLinePerFeeding: Double = bagsPerFeeding / feederLines
+    val bagsPerLinePerFeeding: Double = panBags / max(1, feedings) / feederLines
     /** The rounding up to whole bags. */
     val extraBags = planBags - giveBags
     /** Pans one feeding fills per line, and the pans open per line. */
     val pansFilledPerLine = pansFilledBy(bagsPerLinePerFeeding)
     val pansOpenPerLine = max(0, feedPattern.openPerLine)
     val pansOpen = pansOpenPerLine * feederLines
-    val birdsPerPan = if (pansOpen > 0) live.toDouble() / pansOpen else 0.0
+    val birdsPerPan = if (pansOpen > 0) panBirds.toDouble() / pansOpen else 0.0
     val openLenFt = min(lineLenFt, max(0.0, barricadeFtNow - lineStartFt))
     /** Bags that fill every open pan once; what a feeding pours beyond that waits in the hopper. */
     val bagsFillOpen = bagsToFill(pansOpenPerLine)
@@ -701,9 +737,9 @@ class OutputData(
     fun breastCm(g: Double) = 4.0 * Math.cbrt(max(g, 30.0) / 40.0)
     val breastNowCm = breastCm(bw)
     /** First day the birds' breast reaches the pan lip (company curve weights). */
-    val panReachDay: Int = (0..14).firstOrNull { d -> breastCm(CompanyStandard.bw(d) ?: w0) >= farm.panLipCm } ?: 14
+    val panReachDay: Int get() = (0..14).firstOrNull { d -> breastCm(CompanyStandard.bw(d) ?: w0) >= farm.panLipCm } ?: 14
     /** Share of trays to keep: all until day 3 (and until birds reach the pans), then out over ~3 days; none from day 7. */
-    val trayKeepFrac: Double = run {
+    val trayKeepFrac: Double get() = run {
         val start = max(4, panReachDay)
         val end = max(7, start + 3)
         when {
@@ -713,7 +749,7 @@ class OutputData(
         }
     }
     val traysKeepIdeal = ceil(traysIdeal * trayKeepFrac)
-    val traysKeepYours = ceil(farm.manualFeeders * trayKeepFrac)
+    val traysKeepYours: Double get() = ceil(farm.manualFeeders * trayKeepFrac)
     /** Ross: supplementary drinkers for the first 3 days. */
     val drinkerKeepFrac = when { day <= 3 -> 1.0; day == 4 -> 0.5; else -> 0.0 }
     /** Ross: feed on paper covering ≥ 70 % of the brooding area; paper out by the end of day 4. */

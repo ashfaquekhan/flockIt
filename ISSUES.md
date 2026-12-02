@@ -134,11 +134,14 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O130 | The feed's age span is a rule | Week 1 1.0–1.6 ×, to day 21 0.85–1.25 ×, after 0.85–1.20 × the breed's feed, times the weather factor. Learned appetite and FeedCorrection move inside it. |
 | O131 | The feeder drawing fills lines one after another | By hand a line is poured at a time; an auto feeder's lines fill together. The pans filled per line are the same either way. |
 | O132 | Gain in the flock book is between weighings | (weight − the weighing before) ÷ the days between; a bulk weighing's noise shows in it. |
+| O133 | Day 0–3 the pans stay shut when the trays hold every chick | Ross: 1 tray to 100 chicks. If the farm also floods the pans from day 1, say so and the pans get a first-week share. Tray count is the farm setting (Manual feeders). |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v77 | Day 2 showed most pans open | The feed plan gave the pans the whole day's feed and the chicks the trays already fed | Trays take their chicks and feed; pans the rest |
+| v77 | A pour too small for the pans showed "All on" | The unsafe choice fell back to the first series (all on) | The pans it fills, spread over the floor |
 | v76 | The pans, feedings and lines were planned on a different bag count than the one shown | The plan used whole bags (rounded up, own clamp); "bags to use" was raw | One definition: the day's bags = the bags needed |
 | v76 | The air chart's slider sometimes did not move | The time read was reset each time the live clock ticked; a slightly diagonal drag was taken as a page scroll | Kept until the rail moves by more than 10 min; sideways-leaning drags read; a slider added |
 | v76 | "Growing birds: every pan" beside a 3 on · 2 off plan | The floor plan's line was shown for young birds, whose pans come from the feed plan | Shown only for grown or lifted birds |

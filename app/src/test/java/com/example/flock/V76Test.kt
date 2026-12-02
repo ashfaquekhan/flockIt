@@ -51,7 +51,7 @@ class V76Test {
             assertEquals(d.dayBags, d.planBags, 1e-9)
             d.feedOptions.forEach { o ->
                 assertEquals(d.dayBags, o.bagsPerFeeding * o.feedings, 1e-9)
-                assertEquals(o.bagsPerFeeding / d.feederLines, o.bagsPerLine, 1e-9)
+                assertEquals(d.panBags / o.feedings / d.feederLines, o.bagsPerLine, 1e-9)   // v77: the pans' share (the trays take theirs)
             }
         }
     }
