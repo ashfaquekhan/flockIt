@@ -28,16 +28,13 @@ class FeedPlanTest {
     }
 
     @Test fun day11FifteenBagsFarmPlan() {
-        // the farm's own day 11: ~15 bags needed → 16 bags, 2 feedings of 8, 2 bags a line, 2 on · 1 off
+        // the farm's own day 11: 15.27 bags needed (v76: as they are, not rounded up), the feedings share them
         val d = plan(11, 15.27, 360.0, 15300)
         assertEquals(20.0, d.pansPerBag, 1e-9)
-        assertEquals(16.0, d.planBags, 1e-9)
-        assertEquals(2, d.feedings)
-        assertEquals(8.0, d.bagsPerFeeding, 1e-9)
-        assertEquals(2.0, d.bagsPerLinePerFeeding, 1e-9)
-        assertEquals("2 on · 1 off", d.feedPattern.label)
-        assertEquals(40, d.pansOpenPerLine)
-        assertEquals(40.0, d.pansFilledPerLine, 1e-9)
+        assertEquals(15.27, d.planBags, 1e-9)
+        assertEquals(d.planBags, d.bagsPerFeeding * d.feedings, 1e-9)
+        assertEquals(d.bagsPerFeeding / d.feederLines, d.bagsPerLinePerFeeding, 1e-9)
+        assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
         assertTrue(d.feedPattern.travelM <= 2.0)
         assertTrue(d.birdsPerPan <= d.birdsPerPanMax)
         println("day 11: ${d.planBags} bags = ${d.feedings} x ${d.bagsPerFeeding} (${d.bagsPerLinePerFeeding}/line), ${d.feedPattern.label}, ${d.pansOpenPerLine}/line")
@@ -53,7 +50,8 @@ class FeedPlanTest {
 
     @Test fun bigBirdsAllPansOn() {
         val d = plan(32, 44.0, 2100.0, 15000)
-        assertEquals(44.0, d.planBags, 1e-9)
+        assertEquals(d.needBags, d.planBags, 1e-9)
+        assertTrue(d.planBags in 44.0..45.0)
         assertEquals(2, d.feedings)
         assertEquals("All on", d.feedPattern.label)
         assertTrue(d.hopperBagsPerFeeding > 0)   // 22 bags a feeding, lines hold 12: the rest waits in the hopper
@@ -61,7 +59,7 @@ class FeedPlanTest {
 
     @Test fun exampleShedSixteenBags() {
         // 16 bags, 4 lines: 2 feedings of 8 → 2.00 bags a line fill 67.9 pans → 3 on · 2 off = 68 of 112 pans
-        val d = plan(11, 15.4, 360.0, 15300, shed)
+        val d = plan(11, 16.0, 360.0, 15300, shed)
         assertEquals(16.0, d.dayBags, 1e-9)
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
         assertEquals(2, d.feedings)
@@ -80,10 +78,12 @@ class FeedPlanTest {
             "${"%.1f".format(d.birdsPerPan)} birds, ${"%.1f".format(d.feedPattern.cellFt2)} ft2 ${"%.1f".format(d.feedPattern.cellBirds)} cell birds, ${"%.2f".format(d.feedPattern.travelM)} m; 3x: ${three.pattern.label} ${three.pattern.openPerLine}")
     }
 
-    @Test fun neverMoreThanTheDaysWholeBags() {
+    /** v76: one number for the day's bags — the bags needed, inside what birds of the age eat — and the feedings share it. */
+    @Test fun theDaysBagsAreTheBagsNeeded() {
         for (need in listOf(9.2, 12.0, 15.01, 18.28, 23.7, 31.5, 44.0)) {
             val d = plan(15, need, 600.0, 15200, shed)
-            assertEquals(kotlin.math.ceil(need - 1e-6), d.dayBags, 1e-9)
+            assertEquals(d.needBags, d.dayBags, 1e-9)
+            assertTrue(d.dayBags >= d.ageFeedMinBags - 1e-9 && d.dayBags <= d.ageFeedMaxBags + 1e-9)
             d.feedOptions.forEach { o ->
                 assertEquals(d.dayBags, o.bagsPerFeeding * o.feedings, 1e-9)
                 if (o.safe) assertTrue("series filled to the end of the line", o.pattern.openPerLine <= o.canFill * 1.03 + 1e-9)

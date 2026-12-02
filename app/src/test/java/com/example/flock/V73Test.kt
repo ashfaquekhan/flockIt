@@ -110,7 +110,7 @@ class V73Test {
         val r = KgfFlock.computed(30)
         val d = OutputData(KgfFlock.flock, KgfFlock.farm, r.last(), r, KgfFlock.feedTypes, null, emptyList(), false, false)
         assertTrue(d.tubeBagsAll > 0)
-        assertEquals(Math.ceil(d.dayBags + d.tubeBagsAll - 1e-6), d.autoPourBags, 1e-9)
+        assertEquals(d.dayBags + d.tubeBagsAll, d.autoPourBags, 1e-9)
         assertTrue(d.autoPourBags > d.dayBags)
     }
 

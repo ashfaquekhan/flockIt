@@ -8,6 +8,22 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v76 — 2026-12-02 · One number for the day's feed, a pour table, the feeder drawn filling, a clearer air chart, the book's main columns · no DB change · no sheet change
+- **Feed, cross-checked:** the day's bags were two numbers — "bags to use" (raw) and the plan behind the feedings, pans and
+  lines (rounded up to whole bags, with its own appetite clamp). Now one: the bags needed, inside the age's range, and every
+  feeding, line and pan pattern is worked from it. The correction is applied to it too (no rounding up).
+- **Pour table** under the farm view: Today by hand, Auto feeder (same; first fill of the tubes once), Each feeding, Each
+  line — bags and kg; then Pans (on · off · open a line) and Times.
+- **The feeder filling:** under the farm view the feeder lines run from the hopper; a marker goes down each line in turn
+  and fills the open pans as far as that line's pour reaches. Shut pans are gaps; the floor between barricades is shaded.
+- **Feed list trimmed:** the bags, auto feeder, feedings and "hungry now" lines left the list (they are in the table);
+  "Growing birds: every pan" is no longer shown for young birds (it was the floor plan's line, not the pans in force).
+- **Farm window:** nothing under it now (birds' shares, controller line, feed times are in their own sections).
+- **Air chart:** Temperature or Humidity, one at a time, with its readout; the house line stays white and a red strip
+  under the plot marks when it was out of the ideal; a time slider under the chart. The time read no longer jumps back
+  each time the live clock ticks (it did, every minute — the slider "did not move"); a diagonal drag now reads too.
+- **Flock book:** Live, Weight, Gain, Bags, FCR, cFCR, Mort, Mort %, Lame, Lame in pen first and highlighted.
+
 ## v75 — 2026-12-02 · Outside rising alerts, a clearer air chart, feed held inside the age's range, vent/heater/pads on the watch card · DB v28 (migrates in place, nothing cleared) · sheet: new Sensors column "Pads"
 - **Outside rising:** the farm's GPS weather with each reading. Outside up 2 °C, or humidity up 10 points, within an hour:
   a quiet alert ("Outside warming · 27.0 → 30.0 °C · 13:10–14:05"), again after 2 hours while it lasts. Own channel

@@ -132,11 +132,16 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O128 | The pads' state is read from the controller's cooling status, not yet matched against its screen | Listen-only from message 2 (the same place as the heaters). Compare "pads on" with the controller's display once on a hot day; until then treat it as amber. |
 | O129 | The outside rise thresholds are fixed | 2 °C or 10 humidity points within 60 minutes, told again after 2 hours. A farm setting would make them the farm's own. |
 | O130 | The feed's age span is a rule | Week 1 1.0–1.6 ×, to day 21 0.85–1.25 ×, after 0.85–1.20 × the breed's feed, times the weather factor. Learned appetite and FeedCorrection move inside it. |
+| O131 | The feeder drawing fills lines one after another | By hand a line is poured at a time; an auto feeder's lines fill together. The pans filled per line are the same either way. |
+| O132 | Gain in the flock book is between weighings | (weight − the weighing before) ÷ the days between; a bulk weighing's noise shows in it. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v76 | The pans, feedings and lines were planned on a different bag count than the one shown | The plan used whole bags (rounded up, own clamp); "bags to use" was raw | One definition: the day's bags = the bags needed |
+| v76 | The air chart's slider sometimes did not move | The time read was reset each time the live clock ticked; a slightly diagonal drag was taken as a page scroll | Kept until the rail moves by more than 10 min; sideways-leaning drags read; a slider added |
+| v76 | "Growing birds: every pan" beside a 3 on · 2 off plan | The floor plan's line was shown for young birds, whose pans come from the feed plan | Shown only for grown or lifted birds |
 | v75 | The air chart was hard to read | House, outside and setting shared colours with red/blue shading; values ran together | One colour per line, readout table, separate clipped panels |
 | v75 | The feed could leave what birds of the age can eat | Learned appetite and weather multiplied without bounds | Held inside the age's genetic span |
 | v74 | Bags to use by hand read more than the company and the ideal | The plan was rounded up to whole bags (4.3 → 5) and shown as "feedings × bags" | The bags needed as they are, with their kg |

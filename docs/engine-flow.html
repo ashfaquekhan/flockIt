@@ -1,0 +1,142 @@
+<title>FlockIt Engine Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical diagram for the farm owner
+   IDEA a feed mill's process line: raw material in, mills in the middle, bagged product out, a scale at the end weighing what was won
+   PICTURE the whole engine as four lanes (in → core → models → plans), arrows between, a clamp rail under the models, the goal at the end
+   COLOUR plum-black ground, white ink, rose for what we optimise, dusk for models, sky for data in
+   TYPE Inter Tight 300/700 + Inter
+   LAYOUT laptop: title + goal on one row, four lanes across; 720px: two lanes per row; phone: one lane under another */
+:root{color-scheme:dark;--bg:#1a0f1f;--ink:#f6f0f8;--dim:#bfb0c8;--line:#3b2a44;--card:#24172b;--rose:#ff8fa3;--dusk:#8f7aa8;--sky:#6cc6ee;--grn:#62d39a;--amb:#ffc94d}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:300 clamp(34px,5vw,52px)/1.05 "Inter Tight",sans-serif;letter-spacing:-.02em;margin:0}
+h2{font:700 24px/1.2 "Inter Tight",sans-serif;letter-spacing:-.01em;margin:0 0 12px}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:end;margin-bottom:28px}
+.goal{border-left:3px solid var(--rose);padding:6px 0 6px 18px}
+.goal b{color:var(--rose);font-weight:600}
+.goal p{margin:0}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:34px;position:relative}
+.lane{display:flex;flex-direction:column;gap:10px;position:relative}
+.lane>h3{font:600 14px/1.3 Inter,sans-serif;margin:0 0 2px;color:var(--dim)}
+.lane:not(:last-child)::after{content:"";position:absolute;right:-26px;top:50%;width:18px;height:18px;border-top:2px solid var(--rose);border-right:2px solid var(--rose);transform:translateY(-50%) rotate(45deg)}
+.n{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.n b{display:block;font-weight:600;font-size:15px}
+.n span{display:block;color:var(--dim);font-size:13.5px;line-height:1.45}
+.in .n{border-left:3px solid var(--sky)}
+.core .n{border-left:3px solid var(--ink)}
+.mod .n{border-left:3px solid var(--dusk)}
+.out .n{border-left:3px solid var(--grn)}
+.rail{margin-top:22px;border:1px dashed var(--amb);border-radius:8px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px}
+.rail b{color:var(--amb);font-weight:600;white-space:nowrap}
+.rail span{color:var(--dim);font-size:14px}
+.loop{margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--dim);font-size:14px}
+.loop i{font-style:normal;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 12px}
+.loop em{font-style:normal;color:var(--rose)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.sec{border-top:1px solid var(--line)}
+p{margin:0 0 10px;color:var(--dim)}
+p strong{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500}
+td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+td{color:var(--dim)}
+.eq{font:500 18px/1.5 "Inter Tight",sans-serif;color:var(--ink);background:var(--card);border-radius:8px;padding:12px 14px;margin:6px 0 12px}
+.eq em{font-style:normal;color:var(--rose)}
+@media(max-width:1000px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.lane:nth-child(2)::after{display:none}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.top{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr);gap:30px}.lane:not(:last-child)::after{display:block;right:auto;left:50%;top:auto;bottom:-22px;transform:translateX(-50%) rotate(135deg)}.grid2{grid-template-columns:minmax(0,1fr)}.rail{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <h1>FlockIt engine: from each day's entry to tomorrow's plan</h1>
+    <div class="goal"><p><b>Optimising for:</b> the most kilos of live bird sold, at the lowest FCR and cFCR, with few deaths and the floor never crowded.</p></div>
+  </div>
+
+  <div class="flow">
+    <div class="lane in"><h3>1 · What goes in</h3>
+      <div class="n"><b>Daily entry</b><span>weighing (birds, kg, CV), feed bags, deaths, lame +/−, liftings (birds / lame laps), barricades, water</span></div>
+      <div class="n"><b>Curves</b><span>company standard (weight, feed, FCR, mortality) · Ross genetics · ideal ♀/♂</span></div>
+      <div class="n"><b>History</b><span>every earlier day of this flock · the farm's closed flocks (where deaths doubled)</span></div>
+      <div class="n"><b>Controller + weather</b><span>house °C / %, settings, vent, heater, pads (uploader) · GPS outside °C / % and forecast</span></div>
+      <div class="n"><b>Farm and settlement</b><span>floor 1,083 m², feeders, chicks placed, GC rate and cFCR factors</span></div>
+    </div>
+
+    <div class="lane core"><h3>2 · The ledger (FlockCalc)</h3>
+      <div class="n"><b>Birds in the house</b><span>placed − dead − lifted (lame stay until lifted)</span></div>
+      <div class="n"><b>Feed eaten</b><span>bags × kg, cumulative, per bird</span></div>
+      <div class="n"><b>Weight and kg</b><span>live kg = birds × weight · lifted kg</span></div>
+      <div class="n"><b>FCR, cFCR, mortality %</b><span>feed ÷ (live + lifted kg) · corrected to the company's weight · dead only</span></div>
+      <div class="n"><b>Density</b><span>live kg ÷ usable m²</span></div>
+    </div>
+
+    <div class="lane mod"><h3>3 · Models that learn</h3>
+      <div class="n"><b>Weight share</b><span>Kalman: flock ÷ standard, each weighing a noisy reading</span></div>
+      <div class="n"><b>Own curve</b><span>the company's curve bent by every entry so far</span></div>
+      <div class="n"><b>Appetite</b><span>Kalman on the bags poured (smooths the ±25 % day swing)</span></div>
+      <div class="n"><b>Air</b><span>heat load = felt °C − comfort → eat, drink, grow, risk</span></div>
+      <div class="n"><b>Crowding</b><span>cap = min(season, weather, farm's learned, setting)</span></div>
+      <div class="n"><b>Deaths</b><span>7-day rate vs the flock's usual · lame %</span></div>
+    </div>
+
+    <div class="lane out"><h3>4 · What it plans</h3>
+      <div class="n"><b>Feed today</b><span>bags and kg, by hand or auto feeder, feeding times</span></div>
+      <div class="n"><b>Weight ahead</b><span>harvest-day weight with a range, day target is reached</span></div>
+      <div class="n"><b>Lifting</b><span>days before crowding, birds to lift for 3 / 7 days, thin now</span></div>
+      <div class="n"><b>Air plan</b><span>vent timer, pads, heater vs ideal · alarms and outside-rising alerts</span></div>
+      <div class="n"><b>Settlement</b><span>projected FCR, cFCR and ₹ at the planned harvest</span></div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <b>Safety clamps</b><span>projections held to 0.40–1.50 × the breed's weight and finite; entries are never clipped (they are facts)</span>
+    <b>Feed bounds</b><span>week 1 never cut (1.0–1.6 × breed) · day 8–21 0.85–1.25 × · after 0.85–1.20 × · × weather factor</span>
+    <b>Correction</b><span>weight 3 % under: + half the gap, max +5 % · FCR 3 % over while on weight: − half, max −3 %</span>
+    <b>Crowding</b><span>stay 1 kg/m² under the cap; deaths doubled near it → thin under the density they died at</span>
+    <b>Old data</b><span>sheet older than 30 min or controller stale → blurred with a ⚠ until tapped</span>
+  </div>
+
+  <div class="loop"><i>enter today</i>→<i>project tomorrow (from earlier days only)</i>→<i>compare with tomorrow's entry</i>→<i>accuracy</i>→<em>models re-weigh</em>→<i>better plan</i></div>
+</div></section>
+
+<section class="band sec"><div class="wrap grid2">
+  <div>
+    <h2>What "winning" means in numbers</h2>
+    <p>The company pays per kg of live bird, adjusted by how well feed was turned into meat. The corrected FCR puts flocks of different weights on one scale:</p>
+    <div class="eq">cFCR = FCR + a × (b − weight)</div>
+    <p>So one more day in the house is worth it while the feed for that day's gain converts better than</p>
+    <div class="eq">marginal FCR &lt; <em>FCR + a × weight</em></div>
+    <p>The standard <strong>b</strong> drops out: the decision is the flock's own. Early (FCR below 1) every bag pays; late (FCR above 1.6) each extra day must be judged against heat, crowding and deaths.</p>
+    <p><strong>Batch 2</strong> with the 300 kg added back: FCR 1.605, weight 3.060 kg, cFCR 1.340.</p>
+  </div>
+  <div>
+    <h2>How the levers pull on each other</h2>
+    <div class="scroll"><table>
+      <tr><th>Lever</th><th>Raises</th><th>Costs</th></tr>
+      <tr><td>More feed</td><td>gain, when pans are cleared</td><td>FCR if it is wasted</td></tr>
+      <tr><td>More days</td><td>kg sold</td><td>FCR rises, density, heat deaths</td></tr>
+      <tr><td>Early lifting</td><td>space, survivors' gain</td><td>kg of the birds lifted light</td></tr>
+      <tr><td>Cooler house</td><td>appetite, livability</td><td>power, wet litter if humid</td></tr>
+      <tr><td>Penned floor</td><td>chick warmth, less fuel</td><td>crowding if kept too long</td></tr>
+    </table></div>
+  </div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+  <h2>Where each input is used</h2>
+  <div class="grid3">
+    <div><p><strong>Weighing</strong> → weight share (Kalman) → own curve → weight ahead, density, days before crowding, feed per bird, cFCR projection.</p>
+      <p><strong>Bags</strong> → feed eaten → FCR → appetite (Kalman) → feed today, held inside the age's bounds.</p></div>
+    <div><p><strong>Deaths and lame</strong> → birds in the house → kg, density, mortality %; a jump near the cap teaches the farm's own cap.</p>
+      <p><strong>Liftings</strong> → birds and kg out → FCR counts lifted kg; density falls; the lame laps kept apart.</p></div>
+    <div><p><strong>Controller and weather</strong> → heat load → appetite and growth factor, crowding cap, air plan, alarms.</p>
+      <p><strong>Curves</strong> → the shape for the days nobody entered; the company's numbers on every line beside the flock's own.</p></div>
+  </div>
+</div></section>

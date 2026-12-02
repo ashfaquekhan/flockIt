@@ -237,10 +237,10 @@ class ScreensRenderTest {
             OutputScreen(flock, farm, r.last(), r, FeedStockSummary(0.0, 0.0, 0.0, emptyMap()), feedTypes, weather, hourly(), true, {},
                 weatherOn = true, sensors = rs, latestSensor = rs.last())
         } }
-        rule.onNodeWithTag("coop_controller", useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodesWithTag("coop_controller", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())   // v76: nothing under the window
         // v70: the Air section's temperature and humidity are the controller's (measured), not projected
         rule.onNodeWithTag("air_temp", useUnmergedTree = true).assertExists()
-        assertTrue(rule.onAllNodesWithText("controller", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+        assertTrue(rule.onAllNodesWithText("controller", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.onAllNodesWithText("29.4", substring = true, useUnmergedTree = true)[0].assertExists()
         // v71: the fans view leads with the controller's level and timer against the plan; no pads chip (pads are in Air)
         rule.onNodeWithTag("pads", useUnmergedTree = true).assertExists()
@@ -259,7 +259,7 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(600)
         rule.onAllNodesWithText("Floor temp", substring = true, useUnmergedTree = true)[0].assertExists()
         rule.onNodeWithTag("coop").captureRoboImage("src/test/screenshots/coop_floor_temp.png")
-        rule.onAllNodesWithText("RH set", substring = true, useUnmergedTree = true)[0].assertExists()
+        assertTrue(rule.onAllNodesWithText("RH set", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())   // v76: nothing under the window
     }
     @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun outputLong() = shoot("output_long") { output() }
     /** One view, no folds: the window, the time card, the flock table, then the feed. */
@@ -277,7 +277,7 @@ class ScreensRenderTest {
         } }
         rule.mainClock.advanceTimeBy(1200)
         // v53: the farm's order — birds (window, seven numbers, radar), feed and floor, air, lifting, water, graphs — each with its farm view
-        listOf("glance", "time_rail", "section_tabs", "feed_conclusion", "space_why", "coop_layers", "coop_facts",
+        listOf("glance", "time_rail", "section_tabs", "feed_conclusion", "feed_pour", "feeder_anim", "coop_layers",
             "tile_live", "tile_cv", "tile_pans", "tile_barricades", "farm_iso_feed", "farm_iso_air", "meat_bar", "tile_water",
             "walk_feed", "walk_water", "chart", "flock_book").forEach { rule.onNodeWithTag(it).assertExists() }
         listOf("jump_birds", "jump_feed", "jump_air", "jump_lift", "jump_water", "jump_graphs").forEach { rule.onNodeWithTag(it).assertExists() }
@@ -511,7 +511,6 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(1000)
         assertTrue(rule.onAllNodesWithText("Day clock").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("glance").assertExists()
-        assertTrue(rule.onAllNodesWithText("Hungry", substring = true).fetchSemanticsNodes().isNotEmpty())
         showTasks = true
         rule.mainClock.advanceTimeBy(1000)
         rule.onAllNodesWithText("Day clock")[0].assertExists()

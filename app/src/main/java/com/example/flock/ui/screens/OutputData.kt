@@ -519,8 +519,15 @@ class OutputData(
      * Bags to pour today: the plan, corrected by the flock's own appetite and the feed still in the lines once
      * there are enough entries to learn from — never more than a quarter away from the plan.
      */
-    val dayBags: Double = if (chartBags <= 0) 0.0 else if (intake.learning) chartBags
-        else intakeAdvice.loadBags.coerceIn(ceil(chartBags * 0.75), ceil(chartBags * 1.25))
+    /**
+     * v74: the bags the birds need today, as they are (not rounded up): the plan (company feed for the flock's weight, the
+     * birds alive, the heat) and, once learned, the flock's own appetite less the feed still in the lines — never more than a
+     * quarter away from the plan. The auto feeder pours the same each day once its tubes are full.
+     */
+    val needBags: Double = if (giveBags <= 0) 0.0 else (if (intake.learning) giveBags
+        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)).coerceIn(ageFeedMinBags, max(ageFeedMinBags, ageFeedMaxBags))
+    /** v76: the day's bags are the bags needed ([needBags]) — one number for the pour, the feedings, the lines and the pans. */
+    val dayBags: Double get() = needBags
 
     // ------------------------------- lifting: where the flock's meat is -------------------------------
     /** The meat balance for every day: lifted, live, dead; FCR on what was produced; both cFCRs. */
@@ -629,14 +636,7 @@ class OutputData(
      * v73: bags to pour into the auto feeder today — the day's feed (what the birds eat, as by hand) and the feed that fills
      * the tubes and stays in them, uneaten — in whole bags.
      */
-    val autoPourBags: Double = if (dayBags <= 0) 0.0 else ceil(dayBags + tubeBagsAll - 1e-6)
-    /**
-     * v74: the bags the birds need today, as they are (not rounded up): the plan (company feed for the flock's weight, the
-     * birds alive, the heat) and, once learned, the flock's own appetite less the feed still in the lines — never more than a
-     * quarter away from the plan. The auto feeder pours the same each day once its tubes are full.
-     */
-    val needBags: Double = if (giveBags <= 0) 0.0 else (if (intake.learning) giveBags
-        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)).coerceIn(ageFeedMinBags, max(ageFeedMinBags, ageFeedMaxBags))
+    val autoPourBags: Double get() = if (dayBags <= 0) 0.0 else dayBags + tubeBagsAll
     /**
      * v75: what birds of this age can eat, a bird a day (g): the breed's feed for the age × the age's span × the weather.
      * Week 1 is never cut (chicks eat to appetite; trays and paper waste some): 1.0–1.6 ×; days 8–21 0.85–1.25 ×; then
@@ -687,7 +687,7 @@ class OutputData(
     fun daySchedule(feedings: Int) = com.example.flock.domain.DaySchedule.plan(
         com.example.flock.domain.DaySchedule.Inputs(e.lightHours, 5.0, feedings, waterRefills, dayTemps))
     val correction = com.example.flock.domain.FeedCorrection.advise(day, if (e.sampleEntered) bw else null, bwCom, e.fcr, fcrCom)
-    val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else ceil(giveBags * (1 + correction.pct / 100) - 1e-6)
+    val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else dayBags * (1 + correction.pct / 100)
 
     /** Ross: let birds clear the pans once a day from day 10–12 — only workable once a day's ration can refill the empty lines. */
     val cleanOutOk = day >= 10 && giveBags >= bagsFillOpen

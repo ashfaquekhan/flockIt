@@ -834,10 +834,7 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
         }
         FarmMiniMap(L, x0, y0, lenFt, widFt, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), inp.map, layer) { nx, ny -> x0 = nx; if (!full) y0 = ny }
         if (layer != null) LayerKey(inp.map!!, layer)
-        if (inp.compact) return@Column
-        // what the birds in view are doing, and the day's numbers, in small type
-        @Suppress("UNUSED_VARIABLE") val refresh = slow
-        CoopFacts(sim, inp)
+        // v76: nothing under the window (the birds' shares, controller and feed times are in their own sections)
     }
 }
 
@@ -874,53 +871,6 @@ internal fun heatColor(v: Double, lim: com.example.flock.models.HouseMap.Limits,
 }
 
 /**
- * Under the window, in small type: what the birds in view are doing (share of them), the next feedings the model
- * plans, and the day's numbers (each in the colour of what it is: entered, projected, ideal).
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun CoopFacts(sim: CoopSim, inp: CoopInput) {
-    val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
-    val grey = Color.White
-    Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).testTag("coop_facts"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val n = sim.birds.size
-        if (n > 0) {
-            val shares = sim.birds.groupingBy { activityOf(it.state) }.eachCount().entries.sortedByDescending { it.value }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                shares.forEach { (what, c) ->
-                    Row {
-                        Text(Fmt.n(c * 100.0 / n, 0) + "% ", style = mono, color = ValuePredicted)
-                        Text(what, style = mono, color = grey)
-                    }
-                }
-            }
-        }
-        inp.controller?.let { c ->
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("coop_controller")) {
-                Text("controller ${c.at}", style = mono, color = if (c.live) grey else TrendBad)
-                c.setC?.let { Row { Text("set ", style = mono, color = grey); Text(Fmt.n(it, 1) + " °C", style = mono, color = ValueIdeal) } }
-                c.setRh?.let { Row { Text("RH set ", style = mono, color = grey); Text(Fmt.n(it, 0) + " %", style = mono, color = ValueIdeal) } }
-                c.feltC?.let { Row { Text("feel ", style = mono, color = grey); Text(Fmt.n(it, 1) + " °C", style = mono, color = ValuePresent) } }
-                if (c.fans.isNotBlank()) Row { Text("fans ", style = mono, color = grey); Text(c.fans.replace("-", "none"), style = mono, color = ValuePresent) }
-            }
-        }
-        if (inp.feedTimes.isNotEmpty()) Row {
-            Text("feed ", style = mono, color = grey)
-            Text(inp.feedTimes.joinToString(" · "), style = mono, color = ValuePredicted)
-        }
-        // each name with its number, kept together; the pairs wrap to the next line as a whole
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            inp.facts.forEach { (label, value, kind) ->
-                Row {
-                    Text("$label ", style = mono, color = grey, maxLines = 1, softWrap = false)
-                    Text(value, style = mono, color = kindColor(kind), maxLines = 1, softWrap = false)
-                }
-            }
-        }
-    }
-}
-
-/**
  * The views of the farm window, one chip each, as wide as its word: they share the row when they fit (wider words get
  * more of it) and scroll sideways when the text is set large; a word is never cut.
  */
@@ -948,12 +898,6 @@ private fun LayerChips(names: List<Pair<Int, String>>, current: Int, onPick: (In
             }
         }
     }
-}
-
-/** What a bird is doing, in five words. */
-private fun activityOf(s: String) = when (s) {
-    "eat", "goEat" -> "eating"; "drink", "goDrink" -> "drinking"; "rest", "sleep" -> "resting"
-    "walk", "goGrain" -> "walking"; else -> "standing, pecking, preening"
 }
 
 /** The whole house at its real shape: feeder and drinker lines, the barricade, and the window (drag or tap to move it). */

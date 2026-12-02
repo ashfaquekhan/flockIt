@@ -1,5 +1,6 @@
 package com.example.flock.ui.screens
 
+import com.example.flock.data.lameLifted
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import android.graphics.Paint
@@ -255,7 +256,19 @@ fun NippleLineView(heightIn: Double, pressureIn: Double?) {
 
 // =================================== flock book ===================================
 
-private data class BookCol(val title: String, val width: Int, val cell: (OutputData, com.example.flock.data.DailyDataEntity) -> V)
+/** [key]: one of the flock's main numbers (v76) — first, and highlighted */
+private data class BookCol(val title: String, val width: Int, val key: Boolean = false, val cell: (OutputData, com.example.flock.data.DailyDataEntity) -> V)
+
+/** v76: the book's highlight for the main columns */
+private val BOOK_KEY = Color(0xFFFFC94D)
+
+/** Daily gain since the weighing before (g a day), on a day with a weighing. */
+private fun gainOn(d: OutputData, r: com.example.flock.data.DailyDataEntity): Double? {
+    val w = r.avgWeight ?: return null
+    val prev = d.rows.filter { it.dayNumber < r.dayNumber && it.avgWeight != null }.maxByOrNull { it.dayNumber } ?: return null
+    val n = r.dayNumber - prev.dayNumber
+    return if (n > 0) (w - prev.avgWeight!!) / n else null
+}
 
 /**
  * v64: only what was entered or follows from entries alone — no projected values and no company column. The birds are
@@ -267,31 +280,31 @@ private fun weightKnown(r: com.example.flock.data.DailyDataEntity) = r.avgWeight
 private val blank = V("", NE)
 
 private fun bookCols(): List<BookCol> = listOf(
+    // v76: the main numbers first and highlighted — live birds, weight, gain, feed, FCR, cFCR, mortality, lame
     BookCol("Date", 58) { _, r -> vt(try { java.time.LocalDate.parse(r.date).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM", java.util.Locale.US)) } catch (e: Exception) { r.date }, NE) },
+    BookCol("Live", 66, key = true) { d, r -> vBook(d.bookLiveOn(r.dayNumber), P, d.countOff(r.dayNumber)) },
+    BookCol("Weight", 70, key = true) { _, r -> r.avgWeight?.let { v(it, 1, P) }
+        ?: if (r.birdsLifted > 0 && r.weightLifted > 0) v(r.weightLifted * 1000.0 / r.birdsLifted, 1, P) else blank },
+    BookCol("Gain", 56, key = true) { d, r -> gainOn(d, r)?.let { v(it, 1, P) } ?: blank },
+    BookCol("Bags", 50, key = true) { d, r -> d.bagsUsedOnDay(r.dayNumber)?.let { v(it, 2, P) } ?: blank },
+    BookCol("FCR", 54, key = true) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.fcr, 3, P) else blank },
+    BookCol("cFCR", 54, key = true) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.cFcrCompany, 3, P) else blank },
+    BookCol("Mort", 46, key = true) { _, r -> vi(r.mortality, P) },
+    BookCol("Mort %", 54, key = true) { _, r -> v(r.cumMortPct, 2, P) },
+    BookCol("Lame", 50, key = true) { _, r -> if (r.lameSeparated > 0) vi(r.lameSeparated, P) else blank },
+    BookCol("Lame in pen", 80, key = true) { d, r -> (d.rows.filter { it.dayNumber <= r.dayNumber }.sumOf { it.lameSeparated - it.lameLifted }).takeIf { it > 0 }?.let { vi(it, P) } ?: blank },
     BookCol("SoD", 66) { d, r -> vBook(d.bookLiveOn(r.dayNumber - 1), P, d.countOff(r.dayNumber - 1)) },
-    BookCol("Mort", 46) { _, r -> vi(r.mortality, P) },
     BookCol("Tot mort", 62) { d, r -> vi(d.mortTDOn(r.dayNumber), P) },
-    BookCol("Mort %", 54) { _, r -> v(r.cumMortPct, 2, P) },
     BookCol("Lifted", 62) { _, r -> if (r.birdsLifted > 0) vi(r.birdsLifted, P) else blank },
     BookCol("Lift kg", 78) { _, r -> if (r.weightLifted > 0) v(r.weightLifted, 1, P) else blank },
-    // v65: the running totals of the liftings, from the first lifting on
     BookCol("Tot lifted", 70) { d, r -> d.liftedTDOn(r.dayNumber).takeIf { it > 0 }?.let { vi(it, P) } ?: blank },
     BookCol("Tot lift kg", 84) { d, r -> d.liftKgTDOn(r.dayNumber).takeIf { it > 0 }?.let { v(it, 1, P) } ?: blank },
-    BookCol("EoD", 66) { d, r -> vBook(d.bookLiveOn(r.dayNumber), P, d.countOff(r.dayNumber)) },
-    BookCol("Bags", 50) { d, r -> d.bagsUsedOnDay(r.dayNumber)?.let { v(it, 2, P) } ?: blank },
     BookCol("Tot bags", 62) { d, r -> if (d.bagsUsedOnDay(r.dayNumber) != null) v(d.bagsTDOn(r.dayNumber), 2, P) else blank },
     BookCol("Tot feed kg", 80) { d, r -> if (d.bagsUsedOnDay(r.dayNumber) != null) v(d.feedKgTDOn(r.dayNumber), 1, P) else blank },
     BookCol("g/bird", 56) { d, r -> d.eatenGOn(r.dayNumber)?.let { v(it, 1, P) } ?: blank },
-    // feed per bird till date: each day's feed over the birds that ate it, added up (the feed of day r is entered on r + 1)
     BookCol("Tot g/bird", 74) { d, r -> if (d.bagsUsedOnDay(r.dayNumber) != null) d.cumFeedByDay[r.dayNumber + 1]?.takeIf { it > 0 }?.let { v(it, 1, P) } ?: blank else blank },
-    // the weighing; on a lifting day without one, the trucks' own average (kilos ÷ birds)
-    BookCol("Weight", 70) { _, r -> r.avgWeight?.let { v(it, 1, P) }
-        ?: if (r.birdsLifted > 0 && r.weightLifted > 0) v(r.weightLifted * 1000.0 / r.birdsLifted, 1, P) else blank },
     BookCol("CV %", 48) { _, r -> r.cv?.let { v(it, 1, P) } ?: blank },
-    BookCol("FCR", 54) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.fcr, 3, P) else blank },
-    BookCol("cFCR", 54) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.cFcrCompany, 3, P) else blank },
     BookCol("kg/m²", 56) { _, r -> if (weightKnown(r)) v(r.densityKgM2, 1, P) else blank },
-    // everything the feed has made to that day: the birds in the house and the kilos lifted (a day with a weight)
     BookCol("Made kg", 78) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.producedKg, 0, P) else blank },
     BookCol("Livab %", 60) { _, r -> v(r.livability, 2, P) }
 )
@@ -362,8 +375,10 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
         Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f)).padding(vertical = 6.dp)) {
             Text("Day", Modifier.width((44 * fs).dp), style = head, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
             Row(Modifier.weight(1f).horizontalScroll(h)) {
-                cols.forEachIndexed { i, c -> Text(c.title, Modifier.width((c.width * fs).dp).background(if (pick?.second == i) Color.White.copy(alpha = 0.16f) else Color.Transparent),
-                    style = head, color = Color.White.copy(alpha = if (pick?.second == i) 1f else 0.8f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false) }
+                cols.forEachIndexed { i, c -> Text(c.title, Modifier.width((c.width * fs).dp)
+                    .background(if (pick?.second == i) Color.White.copy(alpha = 0.16f) else if (c.key) BOOK_KEY.copy(alpha = 0.14f) else Color.Transparent),
+                    style = if (c.key) head.copy(fontWeight = FontWeight.SemiBold) else head,
+                    color = if (c.key) BOOK_KEY else Color.White.copy(alpha = if (pick?.second == i) 1f else 0.8f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.width(14.dp))
             }
         }
@@ -383,7 +398,8 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
                             val x = c.cell(d, r)
                             val lit = pick == r.dayNumber to i
                             Text(x.text, Modifier.width((c.width * fs).dp)
-                                .background(if (lit) Color.White.copy(alpha = 0.22f) else if (pick?.second == i) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+                                .background(if (lit) Color.White.copy(alpha = 0.22f) else if (pick?.second == i) Color.White.copy(alpha = 0.06f)
+                                    else if (c.key) BOOK_KEY.copy(alpha = 0.06f) else Color.Transparent)
                                 .border(if (lit) 1.dp else 0.dp, if (lit) Color.White else Color.Transparent)
                                 .clickable { touch(r.dayNumber, i) }.padding(top = 5.dp, bottom = 5.dp)
                                 .testTag("book_cell_${r.dayNumber}_$i").semantics { selected = lit },
@@ -396,5 +412,5 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
             }
         }
     }
-    Text("SoD start of day · EoD end of day · L lifting", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+    Text("Live end of day · SoD start of day · L lifting", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
 }
