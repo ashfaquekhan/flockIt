@@ -8,6 +8,10 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v73.1 — 2026-12-02 · The ideal regions stand out in the controller's chart · no DB change · no sheet change
+- The ideal temperature and humidity bands are filled clearly, with solid lines at the least and the most, the ideal
+  dashed, and the range written at the band's right edge (in v73 they were a faint wash).
+
 ## v73 — 2026-12-02 · Smooth sliders, the day before its entries, projected vs entered, the day's air as an interactive chart, humidity alarm, hand vs auto feeder bags, farm location from GPS · **DB v27** (adds one farm column; installs over v72, nothing cleared) · the sheet's _Farm tab gains alarmHumAbove
 - **The time rail and the day slider follow the finger at once.** Only the rail (or the slider) is redrawn while
   dragging; the page follows when the finger rests (0.14 s) or lets go. Before, every step of a drag opened the day or

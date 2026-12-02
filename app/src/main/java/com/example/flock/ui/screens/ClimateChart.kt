@@ -136,7 +136,7 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
             }
         }) { drawClimate(pts, dayStartS, win, cursor, e, cHouse, cSet, cOut, ::hhmm) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            listOf("house" to cHouse, "set" to cSet, "outside" to cOut, "ideal" to cSet.copy(alpha = 0.35f), "too hot / humid" to TrendBad.copy(alpha = 0.5f)).forEach { (t, c) ->
+            listOf("house" to cHouse, "set" to cSet, "outside" to cOut, "ideal" to cSet.copy(alpha = 0.6f), "too hot / humid" to TrendBad.copy(alpha = 0.5f)).forEach { (t, c) ->
                 Canvas(Modifier.width(10.dp).height(6.dp)) { drawRect(c) }
                 Spacer(Modifier.width(3.dp))
                 Text(t, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1)
@@ -178,11 +178,15 @@ private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFl
     for (hh in 0..24 step stepH) { val s = day0 + hh * 3600L; val xx = x(s); if (xx in padL..(padL + gw))
         drawContext.canvas.nativeCanvas.drawText(String.format("%02d", hh % 24), xx, size.height - 3f * px, lbl) }
     clipRect(padL, 0f, padL + gw, h) {
-        // the ideal bands
-        drawRect(cSet.copy(alpha = 0.10f), Offset(padL, yT(e.tempMax)), Size(gw, yT(e.tempMin) - yT(e.tempMax)))
-        drawLine(cSet.copy(alpha = 0.5f), Offset(padL, yT(e.tempIdeal)), Offset(padL + gw, yT(e.tempIdeal)), 1f * px, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * px, 4f * px)))
-        drawRect(cSet.copy(alpha = 0.10f), Offset(padL, yR(e.rhMax)), Size(gw, yR(e.rhMin) - yR(e.rhMax)))
-        drawLine(cSet.copy(alpha = 0.5f), Offset(padL, yR(e.rhIdeal)), Offset(padL + gw, yR(e.rhIdeal)), 1f * px, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * px, 4f * px)))
+        // the ideal regions (v73.1: clearly seen): a filled band from the least to the most, solid edges, the ideal dashed
+        fun band(lo: Double, hi: Double, mid: Double, y: (Double) -> Float) {
+            drawRect(cSet.copy(alpha = 0.20f), Offset(padL, y(hi)), Size(gw, y(lo) - y(hi)))
+            drawLine(cSet.copy(alpha = 0.75f), Offset(padL, y(hi)), Offset(padL + gw, y(hi)), 1f * px)
+            drawLine(cSet.copy(alpha = 0.75f), Offset(padL, y(lo)), Offset(padL + gw, y(lo)), 1f * px)
+            drawLine(cSet.copy(alpha = 0.6f), Offset(padL, y(mid)), Offset(padL + gw, y(mid)), 1f * px, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * px, 4f * px)))
+        }
+        band(e.tempMin, e.tempMax, e.tempIdeal, ::yT)
+        band(e.rhMin, e.rhMax, e.rhIdeal, ::yR)
         // the stretches out of range: too hot or too humid red, too cold blue (the house only)
         pts.zipWithNext().forEach { (a, b) ->
             if (b.s - a.s > CONTROLLER_STALE_S) return@forEach
@@ -213,6 +217,10 @@ private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFl
         val cx = x(cursor)
         drawLine(Color.White.copy(alpha = 0.8f), Offset(cx, 0f), Offset(cx, h), 1.2f * px)
     }
+    // each band's range at its right edge
+    val bl = Paint().apply { isAntiAlias = true; textSize = 9.5f * px; color = cSet.toArgb(); typeface = com.example.ui.theme.AppFonts.mono; textAlign = Paint.Align.RIGHT }
+    drawContext.canvas.nativeCanvas.drawText("ideal ${Fmt.n(e.tempMin, 1)}–${Fmt.n(e.tempMax, 1)}°", padL + gw - 3f * px, yT(e.tempMax) - 3f * px, bl)
+    drawContext.canvas.nativeCanvas.drawText("ideal ${Fmt.n(e.rhMin, 0)}–${Fmt.n(e.rhMax, 0)}%", padL + gw - 3f * px, yR(e.rhMax) - 3f * px, bl)
     // the reading nearest the moment, in a box away from it
     val near = pts.minByOrNull { abs(it.s - cursor) } ?: return
     val rows = buildList {

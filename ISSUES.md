@@ -131,6 +131,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v73.1 | The ideal regions were hard to see in the sensor chart | A 10 % wash of blue on black | A clear band, solid edges, its range written on it |
 | v73 | The time and day sliders were slow | Every step of a drag set the page's time (or opened the day): the whole page, its sensors and its sums worked out again at each step | The rail and the slider follow the finger alone; the page follows when the finger rests or lets go; the time's sums off the screen's thread |
 | v73 | Before today's entry the slider showed nothing projected (e.g. the weight before the morning weighing) | The day's entries counted from midnight, and a projection equal to the entry was hidden | Before the entry time the page is the day without its entries (all projected); after it the projection made before the entry stays under each entry |
 | v73 | Temperature and humidity alarms came late | Two readings in a row were needed (about 4 minutes) | The first reading over the line rings |
