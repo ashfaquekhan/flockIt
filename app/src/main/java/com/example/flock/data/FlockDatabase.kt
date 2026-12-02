@@ -102,6 +102,13 @@ val MIGRATION_26_27 = object : androidx.room.migration.Migration(26, 27) {
     }
 }
 
+/** v28 (v75): the cooling pads' state with each controller reading. */
+val MIGRATION_27_28 = object : androidx.room.migration.Migration(27, 28) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sensor_readings ADD COLUMN pads TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 /** v26 (v72): the farm's alarm settings, kept with the farm (and in the sheet's _Farm tab) so every phone uses the same. */
 val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -158,7 +165,7 @@ val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
         FlockEventEntity::class,
         SensorReadingEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = false
 )
 abstract class FlockDatabase : RoomDatabase() {
@@ -185,7 +192,7 @@ abstract class FlockDatabase : RoomDatabase() {
                     FlockDatabase::class.java,
                     "flockit_database"
                 )
-                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27)
+                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28)
                     .fallbackToDestructiveMigration()
                     .addCallback(FlockDatabaseCallback(scope))
                     .build()

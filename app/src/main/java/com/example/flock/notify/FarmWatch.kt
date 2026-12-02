@@ -68,6 +68,45 @@ object FarmAlarms {
         r.humidity?.let { it.toInt().toString() + " %" + (r.targetHum?.let { t -> " set " + t.toInt() } ?: "") },
         hm(r.epoch)).joinToString(" · ")
 
+    /** "1 2" on, "-" none on, "" not sent */
+    private fun onOff(s: String): String? = s.trim().let { if (it.isEmpty()) null else if (it == "-" || it == "0") "off" else "on $it" }
+
+    /** v75: the controller's working parts on the watch card: "vent 3 · heater off · pads on 1 · out 31.2 °C 74 %". */
+    fun equipLine(r: SensorReadingEntity): String = listOfNotNull(
+        r.ventLevel?.let { "vent $it" }, onOff(r.heaters)?.let { "heater $it" }, onOff(r.pads)?.let { "pads $it" },
+        r.gpsTemp?.let { "out " + f(it) + " °C" + (r.gpsRh?.let { h -> " " + h.toInt() + " %" } ?: "") }).joinToString(" · ")
+
+    /** v75: outside warming by this much within [OUT_WINDOW_S] is told */
+    const val OUT_RISE_C = 2.0
+    /** and humidity rising by this many points */
+    const val OUT_RISE_RH = 10.0
+    const val OUT_WINDOW_S = 60 * 60L
+    /** the same rise is told again after this long while it lasts */
+    const val OUT_REPEAT_MS = 2 * 60 * 60_000L
+
+    /**
+     * v75: the air outside the shed rising (the farm's GPS weather with each reading): the newest outside value against the
+     * lowest of the hour before it. Alerts, not alarms: told once, quietly, again after [OUT_REPEAT_MS] if it lasts.
+     */
+    fun outsideRise(readings: List<SensorReadingEntity>, nowS: Long): List<Alarm> {
+        val rs = readings.filter { it.isReading }.sortedBy { it.epoch }
+        val last = rs.lastOrNull { it.gpsTemp != null || it.gpsRh != null } ?: return emptyList()
+        if (nowS - last.epoch > 30 * 60) return emptyList()
+        val hour = rs.filter { it.epoch in (last.epoch - OUT_WINDOW_S)..last.epoch }
+        fun min(f: (SensorReadingEntity) -> Double?) = hour.filter { f(it) != null }.minByOrNull { f(it)!! }
+        val out = mutableListOf<Alarm>()
+        val lt = min { it.gpsTemp }; val t = last.gpsTemp
+        if (lt != null && t != null && t - lt.gpsTemp!! >= OUT_RISE_C) out += Alarm("out_warm", "Outside warming",
+            f(lt.gpsTemp!!) + " → " + f(t) + " °C · " + hm(lt.epoch) + "–" + hm(last.epoch))
+        val lr = min { it.gpsRh }; val h = last.gpsRh
+        if (lr != null && h != null && h - lr.gpsRh!! >= OUT_RISE_RH) out += Alarm("out_humid", "Outside more humid",
+            lr.gpsRh!!.toInt().toString() + " → " + h.toInt() + " % · " + hm(lr.epoch) + "–" + hm(last.epoch))
+        return out
+    }
+    fun outDue(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()): Boolean =
+        nowMs - prefs(ctx).getLong("outAt|$id", 0L) >= OUT_REPEAT_MS
+    fun outTold(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()) = prefs(ctx).edit().putLong("outAt|$id", nowMs).apply()
+
     /** v74: the flock on the watch card: "d12 · 0.418 kg · 15,890 birds · 0.94 % dead". */
     fun flockLine(day: Int, avgWeightG: Double?, live: Int, cumMortPct: Double?): String = listOfNotNull(
         "d$day", avgWeightG?.let { String.format(java.util.Locale.US, "%.3f kg", it / 1000) },
@@ -145,6 +184,7 @@ object FarmAlarmNotify {
     const val CHANNEL = "flockit_farm_alarms"
     const val WATCH_CHANNEL = "flockit_farm_watch"
     const val CHECK_CHANNEL = "flockit_farm_check"
+    const val OUT_CHANNEL = "flockit_outside_rising"
     const val ACTION_ATTEND = "com.example.flock.notify.ALARM_ATTEND"
     const val ACTION_SNOOZE = "com.example.flock.notify.ALARM_SNOOZE"
     const val EX_ID = "id"; const val EX_MIN = "min"
@@ -161,6 +201,9 @@ object FarmAlarmNotify {
                 enableVibration(true); vibrationPattern = longArrayOf(0, 800, 400, 800)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             })
+        if (mgr.getNotificationChannel(OUT_CHANNEL) == null) mgr.createNotificationChannel(
+            NotificationChannel(OUT_CHANNEL, "Outside rising", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "The air outside the shed warming or getting more humid" })
         if (mgr.getNotificationChannel(WATCH_CHANNEL) == null) mgr.createNotificationChannel(
             NotificationChannel(WATCH_CHANNEL, "Farm watch", NotificationManager.IMPORTANCE_MIN).apply { description = "Shown while the controller is watched" })
         if (mgr.getNotificationChannel(CHECK_CHANNEL) == null) mgr.createNotificationChannel(
@@ -191,6 +234,16 @@ object FarmAlarmNotify {
         }
         val n = b.build().apply { flags = flags or Notification.FLAG_INSISTENT }     // the sound repeats until answered
         try { mgr.notify(code(id), n) } catch (e: SecurityException) { }
+    }
+
+    /** v75: a quiet alert (the outside rising): the default sound once, cleared by a tap. */
+    fun alert(ctx: Context, id: String, a: FarmAlarms.Alarm) {
+        channels(ctx)
+        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, OUT_CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(ctx)
+        b.setSmallIcon(R.drawable.ic_stat_flockit).setContentTitle(a.title).setContentText(a.text).setAutoCancel(true)
+            .setContentIntent(FlockItOpen.intent(ctx, code(id) + 9))
+        try { mgr.notify(code(id), b.build()) } catch (e: SecurityException) { }
     }
 
     fun clear(ctx: Context, id: String) =
@@ -307,6 +360,7 @@ class FarmWatchService : Service() {
                 val recent = db.sensorDao().recentReadings(sid, FarmAlarms.ATTEND_READINGS + 2)
                 recent.firstOrNull()?.let { r ->
                     notes += farm.farmName + "  " + FarmAlarms.watchLine(r)
+                    FarmAlarms.equipLine(r).takeIf { it.isNotBlank() }?.let { notes += "    $it" }
                     // v74: the flock the reading is for (else the farm's running flock), on the day of the reading
                     runCatching {
                         val fl = db.flockDao().getAllFlocksList(sid).filter { !it.deleted }
@@ -321,6 +375,11 @@ class FarmWatchService : Service() {
                     }
                 }
                 val active = FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key }
+                // v75: the air outside rising (alerts, quiet): the last hour and a bit of readings
+                if (rules.on) runCatching { FarmAlarms.outsideRise(db.sensorDao().recentReadings(sid, 60), nowS) }.getOrDefault(emptyList()).forEach { a ->
+                    val id = FarmAlarmNotify.idOf(sid, a.key)
+                    if (FarmAlarms.outDue(this, id)) { FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
+                }
                 for (key in FarmAlarms.KEYS) {
                     val id = FarmAlarmNotify.idOf(sid, key)
                     val a = active[key]

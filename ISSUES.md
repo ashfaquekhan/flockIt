@@ -129,11 +129,16 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O123 | Days before crowding assume the breed's daily gain at the flock's weight | A flock running under the breed grows a little slower, so the days shown come a little early (the safe side). |
 | O124 | Are the auto feeder's tubes emptied overnight or at clean-out? | v74 pours the day's feed only; the tubes' fill is shown as "first fill" and taken as poured once. If the tubes are emptied, say so and the refill goes back into the day's pour. |
 | O125 | Lame birds entered before v74 were counted as dead | None were entered on this farm (all zero), so nothing moved. From v74 a lame bird is alive in its pen until it is lifted (a lame lifting) or dies (entered as dead). |
+| O128 | The pads' state is read from the controller's cooling status, not yet matched against its screen | Listen-only from message 2 (the same place as the heaters). Compare "pads on" with the controller's display once on a hot day; until then treat it as amber. |
+| O129 | The outside rise thresholds are fixed | 2 °C or 10 humidity points within 60 minutes, told again after 2 hours. A farm setting would make them the farm's own. |
+| O130 | The feed's age span is a rule | Week 1 1.0–1.6 ×, to day 21 0.85–1.25 ×, after 0.85–1.20 × the breed's feed, times the weather factor. Learned appetite and FeedCorrection move inside it. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v75 | The air chart was hard to read | House, outside and setting shared colours with red/blue shading; values ran together | One colour per line, readout table, separate clipped panels |
+| v75 | The feed could leave what birds of the age can eat | Learned appetite and weather multiplied without bounds | Held inside the age's genetic span |
 | v74 | Bags to use by hand read more than the company and the ideal | The plan was rounded up to whole bags (4.3 → 5) and shown as "feedings × bags" | The bags needed as they are, with their kg |
 | v74 | Bags to pour on the auto feeder read 11 against 6 by hand on day 2 | The tubes' fill (about 5 bags) was added to every day's pour, though the tubes stay full | The auto feeder pours the day's feed; the tubes' fill shows once as "first fill" |
 | v74 | Lame birds could only be typed, and were taken as dead | One "Culls" box counted with the deaths | Lame counted with + and −, alive in their pen, lifted with a lame lifting; Lame % shows once there are any |

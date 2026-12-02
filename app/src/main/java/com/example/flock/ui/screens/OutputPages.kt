@@ -365,7 +365,8 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         // v74: the feed the birds need today as it is (no rounding, no feedings ×), with its kilos; the auto feeder pours the
         // same once its tubes are full — the tubes' fill is poured once, the first time, and stays in them
         add(PLine("Bags to use, by hand", v(d.needBags, 1, PR), "bags", trendOf(d.needBags, d.giveBags, Better.CLOSER, 10.0), d.giveBags, d.idealBags, 1, Better.CLOSER,
-            sub = Fmt.n(d.needBags * d.bagKg, 0) + " kg", subKind = PR, actual = d.needBags, tag = "feed_conclusion"))
+            sub = Fmt.n(d.needBags * d.bagKg, 0) + " kg · age " + Fmt.n(d.ageFeedMinBags, 1) + "–" + Fmt.n(d.ageFeedMaxBags, 1), subKind = PR,
+            actual = d.needBags, tag = "feed_conclusion"))
         add(PLine("Bags to pour, auto feeder", v(d.needBags, 1, PR), "bags", null, refs = listOf("tubes, first fill " + Fmt.n(d.tubeBagsAll, 1) to kindColor(I)),
             sub = Fmt.n(d.needBags * d.bagKg, 0) + " kg", subKind = PR, tag = "feed_auto"))
         add(PLine("Feed per bird", v(perBird, 1, PR), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))

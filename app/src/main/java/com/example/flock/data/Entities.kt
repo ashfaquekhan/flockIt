@@ -552,6 +552,8 @@ data class SensorReadingEntity(
     val running: Int? = null,
     val fans: String = "",
     val light: String = "",
+    /** v75: the cooling pads on ("1 2"), "-" none on, "" not sent */
+    val pads: String = "",
     val tempAlarm: Int? = null,
     val temps: String = "",
     val pressure: Double? = null,

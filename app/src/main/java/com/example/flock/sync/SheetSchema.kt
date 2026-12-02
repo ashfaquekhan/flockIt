@@ -84,7 +84,7 @@ object SheetSchema {
                 humidity = r.d("Humidity"), targetHum = r.d("TargetHum"),
                 heaterOn = r.i("HeaterOn"), heaters = r.s("Heaters"), ventLevel = r.i("VentLevel"), onSec = r.i("OnSec"),
                 cycleSec = r.i("CycleSec"), airM3h = r.d("AirM3h"), age = r.i("Age"), birds = r.i("Birds"), placed = r.i("Placed"),
-                running = r.i("Running"), fans = r.s("Fans"), light = r.s("Light"), tempAlarm = r.i("TempAlarm"),
+                running = r.i("Running"), fans = r.s("Fans"), light = r.s("Light"), pads = r.s("Pads"), tempAlarm = r.i("TempAlarm"),
                 temps = (1..8).joinToString(";") { k -> r.d("T$k")?.takeIf { it > -199 }?.let { com.example.flock.ui.Fmt.n(it, 1) } ?: "" },
                 pressure = r.d("Pressure"), gpsTemp = r.d("GpsTemp"), gpsRh = r.d("GpsRh"), gpsAt = r.s("GpsAt"), gpsSource = r.s("GpsSource"),
                 sheetRow = firstRow + i)

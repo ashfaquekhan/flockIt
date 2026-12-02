@@ -635,8 +635,18 @@ class OutputData(
      * birds alive, the heat) and, once learned, the flock's own appetite less the feed still in the lines — never more than a
      * quarter away from the plan. The auto feeder pours the same each day once its tubes are full.
      */
-    val needBags: Double = if (giveBags <= 0) 0.0 else if (intake.learning) giveBags
-        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)
+    val needBags: Double = if (giveBags <= 0) 0.0 else (if (intake.learning) giveBags
+        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)).coerceIn(ageFeedMinBags, max(ageFeedMinBags, ageFeedMaxBags))
+    /**
+     * v75: what birds of this age can eat, a bird a day (g): the breed's feed for the age × the age's span × the weather.
+     * Week 1 is never cut (chicks eat to appetite; trays and paper waste some): 1.0–1.6 ×; days 8–21 0.85–1.25 ×; then
+     * 0.85–1.20 × (the company's chart runs up to about 1.2 × the breed). The bags to use stay inside it.
+     */
+    val ageFeedSpan: Pair<Double, Double> get() = when { day <= 7 -> 1.0 to 1.6; day <= 21 -> 0.85 to 1.25; else -> 0.85 to 1.20 }
+    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF
+    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF
+    val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
+    val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
     val bagsPerLinePerFeeding: Double = bagsPerFeeding / feederLines
     /** The rounding up to whole bags. */

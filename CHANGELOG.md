@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v75 — 2026-12-02 · Outside rising alerts, a clearer air chart, feed held inside the age's range, vent/heater/pads on the watch card · DB v28 (migrates in place, nothing cleared) · sheet: new Sensors column "Pads"
+- **Outside rising:** the farm's GPS weather with each reading. Outside up 2 °C, or humidity up 10 points, within an hour:
+  a quiet alert ("Outside warming · 27.0 → 30.0 °C · 13:10–14:05"), again after 2 hours while it lasts. Own channel
+  "Outside rising"; off with the farm's alarms.
+- **Air chart:** one colour per line everywhere: House white (red where it is out of the ideal), Outside sky blue,
+  Setting yellow dashed, Ideal a green band. The values at the cursor in a table on top (°C and %), Temperature and
+  Humidity in separate panels, each line kept inside its own panel. No more red/blue shading.
+- **Feed:** the day's bags are held between what birds of the age can eat: week 1 1.0–1.6 × the breed (never cut),
+  to day 21 0.85–1.25 ×, after 0.85–1.20 ×, with the weather's factor. Shown as "kg · age min–max".
+- **Watch card:** a second line per farm: vent 3 · heater off · pads on 1 2 · out 31.2 °C 74 %.
+- **Uploader:** writes the pads' state in a new last column "Pads" (restart the uploader to start it). DB v28 keeps it.
+
 ## v74 — 2026-12-02 · Lame birds, crowding and thinning, raw feed bags, old data veiled, the flock on the watch card · no DB change · no sheet change
 - **Lame birds:** counted with − / + under Mortality (no typing). A lame bird stays alive in its pen; it leaves the house
   with a **lame lifting** (Lifting → Birds / Lame) or is entered as dead. Mortality is the dead only. Lame % (of the birds

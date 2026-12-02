@@ -137,7 +137,7 @@ class V73Test {
             val h = i * 240 / 3600.0
             SensorReadingEntity("S", day0 + i * 240L, "ok", avgTemp = e.tempIdeal + 4 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI), targetTemp = e.tempIdeal,
                 humidity = 65 + 20 * kotlin.math.cos((h - 4) / 24 * 2 * Math.PI), targetHum = 60.0,
-                gpsTemp = 22 + 8 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI), gpsRh = 85 - 25 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI))
+                gpsTemp = 22 + 8 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI), gpsRh = 75 - 20 * kotlin.math.sin((h - 9) / 24 * 2 * Math.PI))
         }
         val pts = com.example.flock.ui.screens.airPointsOf(readings, emptyList())
         rule.mainClock.autoAdvance = false
