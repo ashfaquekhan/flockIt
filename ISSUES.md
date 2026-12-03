@@ -136,6 +136,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O132 | Gain in the flock book is between weighings | (weight − the weighing before) ÷ the days between; a bulk weighing's noise shows in it. |
 | O134 | When feeding is "by hand" is a rule | The lines must serve the age's feedings safely (5 to day 3, 4 to day 7, 3 to day 21, 4 at most; walk and birds per pan inside their limits). If the farm runs the lines in week 1 anyway, say so. |
 | O135 | Why a farm's load is slow is not measured | v78 caps the spinner (8 s), a load (60 s) and a call (45 s). If loads are still slow, time one on the farm's network. |
+| O136 | The feed's run down the tube is not timed | The motor runs until the sensor pan at the line's end fills: the whole house length of tube (299 ft) even with the barricade at 147 ft. Feed in the tube stays (counted once as the first fill, O124); the time for the feed to reach the sensor needs the auger's speed (m/min), not yet a farm setting. |
+| O137 | The tube fill is taken off every feeding when the farm enters it | "Bags to fill a line, pans shut" is subtracted from each feeding's pour (pans the pour fills); if the tube stays full between feedings only the first fill should cost it. Entered as 0 on this farm, so no effect yet. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
 ## Fixed

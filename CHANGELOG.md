@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v79 — 2026-12-03 · The pans drawn, the feed run to the sensor, birds walking to feed and water, Feed before Air, Lifting after Water · no DB change · no sheet change
+- **Pans drawn:** under the pour a short drawing of one line — the hopper, the first pans of the floor in the pattern (on
+  filled, off crossed, "on"/"off" under the first repeat), the last barricade with its foot, the tube on to the sensor
+  pan at the line's end. Under it "28 on a line" and the pans in the floor (56 pans in 0–147 ft). By hand: no hopper,
+  no tube, "by hand". Bigger type; Times on their own with each time in a box, well apart from the pans.
+- **The feeding on the farm view:** by the line the feed now runs the whole tube from the hopper, past the shut pans and
+  the barricade, to the sensor pan at the far end, which fills last (the motor stops there). By hand there is no feed in
+  the tube: a marker walks the floor between the barricades and the open pans fill.
+- **Walk to feed and water:** the floor drawing is alive — birds walk from their spots to the nearest open pan (tray,
+  nipple, drinker) and back; green near (within the ideal), amber far (within the most), red too far.
+- **Feeding buttons:** the recommended one says "★ best", by hand too.
+- **Names and order:** "Feed and floor" is "Feed". The page: Birds, Feed, Air, Water, Lifting, Graphs.
+
 ## v78 — 2026-12-03 · Manual feeding when the bags are too few, one bags line with company, ideal, min and max, a pull-to-refresh that ends · no DB change · no sheet change
 - **No more "All shut":** the v77 tray split (trays taking every chick, every pan shut, no feeding drawn) is gone; every
   bird is planned on the pans again.
