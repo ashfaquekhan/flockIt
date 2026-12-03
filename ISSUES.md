@@ -143,6 +143,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v80 | The "Needs attention" card was plain text | Alerts were one sentence each | Each drawn: sign with a pulsing ring, name, number, a bar from the reference to it |
 | v78 | Day 0–3 showed every pan shut, no feeding drawn, no bags line | v77 gave every chick to the trays when they nearly covered them; v76 had moved the bags into a table | Trays no longer shut the pans; too few bags → manual feeding with the most pans on; Bags to use a line with com, ideal, min, max |
 | v78 | Pull-to-refresh turned for minutes | No cap on a load: 30 s timeouts per call, retries, many calls on a weak network | Spinner ≤ 8 s, load ≤ 60 s, call ≤ 45 s |
 | v77 | Day 2 showed most pans open | The feed plan gave the pans the whole day's feed and the chicks the trays already fed | Trays take their chicks and feed; pans the rest |

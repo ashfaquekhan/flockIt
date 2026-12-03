@@ -72,11 +72,65 @@ fun SectionLabel(text: String) {
 fun AlertList(alerts: List<TopicAlert>) {
     if (alerts.isEmpty()) return
     OutputCard(title = "Needs attention") {
-        alerts.sortedByDescending { it.level }.take(4).forEach { a ->
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 6.dp).size(7.dp).border(4.dp, alertColor(a.level), RoundedCornerShape(4.dp)))
-                Spacer(Modifier.width(10.dp))
-                Text(a.text, style = MaterialTheme.typography.bodyMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            alerts.sortedByDescending { it.level }.take(4).forEachIndexed { i, a -> AlertTile(a, i) }
+        }
+    }
+}
+
+/**
+ * v80: one alert drawn — its sign with a ring pulsing in the alert's colour, the short name and what to do, the number;
+ * under it a bar from the reference (company, cap, critical) to the number, the gap swept in again and again.
+ */
+@Composable
+fun AlertTile(a: TopicAlert, index: Int = 0) {
+    val col = alertColor(a.level)
+    var t by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { t = (it / 1_000_000L % 600_000L) / 1000f } }
+    fun f(x: Double) = if (a.dec == 0) Fmt.i(x.roundToInt()) else Fmt.n(x, a.dec)
+    Column(Modifier.fillMaxWidth().testTag("alert_tile")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
+                    val ph = ((t / 1.6f) + index * 0.25f) % 1f
+                    drawCircle(col.copy(alpha = 0.18f), size.minDimension * 0.36f)
+                    drawCircle(col.copy(alpha = (1f - ph) * 0.8f), size.minDimension * (0.34f + 0.16f * ph),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * density))
+                }
+                if (a.icon != null) GameIcon(a.icon, 26.dp)
+                else Text("!", style = MaterialTheme.typography.titleLarge, color = col)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(a.name ?: a.text, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 2)
+                a.act?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = col, maxLines = 1) }
+            }
+            a.value?.let { v ->
+                Text(f(v) + (if (a.unit.isNotEmpty()) " " + a.unit else ""), style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
+                    color = col, maxLines = 1, softWrap = false)
+            }
+        }
+        val v = a.value; val r = a.ref
+        if (v != null && r != null) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(34.dp).padding(start = 56.dp)) {
+                val px = density
+                val lo = minOf(v, r, 0.0); val hi = maxOf(v, r) * 1.15 + 1e-9
+                fun X(x: Double) = ((x - lo) / (hi - lo) * size.width).toFloat()
+                val y = 9f * px
+                drawRoundRect(Color.White.copy(alpha = 0.12f), androidx.compose.ui.geometry.Offset(0f, y - 3f * px),
+                    androidx.compose.ui.geometry.Size(size.width, 6f * px), androidx.compose.ui.geometry.CornerRadius(3f * px))
+                // the gap from the reference to the number, swept in
+                val k = ((t / 2.2f + index * 0.3f) % 1f).let { if (it < 0.7f) it / 0.7f else 1f }
+                val e = k * k * (3 - 2 * k)
+                val xr = X(r); val xv = xr + (X(v) - xr) * e
+                drawLine(col, androidx.compose.ui.geometry.Offset(xr, y), androidx.compose.ui.geometry.Offset(xv, y), 6f * px)
+                drawLine(Color.White, androidx.compose.ui.geometry.Offset(xr, y - 7f * px), androidx.compose.ui.geometry.Offset(xr, y + 7f * px), 2f * px)
+                drawCircle(col, 6f * px, androidx.compose.ui.geometry.Offset(xv, y))
+                val p = android.graphics.Paint().apply { isAntiAlias = true; textSize = 12f * px; typeface = com.example.ui.theme.AppFonts.mono
+                    color = Color.White.copy(alpha = 0.75f).toArgb(); textAlign = android.graphics.Paint.Align.CENTER }
+                val label = a.refName + " " + f(r)
+                val tw = p.measureText(label)
+                drawContext.canvas.nativeCanvas.drawText(label, xr.coerceIn(tw / 2, size.width - tw / 2), y + 22f * px, p)
             }
         }
     }

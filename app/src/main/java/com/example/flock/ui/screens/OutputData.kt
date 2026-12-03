@@ -48,7 +48,10 @@ enum class Topic(val emoji: String, val title: String) {
 }
 
 /** level 1 = watch, 2 = act now. */
-data class TopicAlert(val level: Int, val text: String)
+data class TopicAlert(val level: Int, val text: String,
+    /** v80: drawn — its sign, short name, the number against a reference (company, cap, critical), and what to do */
+    val icon: GIcon? = null, val name: String? = null, val value: Double? = null, val ref: Double? = null,
+    val refName: String = "company", val unit: String = "", val dec: Int = 1, val act: String? = null)
 
 /** One outside-temperature case for the ventilation plan (coolest / middle / hottest hour). */
 data class VentScenario(
@@ -820,45 +823,45 @@ class OutputData(
     val alerts: Map<Topic, List<TopicAlert>> = buildMap {
         put(Topic.BIRDS, buildList {
             val m = mortTDPct
-            if (m != null && m > comCumPct * 1.2) add(TopicAlert(2, "Mortality ${Fmt.pct(m)} · company ${Fmt.pct(comCumPct)}"))
+            if (m != null && m > comCumPct * 1.2) add(TopicAlert(2, "Mortality ${Fmt.pct(m)} · company ${Fmt.pct(comCumPct)}", GIcon.MORTALITY, "Mortality", m, comCumPct, unit = "%", dec = 2))
             else if (m != null && m > comCumPct * 1.05) add(TopicAlert(1, "Mortality ${Fmt.pct(m)} is above commercial ${Fmt.pct(comCumPct)}"))
             val t = mortTodayPct
-            if (t != null && t > comDailyPct * 2) add(TopicAlert(2, "Deaths today ${Fmt.pct(t, 3)} · over 2× company"))
+            if (t != null && t > comDailyPct * 2) add(TopicAlert(2, "Deaths today ${Fmt.pct(t, 3)} · over 2× company", GIcon.MORTALITY, "Deaths today", t, comDailyPct, unit = "%", dec = 3, act = "over 2× company"))
             else if (t != null && t > comDailyPct * 1.3) add(TopicAlert(1, "Today's deaths ${Fmt.pct(t, 3)} above commercial ${Fmt.pct(comDailyPct, 3)}"))
             bwCom?.let { c ->
                 val dev = (bw - c) / c * 100
                 val tag = if (e.avgWeight == null) " (projected)" else ""
-                if (dev < -10) add(TopicAlert(2, "Weight ${Fmt.n(-dev, 1)}% under company$tag"))
+                if (dev < -10) add(TopicAlert(2, "Weight ${Fmt.n(-dev, 1)}% under company$tag", GIcon.WEIGHT, "Weight" + tag, bw, c, unit = "g", dec = 0, act = Fmt.n(-dev, 1) + " % under"))
                 else if (dev < -5) add(TopicAlert(1, "Weight ${Fmt.n(bw, 1)} g is ${Fmt.n(-dev, 1)}% under commercial$tag"))
             }
             val f = e.fcr
             if (f != null && fcrCom != null && day >= 7) {
                 val dev = (f - fcrCom) / fcrCom * 100
-                if (dev > 10) add(TopicAlert(2, "FCR ${Fmt.n(dev, 1)}% worse than company"))
+                if (dev > 10) add(TopicAlert(2, "FCR ${Fmt.n(dev, 1)}% worse than company", GIcon.FCR, "FCR", f, fcrCom, dec = 3, act = Fmt.n(dev, 1) + " % worse"))
                 else if (dev > 5) add(TopicAlert(1, "FCR ${Fmt.n(f, 3)} is ${Fmt.n(dev, 1)}% worse than commercial"))
             }
-            e.cv?.let { cv -> if (cv >= 12) add(TopicAlert(2, "CV ${Fmt.n(cv)}% · grade the flock")) else if (cv >= 10) add(TopicAlert(1, "Uniformity CV ${Fmt.n(cv)}% — uneven")) }
-            e.densityKgM2?.let { d -> if (d > farm.densityCapDefault) add(TopicAlert(2, "Density over the cap · open the barricade")) }
+            e.cv?.let { cv -> if (cv >= 12) add(TopicAlert(2, "CV ${Fmt.n(cv)}% · grade the flock", GIcon.CV, "CV", cv, 10.0, "ideal ≤", "%", act = "grade the flock")) else if (cv >= 10) add(TopicAlert(1, "Uniformity CV ${Fmt.n(cv)}% — uneven")) }
+            e.densityKgM2?.let { d -> if (d > farm.densityCapDefault) add(TopicAlert(2, "Density over the cap · open the barricade", GIcon.DENSITY, "Density", d, farm.densityCapDefault, "cap", "kg/m²", act = "open the barricade")) }
             if (e.minFtPerBird > 0 && e.ftPerBird < e.minFtPerBird) add(TopicAlert(1, "Floor space ${Fmt.n(e.ftPerBird, 3)} ft²/bird below ${Fmt.n(e.minFtPerBird, 3)} — open the barricade"))
         })
         put(Topic.FEED, buildList {
             val u = usedPerBirdY; val c = comPerBirdY
             if (u != null && c != null) {
                 val dev = (u - c) / c * 100
-                if (abs(dev) > 20) add(TopicAlert(2, "Feed yesterday ${Fmt.signed(dev, 1)}% vs company"))
+                if (abs(dev) > 20) add(TopicAlert(2, "Feed yesterday ${Fmt.signed(dev, 1)}% vs company", GIcon.EATEN, "Eaten yesterday", u, c, unit = "g", act = Fmt.signed(dev, 1) + " %"))
                 else if (abs(dev) > 10) add(TopicAlert(1, "Birds ate ${Fmt.n(u, 1)} g yesterday vs commercial ${Fmt.n(c, 1)} g (${Fmt.signed(dev, 1)}%)"))
             } else if (day >= 2 && usedBagsToday == 0.0) add(TopicAlert(1, "Yesterday's feed use not entered yet"))
             e.waterPh?.let { ph -> if (ph < 6.0 || ph > 6.8) add(TopicAlert(1, "Water pH ${Fmt.n(ph)} outside 6.00–6.80")) }
             e.waterTempC?.let { t -> if (t > 25) add(TopicAlert(1, "Water ${Fmt.n(t, 1)} °C is warm (ideal 10.0–25.0 °C) — flush the lines")) }
-            if (day > 7 && !patternFits) add(TopicAlert(2, "No safe pan series for the day's bags"))
+            if (day > 7 && !patternFits) add(TopicAlert(2, "No safe pan series for the day's bags", GIcon.PANS, "No safe pan series", act = "too few bags"))
             if (birdsPerPan > birdsPerPanMax) add(TopicAlert(1, "${Fmt.n(birdsPerPan, 1)} birds per open pan — more than ${Fmt.n(birdsPerPanMax, 1)}; open more pans"))
             birdsPerNipple?.let { b -> if (b > birdsPerNippleMax) add(TopicAlert(1, "${Fmt.n(b, 1)} birds per nipple — more than ${Fmt.n(birdsPerNippleMax, 1)}")) }
             if (day <= 3 && farm.manualFeeders < traysIdeal) add(TopicAlert(1, "${farm.manualFeeders} feeder trays; Ross advises ${Fmt.n(traysIdeal, 1)} (1 per 100 chicks)"))
         })
         put(Topic.STOCK, buildList {
-            stockCodes.forEach { code -> if (stockBags(code) < -0.001) add(TopicAlert(2, "$code stock below zero · a delivery is missing")) }
+            stockCodes.forEach { code -> if (stockBags(code) < -0.001) add(TopicAlert(2, "$code stock below zero · a delivery is missing", GIcon.BAGS, "$code stock", stockBags(code), 0.0, "zero", "bags", act = "a delivery is missing")) }
             if (stockCodes.isEmpty() && day >= 1) add(TopicAlert(1, "No feed deliveries logged yet"))
-            godownFree?.let { f -> if (f < 0) add(TopicAlert(2, "Godown over capacity")) }
+            godownFree?.let { f -> if (f < 0) add(TopicAlert(2, "Godown over capacity", GIcon.BAGS, "Godown", act = "over capacity")) }
         })
         put(Topic.VENT, buildList {
             scenarios.lastOrNull()?.let { s -> if (s.state.feltC > plan.comfort + 4) add(TopicAlert(1, "Hottest hour: birds may feel ${Fmt.n(s.state.feltC, 1)} °C even with ${Fmt.n(s.state.fans, 1)} fans")) }
@@ -869,8 +872,8 @@ class OutputData(
             e.measuredAirspeed?.let { a -> if (a > PhysiologicalEngine.maxAirSpeedFpm(day)) add(TopicAlert(1, "Measured air speed ${Fmt.n(a, 1)} ft/min above the age cap ${Fmt.n(PhysiologicalEngine.maxAirSpeedFpm(day), 1)}")) }
         })
         put(Topic.ENV, buildList {
-            e.measuredNh3?.let { v -> if (v > 20) add(TopicAlert(2, "Ammonia ${Fmt.n(v, 0)} ppm · critical")) else if (v > e.nh3Max) add(TopicAlert(1, "Ammonia ${Fmt.n(v, 1)} ppm above ${Fmt.n(e.nh3Max, 1)}")) }
-            e.measuredCo2?.let { v -> if (v > 3500) add(TopicAlert(2, "CO₂ ${Fmt.n(v, 0)} ppm · critical")) else if (v > e.co2Max) add(TopicAlert(1, "CO₂ ${Fmt.n(v, 1)} ppm above ${Fmt.n(e.co2Max, 1)}")) }
+            e.measuredNh3?.let { v -> if (v > 20) add(TopicAlert(2, "Ammonia ${Fmt.n(v, 0)} ppm · critical", GIcon.AMMONIA, "Ammonia", v, 20.0, "critical", "ppm", 0)) else if (v > e.nh3Max) add(TopicAlert(1, "Ammonia ${Fmt.n(v, 1)} ppm above ${Fmt.n(e.nh3Max, 1)}")) }
+            e.measuredCo2?.let { v -> if (v > 3500) add(TopicAlert(2, "CO₂ ${Fmt.n(v, 0)} ppm · critical", GIcon.GAS, "CO₂", v, 3500.0, "critical", "ppm", 0)) else if (v > e.co2Max) add(TopicAlert(1, "CO₂ ${Fmt.n(v, 1)} ppm above ${Fmt.n(e.co2Max, 1)}")) }
             e.measuredO2?.let { v -> if (v < 19.6) add(TopicAlert(1, "Oxygen ${Fmt.n(v)}% below 19.60%")) }
             e.measuredPressure?.let { v -> if (v < 15 || v > 45) add(TopicAlert(1, "Static pressure ${Fmt.n(v, 1)} Pa outside 15.0–45.0")) }
         })

@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v80 — 2026-12-03 · The "Needs attention" card drawn · no DB change · no sheet change
+- **Alerts drawn, not plain text:** each one is its sign with a ring pulsing in the alert's colour, a short name and what to
+  do (red), and its number; under it a bar from the reference (company, cap, ideal, critical, zero) to the number, the
+  gap swept in again and again. Mortality, deaths today, weight, FCR, CV, density, feed eaten, feed stock, godown,
+  ammonia and CO₂. An alert without a number shows its sign, name and what to do.
+
 ## v79 — 2026-12-03 · The pans drawn, the feed run to the sensor, birds walking to feed and water, Feed before Air, Lifting after Water · no DB change · no sheet change
 - **Pans drawn:** under the pour a short drawing of one line — the hopper, the first pans of the floor in the pattern (on
   filled, off crossed, "on"/"off" under the first repeat), the last barricade with its foot, the tube on to the sensor
