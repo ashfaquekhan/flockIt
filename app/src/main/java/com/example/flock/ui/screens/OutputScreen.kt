@@ -292,7 +292,7 @@ fun OutputScreen(
 
     // the page's sections in the farm's order (v53): the birds (the window and their numbers), feed and floor, air and
     // ventilation, lifting, water, then the graphs and the records
-    val tabs = listOf("birds" to "Birds", "feed" to "Feed", "lift" to "Lifting", "air" to "Air", "water" to "Water", "graphs" to "Graphs")
+    val tabs = listOf("birds" to "Birds", "feed" to "Feed", "air" to "Air", "water" to "Water", "lift" to "Lifting", "graphs" to "Graphs")
     val dens = androidx.compose.ui.platform.LocalDensity.current
     var tabsPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val tabsDp = with(dens) { tabsPx.toDp() }
@@ -316,8 +316,6 @@ fun OutputScreen(
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) } }
-        // 3. lifting (v54: above the air)
-        Anchored("lift") { StaleVeil(sheetStale) { LiftSection(dv, view, crowdCap) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
@@ -326,6 +324,8 @@ fun OutputScreen(
         }
         // 5. water, 6. the graphs, the trends and the book
         Anchored("water") { WaterSection(dv, needsNow, onFarmChange, view) }
+        // v79: lifting after water (birds, feed, air, water, lifting)
+        Anchored("lift") { StaleVeil(sheetStale) { LiftSection(dv, view, crowdCap) } }
         Anchored("graphs") {
             GraphsCard(d)
             AccuracyCard(d)

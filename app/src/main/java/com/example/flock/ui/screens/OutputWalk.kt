@@ -11,6 +11,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,6 +42,8 @@ import kotlin.math.sqrt
 private val WalkNow = TrendGood
 private val WalkIdeal get() = kindColor(ValueKind.IDEAL)
 private val WalkMost = TrendBad
+/** v79: a bird that walks further than the ideal but within the most */
+private val WalkFar = Color(0xFFF2B84B)
 
 
 /**
@@ -75,6 +83,7 @@ fun WalkWaterDrawing(d: OutputData) {
 @Composable
 private fun WalkCaption(lay: Layout, points: String, l: Travel.Limits) {
     ColourKey(listOf(WalkNow to "walk now", WalkIdeal to "ideal ${Fmt.n(l.safeM, 1)} m", WalkMost to "most ${Fmt.n(l.maxM, 1)} m"))
+    ColourKey(listOf(WalkNow to "bird near", WalkFar to "far", WalkMost to "too far"))
     Text(if (lay.grid) "$points one every ${Fmt.n(lay.gapM, 2)} m" else "lines ${Fmt.n(lay.gapM, 2)} m apart · $points ${Fmt.n(lay.alongM, 2)} m apart",
         style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White.copy(alpha = 0.7f))
 }
@@ -86,7 +95,10 @@ private fun WalkCaption(lay: Layout, points: String, l: Travel.Limits) {
  */
 @Composable
 private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String) {
-    Canvas(Modifier.fillMaxWidth().height(120.dp).testTag(tag)) {
+    // v79: the birds walk: each from its spot to the nearest open point and back, coloured by how far it is
+    var t by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 600_000L) / 1000f } }
+    Canvas(Modifier.fillMaxWidth().height(160.dp).testTag(tag)) {
         val px = density
         // two gaps tall: lines at a quarter and three quarters, the furthest bird halfway between them
         val hM = lay.gapM * 2
@@ -108,6 +120,20 @@ private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String)
                     drawLine(Color.White.copy(alpha = 0.4f), Offset(c.x - dotR, c.y - dotR), Offset(c.x + dotR, c.y + dotR), 1f * px)
                 }
             }
+            // the birds: fixed spots over the floor, each walks to its nearest open point, eats, walks back
+            if (open.isNotEmpty()) for (b in 0 until 26) {
+                val hx = frac(b * 0.6180339 + 0.13) * wM; val hy = frac(b * 0.7548777 + 0.41) * hM
+                val nb = open.minByOrNull { hypot(it.first - hx, it.second - hy) }!!
+                val dist = hypot(nb.first - hx, nb.second - hy)
+                val col = when { dist <= l.safeM -> WalkNow; dist <= l.maxM -> WalkFar; else -> WalkMost }
+                val ph = ((t / 5f + b * 0.137f) % 1f)
+                val k = when { ph < 0.35f -> ph / 0.35f; ph < 0.55f -> 1f; ph < 0.9f -> 1f - (ph - 0.55f) / 0.35f; else -> 0f }
+                val e = (k * k * (3 - 2 * k)) * 0.85f
+                val bx = X(hx + (nb.first - hx) * e); val by = X(hy + (nb.second - hy) * e)
+                if (k > 0f && k < 1f) drawLine(col.copy(alpha = 0.25f), Offset(X(hx), X(hy)), Offset(bx, by), 1f * px)
+                drawCircle(col, 4.2f * px, Offset(bx, by))
+                drawCircle(Color.Black, 1.1f * px, Offset(bx + 1.6f * px, by - 1.2f * px))
+            }
             // the furthest bird: halfway between the lines, halfway between two open points (the middle of a square on a grid)
             val firstOpen = open.minByOrNull { it.first } ?: return@clipRect
             val sameRow = open.filter { it.second == firstOpen.second }.map { it.first }.sorted()
@@ -124,11 +150,11 @@ private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String)
             val k = 5f * px
             drawLine(Color.White, Offset(f.x - k, f.y - k), Offset(f.x + k, f.y + k), 2.2f * px)
             drawLine(Color.White, Offset(f.x - k, f.y + k), Offset(f.x + k, f.y - k), 2.2f * px)
-            val p = Paint().apply { isAntiAlias = true; textSize = 11f * px; typeface = com.example.ui.theme.AppFonts.mono; color = WalkNow.toArgb() }
+            val p = Paint().apply { isAntiAlias = true; textSize = 13f * px; typeface = com.example.ui.theme.AppFonts.mono; color = WalkNow.toArgb() }
             val label = Fmt.n(walkM, 2) + " m"
             val tw = p.measureText(label)
             val lx = (f.x + 9f * px).coerceAtMost(size.width - tw - 8f * px); val ly = f.y - 8f * px
-            drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(lx - 4f * px, ly - 12f * px), Size(tw + 8f * px, 16f * px), CornerRadius(4f * px))
+            drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(lx - 4f * px, ly - 14f * px), Size(tw + 8f * px, 19f * px), CornerRadius(4f * px))
             drawContext.canvas.nativeCanvas.drawText(label, lx, ly, p)
             // a metre for scale
             val bar = X(1.0)
@@ -138,3 +164,5 @@ private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String)
         }
     }
 }
+
+private fun frac(x: Double) = x - kotlin.math.floor(x)

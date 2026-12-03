@@ -389,9 +389,9 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             if (d.day <= 4) add(PLine("Feed paper", v(d.paperFt2, 0, I), "ft²", null, refs = emptyList(), sub = "≥ 70 % of the floor"))
         }
     }
-    SectionCard(GIcon.BAGS, "Feed and floor", "plan") {
+    SectionCard(GIcon.BAGS, "Feed", "plan") {
         PickChips(d.feedOptions.mapIndexed { i, opt -> i.toString() to "${opt.feedings} ×" }, pick.toString(), { onPick(it.toInt()) },
-            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { opt.manual -> "by hand"; !opt.safe -> "too few bags"; i == d.recommendedOption -> "best"; else -> "ok" } }.toMap())
+            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { i == d.recommendedOption -> "★ best"; opt.manual -> "by hand"; !opt.safe -> "too few bags"; else -> "ok" } }.toMap())
         // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
             refs = listOf("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
@@ -402,7 +402,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
-        FarmIso(iso.copy(fillReach = o.canFill), IsoView.FEED, Modifier.testTag("feeder_anim"))
+        FarmIso(iso.copy(fillReach = o.canFill, byHand = o.manual), IsoView.FEED, Modifier.testTag("feeder_anim"))
         KeyLine(kindColor(PR) to "pan on", Color.White.copy(alpha = 0.55f) to "off", Color.White to "barricade", kindColor(I) to "ideal")
         FeedPourTable(d, o, pat)
         // the first and last barricade: drag them along the house (5 ft steps), then set them from this day on
@@ -939,15 +939,16 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
         }
         row("Each feeding", o.bagsPerFeeding, "× ${o.feedings}", "feed_each")
         row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Pans", style = name, color = Color.White, modifier = Modifier.weight(1.6f))
-            Text(pat.label.lowercase() + " · " + (if (o.manual) "max " else "") + pat.openPerLine + " a line", style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
-                modifier = Modifier.weight(2.1f).testTag("feed_pans"))
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Times", style = name, color = Color.White, modifier = Modifier.weight(1.6f))
-            Text(d.modelFeedTimes(o.feedings).joinToString("  "), style = small, color = pr, maxLines = 1, textAlign = TextAlign.End,
-                modifier = Modifier.weight(2.1f).testTag("feed_times"))
+        // v79: the pans as a short drawing of one line, the pattern in words over it
+        Spacer(Modifier.height(10.dp))
+        PanStrip(d, o, pat)
+        Spacer(Modifier.height(14.dp))
+        Text("Times", style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            d.modelFeedTimes(o.feedings).forEach { tm ->
+                Text(tm, style = num, color = pr, maxLines = 1, softWrap = false,
+                    modifier = Modifier.border(1.dp, pr.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
+            }
         }
     }
 }

@@ -79,7 +79,9 @@ data class IsoFarm(
     /** barricades along the house (v60): the floor across the width, ft from the near wall (0 … the width: none) */
     val sideFromFt: Double = 0.0, val sideToFt: Double = Double.MAX_VALUE,
     /** v77: a feeding drawn as it goes — the open pans one line's pour fills (< 0: no feeding drawn) */
-    val fillReach: Double = -1.0
+    val fillReach: Double = -1.0,
+    /** v79: the pans filled by hand on the birds' floor (no feed down the tube) */
+    val byHand: Boolean = false
 ) {
     fun panOpen(i: Int) = i >= firstPan && i - firstPan < pansInFloor && ((i - firstPan) % max(1, on + off)) < on
     fun lineZ(i: Int) = (i + 0.5) * lineGapFt
@@ -299,9 +301,11 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
         val lt = ((tt - fk * perLineS) / perLineS).coerceIn(0f, 1f)
         val lineDone = tt >= (fk + 1) * perLineS
         var opened = 0
-        var lastFedX = f.lineStartFt
         val total = f.pansPerLine + f.sensorPans
         val endX = f.lineStartFt + total * f.panSpacingFt
+        val runFrom = if (f.byHand) max(from, f.lineStartFt) else f.lineStartFt
+        val runTo = if (f.byHand) min(to, endX) else endX
+        val markX = runFrom + lt * (runTo - runFrom)
         drawLine(Color.White.copy(alpha = if (feedView) 0.7f else 0.25f), P(f.lineStartFt, 1.7, z), P(endX, 1.7, z), if (feedView) 1.4f else 1f)
         // the hopper at the front end
         val hs = 1.4
@@ -317,21 +321,23 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
             val inFloor = x >= from && x <= to
             when {
                 !feedView -> drawCircle(Color.White.copy(alpha = 0.22f), max(0.7f, rx * 0.6f), c)
-                sensor -> drawRect(Color.White, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
+                sensor -> {
+                    // the sensor pan: fills last, when the feed has run the whole tube — then the motor stops
+                    if (feeding && !f.byHand && lineDone) drawRect(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
+                    drawRect(Color.White, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
+                }
                 !inFloor -> {
                     drawOval(Color.White.copy(alpha = 0.18f), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
                     if (panDetail) { drawLine(Color.White.copy(alpha = 0.4f), Offset(c.x - rx * 0.7f, c.y - ry * 0.7f), Offset(c.x + rx * 0.7f, c.y + ry * 0.7f), 1f)
                         drawLine(Color.White.copy(alpha = 0.4f), Offset(c.x - rx * 0.7f, c.y + ry * 0.7f), Offset(c.x + rx * 0.7f, c.y - ry * 0.7f), 1f) }
                 }
-                f.panOpen(p) && feeding && run { opened++; val markX = f.lineStartFt + lt * (min(to, endX) - f.lineStartFt)
-                        !(opened <= f.fillReach + 1e-6 && (lineDone || x <= markX)) } -> {
+                f.panOpen(p) && feeding && run { opened++; !(opened <= f.fillReach + 1e-6 && (lineDone || x <= markX)) } -> {
                     // open, the feed not there yet (or the pour does not reach it): an empty pan
                     if (panDetail) drawLine(Color.White.copy(alpha = 0.5f), P(x, 0.3, z), P(x, 1.7, z), 1f)
                     drawOval(Color.Black, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
                     drawOval(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.4f))
                 }
                 f.panOpen(p) -> {
-                    lastFedX = x
                     if (panDetail) drawLine(Color.White.copy(alpha = 0.5f), P(x, 0.3, z), P(x, 1.7, z), 1f)
                     drawOval(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
                     if (panDetail) drawOval(Color(0xFFE5534B), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.2f))
@@ -344,10 +350,11 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
             }
         }
         // the feed's way down the tube to the marker (to the last pan it fills once the line is done), then the marker
+        // by the line: the feed fills the tube from the hopper past the shut pans to the sensor at the far end;
+        // by hand: a man walks the floor between the barricades and fills the open pans (nothing in the tube)
         if (feeding && f.fillReach > 0 && (lt > 0f || lineDone)) {
-            val mx = f.lineStartFt + lt * (min(to, endX) - f.lineStartFt)
-            drawLine(ValuePredicted, P(f.lineStartFt, 1.7, z), P(min(mx, lastFedX), 1.7, z), max(2.5f, 0.5f * S))
-            if (!lineDone) drawCircle(Color.White, max(4f, 1.5f * S), P(mx, 1.7, z))
+            if (!f.byHand) drawLine(ValuePredicted, P(f.lineStartFt, 1.7, z), P(markX, 1.7, z), max(2.5f, 0.5f * S))
+            if (!lineDone) drawCircle(Color.White, max(4f, 1.5f * S), P(markX, if (f.byHand) 0.4 else 1.7, z))
         }
     }
 

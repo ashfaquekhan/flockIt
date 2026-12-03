@@ -82,6 +82,20 @@ class V78Test {
         rule.onRoot().captureRoboImage("src/test/screenshots/v78_feed_day2.png")
     }
 
+    /** v79: the recommended choice is marked on its button, by hand too */
+    @Config(qualifiers = "w360dp-h1900dp-xhdpi") @Test fun theBestIsMarkedAndThePansDrawn() {
+        val d = at(3)
+        val needs = d.needsAt(12.0, d.plannedFeedings)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
+            com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
+        } } }
+        rule.mainClock.advanceTimeBy(1500)
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("★ best"), useUnmergedTree = true).fetchSemanticsNodes().size == 1)
+        rule.onNodeWithTag("feed_pans", useUnmergedTree = true).assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/v79_feed_day3.png")
+    }
+
     @Config(qualifiers = "w360dp-h1300dp-xhdpi") @Test fun theFeedingOnDay15() {
         val d = at(15)
         val needs = d.needsAt(12.0, d.plannedFeedings)

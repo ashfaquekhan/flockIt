@@ -141,7 +141,7 @@ object InfoTopics {
             "Age, weight, fans.",
             "Every day.",
             "Update the controller's day curve when these move."),
-        "plan" to InfoTopic("Feed and floor",
+        "plan" to InfoTopic("Feed",
             "The bags to pour today and how, for the floor between the barricades. Drag the two barricades along the house (5 ft steps): the pans, the bags and the feedings follow at once; Set keeps them from this day on (until a later day changes them). Pick 2, 3 or 4 feedings (best marked). The drawing is the whole house straight from the front and above: amber pans open, white shut, crossed ones outside the barricades; a dashed barricade is not set yet (the brooding plan, or one being moved). Pinch to zoom, slide sideways, double tap fits it again. Gain today is the curve's: the company's day scaled by how the flock stands against it.",
             "Bags: the company's ration for birds of the flock's weight, corrected by the flock's own appetite once it is known, in whole bags. Pans: on the floor between the barricades every pan is on, unless there are fewer than 25 birds a pan — then a series is shut (1 on · 1 off …) to about 45 birds a pan, never past a 2 m walk. Feedings: as many as the age wants while each pour still fills to the last open pan, else fewer. Until a barricade is set the chicks are taken to have part of the house growing to all of it by day 11; once one is set, the floor is exactly what is set.",
             "The flock's weight (a weighing, or the last one carried on), live birds, the feed entered each day (from day 6: the first days are trays, paper and the first fill), the farm's lines, pans and bags per line.",
