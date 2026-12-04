@@ -337,8 +337,8 @@ class LiftingSpaceTest {
         assertEquals("set", out.options[out.best].key)
         assertTrue("pans inside the barricades only", set.pansInPen in 75..82)
         assertEquals(199.0 * 39, set.areaFt2, 1.0)
-        // filling the lines takes the tube (1 bag a line) as well as the open pans (114 pans share the other 2 bags)
-        assertEquals(4 * 1.0 + 4 * set.openPerLine / (114 / 2.0), set.fillBags, 0.01)
+        // v81: the tubes stay full between feedings; the open pans share the line's fill less the tube (114 pans, 2 bags)
+        assertEquals(4 * set.openPerLine / (114 / 2.0), set.fillBags, 0.01)
         assertTrue(out.steps[0].startsWith("Barricades at 50 and 249 ft"))
     }
 

@@ -85,15 +85,20 @@ val CHART_IDEAL = Color(0xFF3FBF7F)
 val CHART_OFF = Color(0xFFE5533D)
 
 /**
- * The day's air (v76): Temperature or Humidity (one at a time, picked on top), the values at the time read in a table,
- * the plot, a red strip where the house is out of the ideal, and a time slider under it. A tap on the plot or the slider
- * reads a moment; two fingers zoom along the day.
+ * The day's air (v81): one plot. Temperature and Humidity are toggles (both can be on: °C on the left axis, % on the
+ * right; humidity drawn dotted), and so are the sources — Sensor (the house and its setting, from the controller) and GPS
+ * (the outside at the farm); more sensors join as more toggles. The values at the time read in a table on top; a red strip
+ * under the plot where the house is out of the ideal. Tap or drag on the plot to read a moment; two fingers zoom.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEntity, zone: java.time.ZoneId, modifier: Modifier = Modifier) {
     if (pts.isEmpty()) return
     var win by remember(dayStartS) { mutableStateOf(0f..DAY_S) }
-    var temp by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var showT by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var showH by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showSensor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var showGps by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     // the time read: kept while the live clock ticks; a jump of the rail (more than 10 min) takes it back to the rail
     var cur by remember(dayStartS) { mutableStateOf<Long?>(null) }
     var railAt by remember(dayStartS) { mutableStateOf(atS) }
@@ -107,27 +112,34 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
     val big = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val small = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val end = androidx.compose.ui.text.style.TextAlign.End
-    fun v(x: Double?) = if (temp) Fmt.n(x, 1) else x?.let { Math.round(it).toString() } ?: "—"
-    val unit = if (temp) "°C" else "%"
+    fun t1(x: Double?) = Fmt.n(x, 1)
+    fun h0(x: Double?) = x?.let { Math.round(it).toString() } ?: "—"
+    val hasSensor = pts.any { it.houseC != null || it.houseRh != null }
+    val hasGps = pts.any { it.outC != null || it.outRh != null }
     Column(modifier.fillMaxWidth().testTag("climate_chart"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Temperature | Humidity
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(true to "Temperature", false to "Humidity").forEach { (k, name) ->
-                val on = k == temp
-                Text(name, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-                        .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.4f), RoundedCornerShape(8.dp)).clickable { temp = k }
-                        .padding(vertical = 8.dp).testTag(if (k) "climate_pick_temp" else "climate_pick_rh"))
-            }
+        // toggles: what is measured, and where from (each on or off; at least one of each stays on)
+        @Composable fun chip(name: String, on: Boolean, tag: String, enabled: Boolean = true, click: () -> Unit) =
+            Text(name, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White.copy(alpha = if (enabled) 1f else 0.35f), maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+                    .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.4f), RoundedCornerShape(8.dp)).clickable(enabled = enabled) { click() }
+                    .padding(horizontal = 10.dp, vertical = 7.dp).testTag(tag))
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            chip("Temperature", showT, "climate_pick_temp") { if (!showT || showH) showT = !showT }
+            chip("Humidity", showH, "climate_pick_rh") { if (!showH || showT) showH = !showH }
+            Spacer(Modifier.width(6.dp))
+            chip("Sensor", showSensor && hasSensor, "climate_src_sensor", hasSensor) { if (!showSensor || showGps) showSensor = !showSensor }
+            chip("GPS", showGps && hasGps, "climate_src_gps", hasGps) { if (!showGps || showSensor) showGps = !showGps }
         }
-        // the moment read: one row a line — its mark, its name, its value
+        val sens = showSensor && hasSensor; val gps = showGps && hasGps
+        // the moment read: one row a line — its mark, its name, its °C and %
         Column(Modifier.fillMaxWidth().testTag("climate_readout"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(hhmm(cursor), style = big, color = Color.White, modifier = Modifier.weight(1f).testTag("climate_time"))
-                Text(unit, style = small, color = dim, textAlign = end)
+                if (showT) Text("°C", style = small, color = dim, textAlign = end, modifier = Modifier.width(104.dp))
+                if (showH) Text("%", style = small, color = dim, textAlign = end, modifier = Modifier.width(60.dp))
             }
-            @Composable fun row(name: String, c: Color, kind: Int, value: String, vc: Color = c) =
+            @Composable fun row(name: String, c: Color, kind: Int, tv: String?, hv: String?, tc: Color = c, hc: Color = c) =
                 Row(Modifier.testTag("climate_row_" + name.lowercase()), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.width(20.dp).height(10.dp)) {
                         if (kind == 2) drawRect(c.copy(alpha = 0.4f))
@@ -136,17 +148,19 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text(value, style = big, color = vc, maxLines = 1, textAlign = end)
+                    if (showT) Text(tv ?: "—", style = big, color = tc, maxLines = 1, textAlign = end, modifier = Modifier.width(104.dp))
+                    if (showH) Text(hv ?: "—", style = big, color = hc, maxLines = 1, textAlign = end, modifier = Modifier.width(60.dp))
                 }
-            val house = if (temp) near.houseC else near.houseRh
-            val lo = if (temp) e.tempMin else e.rhMin; val hi = if (temp) e.tempMax else e.rhMax
-            if (house != null) row("House", CHART_HOUSE, 0, v(house), if (house > hi || house < lo) CHART_OFF else CHART_HOUSE)
-            (if (temp) near.outC else near.outRh)?.let { row("Outside", CHART_OUT, 0, v(it)) }
-            (if (temp) near.setC else near.setRh)?.let { row("Setting", CHART_SET, 1, v(it)) }
-            row("Ideal", CHART_IDEAL, 2, v(lo) + "–" + v(hi))
+            fun offT(x: Double?) = x != null && (x > e.tempMax || x < e.tempMin)
+            fun offH(x: Double?) = x != null && (x > e.rhMax || x < e.rhMin)
+            if (sens && (near.houseC != null || near.houseRh != null)) row("House", CHART_HOUSE, 0, near.houseC?.let { t1(it) }, near.houseRh?.let { h0(it) },
+                if (offT(near.houseC)) CHART_OFF else CHART_HOUSE, if (offH(near.houseRh)) CHART_OFF else CHART_HOUSE)
+            if (gps && (near.outC != null || near.outRh != null)) row("Outside", CHART_OUT, 0, near.outC?.let { t1(it) }, near.outRh?.let { h0(it) })
+            if (sens && (near.setC != null || near.setRh != null)) row("Setting", CHART_SET, 1, near.setC?.let { t1(it) }, near.setRh?.let { h0(it) })
+            row("Ideal", CHART_IDEAL, 2, t1(e.tempMin) + "–" + t1(e.tempMax), h0(e.rhMin) + "–" + h0(e.rhMax))
         }
-        Canvas(Modifier.fillMaxWidth().height(230.dp).testTag("climate_canvas").pointerInput(dayStartS) {
-            val padL = 34.dp.toPx(); val padR = 8.dp.toPx()
+        Canvas(Modifier.fillMaxWidth().height(240.dp).testTag("climate_canvas").pointerInput(dayStartS) {
+            val padL = 34.dp.toPx(); val padR = 30.dp.toPx()
             fun sAt(x: Float): Long { val gw = (size.width - padL - padR).coerceAtLeast(1f); val f = ((x - padL) / gw).coerceIn(0f, 1f)
                 return dayStartS + (w.start + f * (w.endInclusive - w.start)).toLong() }
             awaitEachGesture {
@@ -172,64 +186,67 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
                         ev.changes.forEach { it.consume() }
                     } else if (mode == 0) {
                         moved += ev.changes.first().positionChange()
-                        // v76: a drag mostly sideways reads (a diagonal one too); only a clearly upright one scrolls the page
                         if (abs(moved.x) > slop * 0.6f && abs(moved.x) >= abs(moved.y) * 0.6f) mode = 1 else if (abs(moved.y) > slop * 1.5f) mode = 3
                     }
                     if (mode == 1) { val ch = ev.changes.first(); cur = sAt(ch.position.x); ch.consume() }
                 } while (ev.changes.any { it.pressed })
                 if (mode == 0) cur = sAt(down.position.x)
             }
-        }) { drawClimate(pts, dayStartS, win, cursor, e, temp) }
-        // the time, as a slider the thumb can always take
-        androidx.compose.material3.Slider(
-            value = ((cursor - dayStartS).toFloat()).coerceIn(win.start, win.endInclusive),
-            onValueChange = { cur = dayStartS + it.toLong() },
-            valueRange = win,
-            colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White.copy(alpha = 0.7f),
-                inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
-            modifier = Modifier.fillMaxWidth().testTag("climate_slider"))
+        }) { drawClimate(pts, dayStartS, win, cursor, e, showT, showH, sens, gps) }
         if (win.start > 0f || win.endInclusive < DAY_S) Text("whole day", style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
             modifier = Modifier.align(Alignment.End).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).clickable { win = 0f..DAY_S }
                 .padding(horizontal = 10.dp, vertical = 4.dp).testTag("climate_reset"))
         // the day so far, up to the time on the rail: average and highest
         Column(Modifier.fillMaxWidth().testTag("climate_sums")) {
-            Row { listOf("to ${hhmm(atS)}", "avg $unit", "high $unit").forEachIndexed { i, t ->
+            Row { listOf("to ${hhmm(atS)}", "avg", "high").forEachIndexed { i, t ->
                 Text(t, style = small, color = dim, maxLines = 1, textAlign = if (i == 0) null else end, modifier = Modifier.weight(if (i == 0) 1.4f else 1f)) } }
-            @Composable fun line(name: String, c: Color, a: Double?, h: Double?) = Row {
+            @Composable fun line(name: String, c: Color, a: String, h: String) = Row {
                 Text(name, style = small, color = Color.White, maxLines = 1, modifier = Modifier.weight(1.4f))
-                Text(v(a), style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
-                Text(v(h), style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
+                Text(a, style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
+                Text(h, style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
             }
-            if (temp) { line("House", CHART_HOUSE, sums.houseAvgC, sums.houseMaxC); line("Outside", CHART_OUT, sums.outAvgC, sums.outMaxC) }
-            else { line("House", CHART_HOUSE, sums.houseAvgRh, sums.houseMaxRh); line("Outside", CHART_OUT, sums.outAvgRh, sums.outMaxRh) }
+            if (showT && sens) line("House °C", CHART_HOUSE, t1(sums.houseAvgC), t1(sums.houseMaxC))
+            if (showT && gps) line("Outside °C", CHART_OUT, t1(sums.outAvgC), t1(sums.outMaxC))
+            if (showH && sens) line("House %", CHART_HOUSE, h0(sums.houseAvgRh), h0(sums.houseMaxRh))
+            if (showH && gps) line("Outside %", CHART_OUT, h0(sums.outAvgRh), h0(sums.outMaxRh))
         }
     }
 }
 
-private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFloatingPointRange<Float>, cursor: Long, e: DailyDataEntity, temp: Boolean) {
+private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFloatingPointRange<Float>, cursor: Long, e: DailyDataEntity,
+                                  showT: Boolean, showH: Boolean, sens: Boolean, gps: Boolean) {
     val px = density
-    val padL = 34f * px; val padR = 8f * px; val padB = 18f * px; val strip = 6f * px; val top = 6f * px
+    val padL = 34f * px; val padR = 30f * px; val padB = 18f * px; val strip = 6f * px; val top = 6f * px
     val gw = size.width - padL - padR
     val pH = size.height - padB - strip - 4f * px - top
     fun x(s: Long) = padL + ((s - day0 - win.start) / (win.endInclusive - win.start)) * gw
-    val house: (AirPoint) -> Double? = if (temp) { p -> p.houseC } else { p -> p.houseRh }
-    val out: (AirPoint) -> Double? = if (temp) { p -> p.outC } else { p -> p.outRh }
-    val set: (AirPoint) -> Double? = if (temp) { p -> p.setC } else { p -> p.setRh }
-    val lo = if (temp) e.tempMin else e.rhMin; val hi = if (temp) e.tempMax else e.rhMax
-    val vals = pts.flatMap { listOfNotNull(house(it), out(it), set(it)) } + listOf(lo, hi)
-    val stepV = if (temp) 2.0 else 10.0
-    var vLo = kotlin.math.floor((vals.min() - stepV / 2) / stepV) * stepV
-    var vHi = kotlin.math.ceil((vals.max() + stepV / 2) / stepV) * stepV
-    if (!temp) { vLo = vLo.coerceAtLeast(0.0); vHi = vHi.coerceAtMost(100.0) }
-    val gridStep = run { var s = stepV; while ((vHi - vLo) / s > 6) s *= 2; s }
-    fun y(v: Double) = (top + pH - (v - vLo) / (vHi - vLo) * pH).toFloat()
+    // one scale for each quantity shown: °C on the left, % on the right
+    fun scale(vals: List<Double>, step: Double, pct: Boolean): Pair<Double, Double> {
+        var lo = kotlin.math.floor((vals.min() - step / 2) / step) * step
+        var hi = kotlin.math.ceil((vals.max() + step / 2) / step) * step
+        if (pct) { lo = lo.coerceAtLeast(0.0); hi = hi.coerceAtMost(100.0) }
+        return lo to hi
+    }
+    val tVals = pts.flatMap { listOfNotNull(it.houseC.takeIf { sens }, it.setC.takeIf { sens }, it.outC.takeIf { gps }) } + listOf(e.tempMin, e.tempMax)
+    val hVals = pts.flatMap { listOfNotNull(it.houseRh.takeIf { sens }, it.setRh.takeIf { sens }, it.outRh.takeIf { gps }) } + listOf(e.rhMin, e.rhMax)
+    val (tLo, tHi) = scale(tVals, 2.0, false)
+    val (hLo, hHi) = scale(hVals, 10.0, true)
+    fun yT(v: Double) = (top + pH - (v - tLo) / (tHi - tLo) * pH).toFloat()
+    fun yH(v: Double) = (top + pH - (v - hLo) / (hHi - hLo) * pH).toFloat()
     val nc = drawContext.canvas.nativeCanvas
     val lbl = Paint().apply { isAntiAlias = true; textSize = 10.5f * px; color = Color.White.copy(alpha = 0.6f).toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
-    lbl.textAlign = Paint.Align.RIGHT
-    var g = kotlin.math.ceil(vLo / gridStep) * gridStep
-    while (g <= vHi + 1e-9) {
-        drawLine(Color.White.copy(alpha = 0.08f), Offset(padL, y(g)), Offset(padL + gw, y(g)), 1f)
-        nc.drawText(Math.round(g).toString(), padL - 4f * px, y(g) + 3.5f * px, lbl); g += gridStep
+    fun gridStep(lo: Double, hi: Double, base: Double) = run { var s = base; while ((hi - lo) / s > 6) s *= 2; s }
+    if (showT) {
+        lbl.textAlign = Paint.Align.RIGHT
+        val gs = gridStep(tLo, tHi, 2.0); var g = kotlin.math.ceil(tLo / gs) * gs
+        while (g <= tHi + 1e-9) { drawLine(Color.White.copy(alpha = 0.08f), Offset(padL, yT(g)), Offset(padL + gw, yT(g)), 1f)
+            nc.drawText(Math.round(g).toString() + "°", padL - 4f * px, yT(g) + 3.5f * px, lbl); g += gs }
+    }
+    if (showH) {
+        lbl.textAlign = Paint.Align.LEFT
+        val gs = gridStep(hLo, hHi, 10.0); var g = kotlin.math.ceil(hLo / gs) * gs
+        while (g <= hHi + 1e-9) { if (!showT) drawLine(Color.White.copy(alpha = 0.08f), Offset(padL, yH(g)), Offset(padL + gw, yH(g)), 1f)
+            nc.drawText(Math.round(g).toString() + "%", padL + gw + 4f * px, yH(g) + 3.5f * px, lbl); g += gs }
     }
     lbl.textAlign = Paint.Align.CENTER
     val span = win.endInclusive - win.start
@@ -237,32 +254,49 @@ private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFl
     for (hh in 0..24 step stepH) { val s = day0 + hh * 3600L; val xx = x(s); if (xx in padL..(padL + gw))
         nc.drawText(String.format("%02d", hh % 24), xx, size.height - 3f * px, lbl) }
     val stripY = top + pH + 4f * px
+    val dots = PathEffect.dashPathEffect(floatArrayOf(2f * px, 3.5f * px))
     clipRect(padL, 0f, padL + gw, top + pH) {
-        drawRect(CHART_IDEAL.copy(alpha = 0.22f), Offset(padL, y(hi)), Size(gw, y(lo) - y(hi)))
-        fun series(c: Color, width: Float, f: (AirPoint) -> Double?, dashed: Boolean = false) {
+        // the ideal: the temperature's band (the humidity's when only humidity is shown)
+        if (showT) drawRect(CHART_IDEAL.copy(alpha = 0.22f), Offset(padL, yT(e.tempMax)), Size(gw, yT(e.tempMin) - yT(e.tempMax)))
+        else drawRect(CHART_IDEAL.copy(alpha = 0.22f), Offset(padL, yH(e.rhMax)), Size(gw, yH(e.rhMin) - yH(e.rhMax)))
+        fun series(c: Color, width: Float, f: (AirPoint) -> Double?, y: (Double) -> Float, eff: PathEffect?) {
+            // v81: one path a line, so a dashed or dotted line keeps its pattern along it
+            val path = Path()
             var prev: AirPoint? = null
-            val eff = if (dashed) PathEffect.dashPathEffect(floatArrayOf(5f * px, 4f * px)) else null
             pts.forEach { p ->
                 val v = f(p) ?: run { prev = null; return@forEach }
-                val q = prev; val qv = q?.let(f)
-                if (q != null && qv != null && p.s - q.s <= maxOf(CONTROLLER_STALE_S.toLong(), 3700L))
-                    drawLine(c, Offset(x(q.s), y(qv)), Offset(x(p.s), y(v)), width * px, pathEffect = eff)
+                val q = prev
+                if (q != null && f(q) != null && p.s - q.s <= maxOf(CONTROLLER_STALE_S.toLong(), 3700L)) path.lineTo(x(p.s), y(v))
+                else path.moveTo(x(p.s), y(v))
                 prev = p
             }
+            drawPath(path, c, style = Stroke(width * px, pathEffect = eff))
         }
-        series(CHART_SET, 1.5f, set, dashed = true)
-        series(CHART_OUT, 2f, out)
-        series(CHART_HOUSE, 2.6f, house)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(5f * px, 4f * px))
+        if (showH) {
+            if (sens) series(CHART_SET.copy(alpha = 0.7f), 1.3f, { it.setRh }, ::yH, dots)
+            if (gps) series(CHART_OUT.copy(alpha = if (showT) 0.75f else 1f), 2f, { it.outRh }, ::yH, if (showT) dots else null)
+            if (sens) series(CHART_HOUSE.copy(alpha = if (showT) 0.75f else 1f), 2.4f, { it.houseRh }, ::yH, if (showT) dots else null)
+        }
+        if (showT) {
+            if (sens) series(CHART_SET, 1.5f, { it.setC }, ::yT, dash)
+            if (gps) series(CHART_OUT, 2f, { it.outC }, ::yT, null)
+            if (sens) series(CHART_HOUSE, 2.6f, { it.houseC }, ::yT, null)
+        }
     }
     // the times the house was out of the ideal: a red strip under the plot
+    val house: (AirPoint) -> Double? = if (showT) { p -> p.houseC } else { p -> p.houseRh }
+    val lo = if (showT) e.tempMin else e.rhMin; val hi = if (showT) e.tempMax else e.rhMax
     clipRect(padL, stripY, padL + gw, stripY + strip) {
         drawRect(Color.White.copy(alpha = 0.06f), Offset(padL, stripY), Size(gw, strip))
-        var prev: AirPoint? = null
-        pts.forEach { p ->
-            val v = house(p); val q = prev
-            if (v != null && q != null && house(q) != null && (v > hi || v < lo) && p.s - q.s <= 3700L)
-                drawRect(CHART_OFF, Offset(x(q.s), stripY), Size((x(p.s) - x(q.s)).coerceAtLeast(1f), strip))
-            if (v != null) prev = p
+        if (sens) {
+            var prev: AirPoint? = null
+            pts.forEach { p ->
+                val v = house(p); val q = prev
+                if (v != null && q != null && house(q) != null && (v > hi || v < lo) && p.s - q.s <= 3700L)
+                    drawRect(CHART_OFF, Offset(x(q.s), stripY), Size((x(p.s) - x(q.s)).coerceAtLeast(1f), strip))
+                if (v != null) prev = p
+            }
         }
     }
     // the moment read: a line and a dot on each line
@@ -272,9 +306,16 @@ private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFl
         val near = pts.minByOrNull { abs(it.s - cursor) }
         if (near != null) {
             val nx = x(near.s)
-            set(near)?.let { drawCircle(CHART_SET, 3f * px, Offset(nx, y(it))) }
-            out(near)?.let { drawCircle(CHART_OUT, 3.5f * px, Offset(nx, y(it))) }
-            house(near)?.let { drawCircle(CHART_HOUSE, 4f * px, Offset(nx, y(it))) }
+            if (showH) {
+                if (sens) near.setRh?.let { drawCircle(CHART_SET, 3f * px, Offset(nx, yH(it))) }
+                if (gps) near.outRh?.let { drawCircle(CHART_OUT, 3.5f * px, Offset(nx, yH(it))) }
+                if (sens) near.houseRh?.let { drawCircle(CHART_HOUSE, 4f * px, Offset(nx, yH(it))) }
+            }
+            if (showT) {
+                if (sens) near.setC?.let { drawCircle(CHART_SET, 3f * px, Offset(nx, yT(it))) }
+                if (gps) near.outC?.let { drawCircle(CHART_OUT, 3.5f * px, Offset(nx, yT(it))) }
+                if (sens) near.houseC?.let { drawCircle(CHART_HOUSE, 4f * px, Offset(nx, yT(it))) }
+            }
         }
     }
 }

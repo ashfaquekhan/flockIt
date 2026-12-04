@@ -154,7 +154,8 @@ fun MainFlockScreen(
     // no fixed last day: the planned harvest age, or tomorrow once the flock has run past it (up to the oldest a broiler is kept)
     // v56: no harvest age ahead — up to tomorrow, and the days entered (the flock runs on day by day)
     val lastDay = (if (activeFlock?.status == "closed") com.example.flock.data.FlockCalc.lastEnteredDay(dailyRows)   // v66: a closed batch ends there
-        else maxOf(currentFlockDay + 1, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
+        // v81: the days ahead up to the planned harvest age (the projections run on to it), or tomorrow once past it
+        else maxOf(activeFlock?.harvestAge ?: 42, currentFlockDay + 1, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
         .coerceIn(1, com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY)
     // v66: a closed batch has no "today": its last day stands in for it, shown as a day gone by
     val closedFlock = activeFlock?.status == "closed"

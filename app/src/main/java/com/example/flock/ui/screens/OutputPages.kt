@@ -402,9 +402,9 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
-        FarmIso(iso.copy(fillReach = o.canFill, byHand = o.manual), IsoView.FEED, Modifier.testTag("feeder_anim"))
+        FarmIso(iso.copy(fillReach = o.canFill, byHand = o.manual, dayBags = d.dayBags, feedings = o.feedings), IsoView.FEED, Modifier.testTag("feeder_anim"))
+        FeedingCounter(d.dayBags, o.feedings, d.feederLines)
         KeyLine(kindColor(PR) to "pan on", Color.White.copy(alpha = 0.55f) to "off", Color.White to "barricade", kindColor(I) to "ideal")
-        FeedPourTable(d, o, pat)
         // the first and last barricade: drag them along the house (5 ft steps), then set them from this day on
         if (onBarricades != null) {
             val all = pending ?: listOf(curFrom, curTo, curSideFrom, curSideTo)
@@ -441,6 +441,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
                 }
             }
         }
+        FeedPourTable(d, o, pat)
         LineList(lines)
     }
 }

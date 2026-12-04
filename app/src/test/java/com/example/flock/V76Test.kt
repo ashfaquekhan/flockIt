@@ -26,6 +26,8 @@ import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +43,14 @@ class V76Test {
     @get:Rule val rule = createComposeRule()
     private val z = java.time.ZoneId.of("Asia/Kolkata")
     private fun text(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+    /** v81: read a moment by a tap on the plot (no slider): [s] seconds into the day */
+    private fun tapAt(s: Float) {
+        rule.onNodeWithTag("climate_canvas").performTouchInput {
+            val l = 34f * density; val r = 30f * density
+            click(androidx.compose.ui.geometry.Offset(l + s / 86400f * (width - l - r), height / 2f))
+        }
+        settle()
+    }
     private fun settle(ms: Long = 400) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(ms) }
 
     @Test fun oneNumberForTheDaysBags() {
@@ -89,7 +99,7 @@ class V76Test {
             com.example.flock.ui.screens.ClimateChart(pts, at, day0, e, z) } } }
         settle()
         assertEquals("15:00", text("climate_time"))
-        rule.onNodeWithTag("climate_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(6 * 3600f) }
+        tapAt(6 * 3600f + 30f)
         settle()
         assertEquals("06:00", text("climate_time"))
         // the live clock ticks a minute: the time read stays
@@ -98,11 +108,15 @@ class V76Test {
         // the rail moved by hand (more than 10 minutes): the chart follows it
         at = day0 + 20 * 3600; settle()
         assertEquals("20:00", text("climate_time"))
-        rule.onNodeWithTag("climate_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(5.5f * 3600f) }
+        tapAt(5.5f * 3600f + 30f)
         settle()
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_climate_chart.png")
         rule.onNodeWithTag("climate_pick_rh").performClick(); settle()
         rule.onNodeWithTag("climate_row_ideal").assertIsDisplayed()
+        // v81: both on, one plot; GPS off leaves the house
+        rule.onNodeWithTag("climate_src_gps").performClick(); settle()
+        rule.onNodeWithTag("climate_row_outside").assertDoesNotExist()
+        rule.onNodeWithTag("climate_src_gps").performClick(); settle()
         rule.onRoot().captureRoboImage("src/test/screenshots/v76_climate_humidity.png")
     }
 

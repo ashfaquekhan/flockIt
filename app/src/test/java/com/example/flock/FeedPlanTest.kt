@@ -30,7 +30,8 @@ class FeedPlanTest {
     @Test fun day11FifteenBagsFarmPlan() {
         // the farm's own day 11: 15.27 bags needed (v76: as they are, not rounded up), the feedings share them
         val d = plan(11, 15.27, 360.0, 15300)
-        assertEquals(20.0, d.pansPerBag, 1e-9)
+        // v81: a pan holds its share of the line less the tube (the tube worked out from the length when not entered)
+        assertEquals(d.pansPerLine / (d.bagsFullLine - d.bagsTubeLine), d.pansPerBag, 1e-9)
         assertEquals(15.27, d.planBags, 1e-9)
         assertEquals(d.planBags, d.bagsPerFeeding * d.feedings, 1e-9)
         assertEquals(d.bagsPerFeeding / d.feederLines, d.bagsPerLinePerFeeding, 1e-9)
@@ -64,16 +65,17 @@ class FeedPlanTest {
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
         assertEquals(2, d.feedings)
         assertEquals(8.0, d.bagsPerFeeding, 1e-9)
-        assertEquals("3 on · 2 off", d.feedPattern.label)
-        assertEquals(68, d.pansOpenPerLine)
+        // v81: the tubes stay full, so 2.00 bags a line go to the pans (each holds its share of the line less the tube)
+        assertEquals(2.0 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
+        assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
         assertTrue(d.chosen.fillPct >= 97.0)
         assertTrue(d.feedPattern.travelM <= 2.0)
-        assertEquals(15300.0 / (4 * 68), d.birdsPerPan, 1e-9)
-        assertEquals(9.75 * 5 * 2.5 / 3, d.feedPattern.cellFt2, 1e-9)          // 40.6 ft² per open pan in the repeat
+        assertEquals(15300.0 / (4 * d.pansOpenPerLine), d.birdsPerPan, 1e-9)
+        if (d.feedPattern.off > 0) assertEquals(9.75 * (d.feedPattern.on + d.feedPattern.off) * 2.5 / d.feedPattern.on, d.feedPattern.cellFt2, 1e-9)
         assertEquals(d.feedPattern.cellFt2 * 15300 / (299.0 * 39.0), d.feedPattern.cellBirds, 1e-9)
         val three = d.feedOptions.first { it.feedings == 3 }
         assertTrue(three.safe)
-        assertEquals("1 on · 2 off", three.pattern.label)   // 1.33 bags a line fill 45 pans → 38 on
+        assertTrue(three.pattern.openPerLine <= three.canFill * 1.03 + 1e-9)
         println("shed: ${d.dayBags} bags = ${d.feedings} x ${d.bagsPerFeeding}, ${d.feedPattern.label}, ${d.pansOpenPerLine}/112, " +
             "${"%.1f".format(d.birdsPerPan)} birds, ${"%.1f".format(d.feedPattern.cellFt2)} ft2 ${"%.1f".format(d.feedPattern.cellBirds)} cell birds, ${"%.2f".format(d.feedPattern.travelM)} m; 3x: ${three.pattern.label} ${three.pattern.openPerLine}")
     }

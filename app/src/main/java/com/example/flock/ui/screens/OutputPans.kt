@@ -4,12 +4,16 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -50,14 +54,14 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
             val p = Paint().apply { isAntiAlias = true; textSize = 12f * px; typeface = com.example.ui.theme.AppFonts.mono; color = dim.toArgb(); textAlign = Paint.Align.CENTER }
             val pOn = Paint(p).apply { color = pr.toArgb() }
             val y = size.height * 0.36f
-            val hopW = if (o.manual) 0f else 26f * px
+            val hopW = 26f * px
             val left = hopW + 6f * px
             val sensorX = size.width - 10f * px
             val barX = sensorX - 44f * px
             val step = (barX - left - 22f * px) / shown
             val r = min(step * 0.36f, 9f * px)
             // the tube (by the line): hopper to sensor, the floor's part solid, beyond the barricade dashed
-            if (!o.manual) {
+            run {
                 drawRect(Color.White.copy(alpha = 0.85f), Offset(0f, y - 16f * px), Size(hopW, 22f * px), style = Stroke(1.5f * px))
                 drawContext.canvas.nativeCanvas.drawText("hopper", hopW / 2 + 2f * px, y + 30f * px, p)
                 drawLine(ValuePredicted.copy(alpha = 0.8f), Offset(hopW, y - 13f * px), Offset(barX, y - 13f * px), 2f * px)
@@ -72,23 +76,58 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
                     val k = r * 0.6f
                     drawLine(Color.White.copy(alpha = 0.45f), Offset(c.x - k, c.y - k), Offset(c.x + k, c.y + k), 1.2f * px)
                 }
-                if (i < repeat && pat.off > 0) drawContext.canvas.nativeCanvas.drawText(if (pat.onInSeries(i)) "on" else "off", c.x, y + r + 16f * px, if (pat.onInSeries(i)) pOn else p)
+                // the words under the first pan on and the first pan off only
+                if (pat.off > 0 && (i == 0 || i == pat.on)) drawContext.canvas.nativeCanvas.drawText(if (pat.onInSeries(i)) "on" else "off", c.x, y + r + 16f * px, if (pat.onInSeries(i)) pOn else p)
             }
             // … the rest of the floor, then the last barricade
             drawContext.canvas.nativeCanvas.drawText("…", left + shown * step + 10f * px, y + 4f * px, p)
             drawLine(Color.White, Offset(barX, y - 20f * px), Offset(barX, y + 14f * px), 2.4f * px)
             drawContext.canvas.nativeCanvas.drawText(ft(d.barricadeFtNow) + " ft", barX, y + 30f * px, p)
             // the sensor pan at the line's end
-            if (!o.manual) {
+            run {
                 drawRect(ValuePredicted, Offset(sensorX - 6f * px, y - 6f * px), Size(12f * px, 12f * px))
                 drawContext.canvas.nativeCanvas.drawText("sensor", sensorX - 12f * px, y - 22f * px, p)
                 drawContext.canvas.nativeCanvas.drawText(ft(d.farm.usableLengthFt), sensorX - 6f * px, y + 30f * px, p)
-            } else drawContext.canvas.nativeCanvas.drawText("by hand", (barX + size.width) / 2, y + 4f * px, pOn)
+            }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text((if (o.manual) "max " else "") + pat.openPerLine + " on a line", style = num, color = pr, modifier = Modifier.weight(1f))
             Text(d.pansInArea.toString() + " pans in " + ft(d.penStartFt) + "–" + ft(d.barricadeFtNow) + " ft", style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
                 color = dim, maxLines = 1, softWrap = false)
         }
+    }
+}
+
+/**
+ * v81: the day's bags counted down as the feed runs: a bag that empties, the bags left, of the day's, and the feeding.
+ * Timed as the farm view's feeding ([FarmIso]: every feeder line in turn, 2.4 s a line, each feeding after the other),
+ * on the same frame clock, so the two keep step.
+ */
+@Composable
+fun FeedingCounter(dayBags: Double, feedings: Int, feederLines: Int, modifier: Modifier = Modifier) {
+    if (dayBags <= 0) return
+    var t by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
+    val nF = max(1, feederLines); val nFeed = max(1, feedings)
+    val perLineS = 2.4f; val perFeedS = perLineS * nF + 1.0f
+    val pr = kindColor(ValueKind.PREDICTED)
+    val tDay = t % (perFeedS * nFeed + 1.6f)
+    val feedIdx = (tDay / perFeedS).toInt().coerceAtMost(nFeed - 1)
+    val tt = tDay - feedIdx * perFeedS
+    val perFeed = dayBags / nFeed
+    val left = (dayBags - feedIdx * perFeed - perFeed * (tt / perLineS).coerceIn(0f, nF.toFloat()) / nF).coerceAtLeast(0.0)
+    Row(modifier.fillMaxWidth().testTag("feed_counter"), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(22.dp).height(28.dp)) {
+            val px = density
+            drawRoundRect(Color.White.copy(alpha = 0.8f), style = Stroke(1.4f * px), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * px))
+            val fill = (left / dayBags).toFloat().coerceIn(0f, 1f)
+            val ih = size.height - 4f * px
+            drawRect(pr, Offset(2f * px, 2f * px + ih * (1 - fill)), Size(size.width - 4f * px, ih * fill))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(Fmt.n(left, 1) + " bags", style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = pr, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        Text("of " + Fmt.n(dayBags, 1) + " · feeding " + (feedIdx + 1) + "/" + nFeed, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
+            color = Color.White.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
     }
 }

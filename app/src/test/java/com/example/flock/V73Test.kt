@@ -121,7 +121,7 @@ class V73Test {
         rule.setContent { MyApplicationTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(12.dp).verticalScroll(rememberScrollState())) {
             Column { com.example.flock.ui.screens.AccuracyCard(d) } } } }
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithTag("acc_scatter").assertExists(); rule.onNodeWithTag("acc_errors").assertExists(); rule.onNodeWithTag("acc_stats").assertExists()
+        rule.onNodeWithTag("acc_off").assertExists(); rule.onNodeWithTag("acc_errors").assertExists(); rule.onNodeWithTag("acc_stats").assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_accuracy.png")
         rule.onNodeWithTag("acc_pick_feed").performClick(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("acc_errors").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.5f)) }

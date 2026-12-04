@@ -8,6 +8,27 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v81 — 2026-12-04 · The feed from the hopper to the sensor with the bags counted down, the tube in the pans' sums, one air plot, a plainer accuracy card, the days ahead · no DB change · no sheet change
+- **The feeding drawn:** the feed always leaves the hopper and runs the whole tube to the sensor at the line's end (by hand
+  too — it no longer starts at the first barricade). Under the drawing the day's bags count down as the lines fill, a bag
+  emptying beside them ("4.9 bags of 6.7 · feeding 1/2"), feeding after feeding.
+- **The sums checked — one fixed:** a line's tube (hopper to sensor) was taken as empty when the farm had not entered it,
+  so each pan was taken to hold a share of the tube's feed (1.3 kg where it holds about 1.0). Now an unentered tube is
+  worked out from the line's length (290 ft ≈ 1.06 bags), and a pan holds the line's fill less the tube. The tube stays
+  full between feedings, so it is no longer taken off every feeding (O137): its fill is poured once. The rest checked
+  and right: each feeding × feedings = the day's bags, each line × lines = a feeding, kg in a pan = what its birds eat
+  in a feeding. On the farm fixture, day 3: 0.84 bags a line fill 49 pans → 4 on · 1 off, 45 a line; from day 7 the lines.
+- **Barricade sliders** right under the drawing; the pour table and the pans after them. The pans drawing always shows the
+  line (hopper, tube, sensor); "on" and "off" under the first of each only.
+- **Air chart, one plot:** Temperature and Humidity are toggles (both on: °C left axis, % right, humidity dotted), Sensor
+  and GPS too (more sensors will join as toggles). No slider: tap or drag on the plot to read, two fingers to zoom, as the
+  other graphs.
+- **Projected vs entered, plain:** the day read as Projected · Entered · Off (green within 5 %, amber within 10 %, red
+  beyond); Hit over 7 days and the flock (100 − the average miss) with a bar; one chart, entered dots with the projection's
+  line (and the own curve) through them, the gap each day in its colour. The scatter and the error table are gone.
+- **Feed store:** In store, Used, Received — in that order.
+- **Days ahead:** the day bar reaches the planned harvest age (it stopped at tomorrow since v56).
+
 ## v80 — 2026-12-03 · The "Needs attention" card drawn · no DB change · no sheet change
 - **Alerts drawn, not plain text:** each one is its sign with a ring pulsing in the alert's colour, a short name and what to
   do (red), and its number; under it a bar from the reference (company, cap, ideal, critical, zero) to the number, the

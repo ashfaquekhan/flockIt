@@ -213,13 +213,14 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
     }
 }
 
-/** Received (into the store), used (out of it) and what is in store, each with its symbol. */
+/** What is in store, used (out of it) and received (into it), each with its symbol. */
 @Composable
 private fun StockRow(rec: Double, used: Double, stock: Double) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        StockChip(Icons.Filled.Download, "Received", v(rec, 2, P), Modifier.weight(1f))
-        StockChip(Icons.Filled.Upload, "Used", v(used, 2, P), Modifier.weight(1f))
+        // v81: in store first, then used, then received
         StockChip(Icons.Filled.Inventory2, "In store", v(stock, 2, if (stock < 0) MX else P), Modifier.weight(1f))
+        StockChip(Icons.Filled.Upload, "Used", v(used, 2, P), Modifier.weight(1f))
+        StockChip(Icons.Filled.Download, "Received", v(rec, 2, P), Modifier.weight(1f))
     }
 }
 

@@ -81,7 +81,9 @@ data class IsoFarm(
     /** v77: a feeding drawn as it goes — the open pans one line's pour fills (< 0: no feeding drawn) */
     val fillReach: Double = -1.0,
     /** v79: the pans filled by hand on the birds' floor (no feed down the tube) */
-    val byHand: Boolean = false
+    val byHand: Boolean = false,
+    /** v81: the day's bags and its feedings: the bags left counted down as the feed runs the lines */
+    val dayBags: Double = 0.0, val feedings: Int = 1
 ) {
     fun panOpen(i: Int) = i >= firstPan && i - firstPan < pansInFloor && ((i - firstPan) % max(1, on + off)) < on
     fun lineZ(i: Int) = (i + 0.5) * lineGapFt
@@ -292,7 +294,12 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
     val feeding = feedView && f.fillReach >= 0
     val nF = max(1, f.lineOrder.count { it == 'F' })
     val perLineS = 2.4f
-    val tt = t % (perLineS * nF + 1.4f)
+    // v81: the day's feedings one after another; each runs every line from its hopper to the sensor
+    val nFeed = max(1, f.feedings)
+    val perFeedS = perLineS * nF + 1.0f
+    val tDay = t % (perFeedS * nFeed + 1.6f)
+    val feedIdx = (tDay / perFeedS).toInt().coerceAtMost(nFeed - 1)
+    val tt = tDay - feedIdx * perFeedS
     var fk = -1
     f.lineOrder.forEachIndexed { i, kind ->
         if (kind != 'F') return@forEachIndexed
@@ -303,8 +310,8 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
         var opened = 0
         val total = f.pansPerLine + f.sensorPans
         val endX = f.lineStartFt + total * f.panSpacingFt
-        val runFrom = if (f.byHand) max(from, f.lineStartFt) else f.lineStartFt
-        val runTo = if (f.byHand) min(to, endX) else endX
+        val runFrom = f.lineStartFt
+        val runTo = endX
         val markX = runFrom + lt * (runTo - runFrom)
         drawLine(Color.White.copy(alpha = if (feedView) 0.7f else 0.25f), P(f.lineStartFt, 1.7, z), P(endX, 1.7, z), if (feedView) 1.4f else 1f)
         // the hopper at the front end
@@ -323,7 +330,7 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
                 !feedView -> drawCircle(Color.White.copy(alpha = 0.22f), max(0.7f, rx * 0.6f), c)
                 sensor -> {
                     // the sensor pan: fills last, when the feed has run the whole tube — then the motor stops
-                    if (feeding && !f.byHand && lineDone) drawRect(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
+                    if (feeding && lineDone) drawRect(ValuePredicted, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
                     drawRect(Color.White, Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
                 }
                 !inFloor -> {
@@ -353,8 +360,8 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
         // by the line: the feed fills the tube from the hopper past the shut pans to the sensor at the far end;
         // by hand: a man walks the floor between the barricades and fills the open pans (nothing in the tube)
         if (feeding && f.fillReach > 0 && (lt > 0f || lineDone)) {
-            if (!f.byHand) drawLine(ValuePredicted, P(f.lineStartFt, 1.7, z), P(markX, 1.7, z), max(2.5f, 0.5f * S))
-            if (!lineDone) drawCircle(Color.White, max(4f, 1.5f * S), P(markX, if (f.byHand) 0.4 else 1.7, z))
+            drawLine(ValuePredicted, P(f.lineStartFt, 1.7, z), P(markX, 1.7, z), max(2.5f, 0.5f * S))
+            if (!lineDone) drawCircle(Color.White, max(4f, 1.5f * S), P(markX, 1.7, z))
         }
     }
 

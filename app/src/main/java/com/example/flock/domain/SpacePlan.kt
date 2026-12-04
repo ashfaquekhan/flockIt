@@ -118,7 +118,7 @@ object SpacePlan {
             else -> Room.RIGHT
         }
         val lines = max(1, i.feederLines)
-        // filling a line takes the tube as well as the open pans: tube + (whole line − tube) × open ÷ all pans
+        // a pan holds its share of the line's fill less the tube
         val tube = i.bagsShutLine.coerceIn(0.0, i.bagsFullLine * 0.9)
         val pansPerBag = max(1, i.pansPerLine) / max(0.05, i.bagsFullLine - tube)
         val n = max(1, i.pansPerLine)
@@ -136,7 +136,8 @@ object SpacePlan {
             val perLine = (0 until inPen).count { it % (on + off) < on }
             val open = max(1, lines * perLine)
             val a = ((if (penFt >= i.houseLenFt - 0.5) i.houseLenFt else penFt) - startFt).coerceAtLeast(10.0) * i.widthFt
-            val fill = open / pansPerBag + lines * tube
+            // v81: the tubes stay full between feedings (their fill is poured once), so a feeding fills the open pans
+            val fill = open / pansPerBag
             // the farm's feedings while each pour still reaches the last open pan, else fewer
             val wanted = max(1, i.feedingsWanted)
             val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill * 0.97 } ?: 1

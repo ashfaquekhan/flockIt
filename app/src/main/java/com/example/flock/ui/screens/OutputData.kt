@@ -465,15 +465,23 @@ class OutputData(
      * open ÷ all pans, so shutting half the pans saves less than half the bags. The tube is the farm's "bags to fill a
      * line, pans shut"; not entered, it is not counted (every pan takes its share of the whole line, as before).
      */
-    val bagsTubeLine: Double = farm.lineFillBagsShut.coerceIn(0.0, bagsFullLine * 0.9)
     /** About what the tube holds by the line's length (the hint in the farm settings). */
     val tubeEstimateBags: Double = TUBE_KG_PER_M * lineLenFt * 0.3048 / bagKg
-    /** Pans one bag fills on a line once the tube is full. */
+    /**
+     * v81: the tube of a line, hopper to the sensor at its end: the farm's "bags to fill a line, pans shut", else worked out
+     * from the line's length (before v81 an unentered tube counted as empty, so every pan was taken to hold a share of the
+     * tube's feed too).
+     */
+    val bagsTubeLine: Double = (if (farm.lineFillBagsShut > 0) farm.lineFillBagsShut else tubeEstimateBags).coerceIn(0.0, bagsFullLine * 0.9)
+    /** Pans one bag fills on a line once the tube is full: the line's fill less its tube, shared over its pans. */
     val pansPerBag = pansPerLine / max(0.05, bagsFullLine - bagsTubeLine)
-    /** Open pans a pour of [bagsPerLine] fills on one line: what is left after the tube. */
-    fun pansFilledBy(bagsPerLine: Double): Double = max(0.0, bagsPerLine - bagsTubeLine) * pansPerBag
-    /** Bags that fill [openPerLine] pans on every line, the tube included. */
-    fun bagsToFill(openPerLine: Int): Double = feederLines * (bagsTubeLine + openPerLine / pansPerBag)
+    /**
+     * Open pans a pour of [bagsPerLine] fills on one line. v81: the tube stays full between feedings (its fill is poured
+     * once, the first time), so a feeding's pour goes to the pans; before v81 the tube was taken off every feeding.
+     */
+    fun pansFilledBy(bagsPerLine: Double): Double = max(0.0, bagsPerLine) * pansPerBag
+    /** Bags that fill [openPerLine] pans on every line (the tubes already full). */
+    fun bagsToFill(openPerLine: Int): Double = feederLines * (openPerLine / pansPerBag)
     /**
      * Birds one pan can serve: Ross gives 45–80 for grown birds; feeder space needed grows with body size
      * (≈ weight^⅓), so small birds can share a pan with more birds.
