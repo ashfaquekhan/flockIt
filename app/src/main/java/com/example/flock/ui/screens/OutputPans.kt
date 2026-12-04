@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.example.flock.ui.Fmt
 import com.example.ui.theme.ValuePredicted
 import kotlin.math.max
@@ -49,6 +51,7 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
         }
         val repeat = max(1, pat.on + pat.off)
         val shown = (if (pat.off == 0) 10 else repeat * max(2, (12 + repeat - 1) / repeat)).coerceAtMost(max(1, d.pansInArea))
+        val firstOff = (0 until repeat).firstOrNull { !pat.onInSeries(it) } ?: -1
         Canvas(Modifier.fillMaxWidth().height(78.dp).padding(top = 6.dp)) {
             val px = density
             val p = Paint().apply { isAntiAlias = true; textSize = 12f * px; typeface = com.example.ui.theme.AppFonts.mono; color = dim.toArgb(); textAlign = Paint.Align.CENTER }
@@ -77,7 +80,7 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
                     drawLine(Color.White.copy(alpha = 0.45f), Offset(c.x - k, c.y - k), Offset(c.x + k, c.y + k), 1.2f * px)
                 }
                 // the words under the first pan on and the first pan off only
-                if (pat.off > 0 && (i == 0 || i == pat.on)) drawContext.canvas.nativeCanvas.drawText(if (pat.onInSeries(i)) "on" else "off", c.x, y + r + 16f * px, if (pat.onInSeries(i)) pOn else p)
+                if (pat.off > 0 && (i == 0 || i == firstOff)) drawContext.canvas.nativeCanvas.drawText(if (pat.onInSeries(i)) "on" else "off", c.x, y + r + (if (pat.onInSeries(i) || i - 1 > 0) 16f else 30f) * px, if (pat.onInSeries(i)) pOn else p)
             }
             // … the rest of the floor, then the last barricade
             drawContext.canvas.nativeCanvas.drawText("…", left + shown * step + 10f * px, y + 4f * px, p)
@@ -129,5 +132,122 @@ fun FeedingCounter(dayBags: Double, feedings: Int, feederLines: Int, modifier: M
         Spacer(Modifier.width(10.dp))
         Text("of " + Fmt.n(dayBags, 1) + " · feeding " + (feedIdx + 1) + "/" + nFeed, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
             color = Color.White.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+    }
+}
+
+/** v82: by hand or by the auto feeder, its sign and its name */
+@Composable
+fun FeedMode(manual: Boolean) {
+    Row(Modifier.fillMaxWidth().testTag(if (manual) "feed_manual" else "feed_auto"), verticalAlignment = Alignment.CenterVertically) {
+        GameIcon(if (manual) GIcon.HAND else GIcon.AUTOFEED, 34.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(if (manual) "Manual feeding preferred" else "Auto feeder", style = MaterialTheme.typography.titleMedium,
+            color = if (manual) kindColor(ValueKind.MAX) else kindColor(ValueKind.PREDICTED))
+    }
+}
+
+/**
+ * v82: what decides the feedings and the pans. Across, the feedings; up, the pans open on a line. The day's bags fill
+ * pans × feedings = the same every way ([OutputData.planBudget], the amber curve); the pans stay under the floor's pans
+ * (white) and over the fewest the birds a pan (red) and the walk (red dashed) allow; the age's feedings (green). The
+ * green area is safe; the point where the curve meets the higher red line is the most feedings the bags carry. The
+ * options are dots (★ the plan); a tap picks one.
+ */
+@Composable
+fun FeedPlanChart(d: OutputData, pick: Int, onPick: (Int) -> Unit) {
+    val opts = d.feedOptions
+    val budget = d.planBudget
+    val floorPans = max(1, d.pansInArea)
+    val lo = d.minPansSafe
+    val pr = kindColor(ValueKind.PREDICTED); val mx = kindColor(ValueKind.MAX); val ideal = kindColor(ValueKind.IDEAL)
+    val dim = Color.White.copy(alpha = 0.6f)
+    val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val nMax = 6f
+    val pickNow by androidx.compose.runtime.rememberUpdatedState(onPick)
+    Column(Modifier.fillMaxWidth().testTag("feed_plan_chart")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Feedings and pans", style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+            Text(if (d.linesReachAll) "max " + Fmt.n(d.bestFeedings, 1) + " ×" else "by hand", style = num, color = pr, maxLines = 1, softWrap = false, modifier = Modifier.testTag("plan_best"))
+        }
+        // the limits behind it, names and numbers
+        @Composable fun lim(name: String, value: String, col: Color, tag: String) = Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = col, maxLines = 1, softWrap = false)
+        }
+        lim("Walk, age max", Fmt.n(d.walkMaxM, 1) + " m · lines " + Fmt.n(d.feederGapFt * 0.3048 / 2, 2) + " m", mx, "plan_walk")
+        lim("Birds a pan, max", Fmt.n(d.birdsPerPanMax, 0), mx, "plan_perpan")
+        lim("Least to fill a line", Fmt.n(d.lineFillLeastBags, 2) + " bags · tube " + Fmt.n(d.bagsTubeLine, 2), pr, "plan_least_fill")
+        lim("Least a feeding, a line", Fmt.n(d.feedingLeastBags, 2) + " bags", pr, "plan_least_feed")
+        lim("A feeding, a line", Fmt.n(d.dayBags / max(1, d.feederLines) / max(1, opts.getOrNull(pick)?.feedings ?: 1), 2) + " bags", Color.White, "plan_pour")
+        Canvas(Modifier.fillMaxWidth().height(220.dp).padding(top = 6.dp).pointerInput(opts.size) {
+            detectTapGestures { p ->
+                val padL = 34.dp.toPx(); val padR = 64.dp.toPx()
+                val n = 1f + (p.x - padL) / (size.width - padL - padR) * (nMax - 1f)
+                opts.indices.minByOrNull { kotlin.math.abs(opts[it].feedings - n) }?.let { pickNow(it) }
+            }
+        }) {
+            val px = density
+            val padL = 34f * px; val padR = 64f * px; val top = 10f * px; val padB = 22f * px
+            val gw = size.width - padL - padR; val gh = size.height - top - padB
+            val yTop = floorPans * 1.25f
+            fun X(n: Float) = padL + (n - 1f) / (nMax - 1f) * gw
+            fun Y(p: Double) = top + gh - (p / yTop).toFloat().coerceIn(-0.02f, 1.02f) * gh
+            val lbl = Paint().apply { isAntiAlias = true; textSize = 11.5f * px; typeface = com.example.ui.theme.AppFonts.mono; color = dim.toArgb() }
+            fun text(s: String, x: Float, y: Float, col: Color, align: Paint.Align = Paint.Align.LEFT) {
+                lbl.color = col.toArgb(); lbl.textAlign = align; drawContext.canvas.nativeCanvas.drawText(s, x, y, lbl) }
+            // axes
+            drawLine(Color.White.copy(alpha = 0.25f), Offset(padL, top + gh), Offset(padL + gw, top + gh), 1f * px)
+            for (n in 1..nMax.toInt()) text("$n×", X(n.toFloat()), size.height - 4f * px, dim, Paint.Align.CENTER)
+            text("0", padL - 6f * px, top + gh + 4f * px, dim, Paint.Align.RIGHT)
+            // the safe area: above the fewest safe pans, under the pour and the floor
+            val safe = androidx.compose.ui.graphics.Path()
+            val steps = 60
+            var started = false
+            val upper = (0..steps).map { k -> val n = 1f + k * (nMax - 1f) / steps; n to min(budget / n, floorPans.toDouble()) }
+            upper.forEach { (n, u) -> if (u > lo) { if (!started) { safe.moveTo(X(n), Y(lo.toDouble())); started = true }; safe.lineTo(X(n), Y(u)) } }
+            if (started) {
+                val lastN = upper.last { it.second > lo }.first
+                safe.lineTo(X(lastN), Y(lo.toDouble())); safe.close()
+                drawPath(safe, ideal.copy(alpha = 0.16f))
+            }
+            // the floor's pans
+            drawLine(Color.White.copy(alpha = 0.7f), Offset(padL, Y(floorPans.toDouble())), Offset(padL + gw, Y(floorPans.toDouble())), 1.4f * px)
+            text("floor $floorPans", padL + gw + 4f * px, Y(floorPans.toDouble()) + 4f * px, Color.White)
+            // the fewest pans: birds a pan, and the walk
+            val dash = PathEffect.dashPathEffect(floatArrayOf(6f * px, 4f * px))
+            val yp = Y(d.minPansPerPan.toDouble()); val yw = Y(min(d.minPansWalk, floorPans * 2).toDouble())
+            drawLine(mx, Offset(padL, yp), Offset(padL + gw, yp), 1.6f * px)
+            if (d.linesReachAll) drawLine(mx, Offset(padL, yw), Offset(padL + gw, yw), 1.6f * px, pathEffect = dash)
+            val close = kotlin.math.abs(yp - yw) < 13f * px
+            text("per pan ${d.minPansPerPan}", padL + gw + 4f * px, yp + (if (close && yp <= yw) -3f else 4f) * px, mx)
+            if (d.linesReachAll) text("walk ${d.minPansWalk}", padL + gw + 4f * px, yw + (if (close && yw < yp) -3f else if (close) 11f else 4f) * px, mx)
+            // the age's feedings
+            val xa = X(d.feedingsWanted.toFloat().coerceIn(1f, nMax))
+            drawLine(ideal, Offset(xa, top), Offset(xa, top + gh), 1.4f * px, pathEffect = dash)
+            text("age ${d.feedingsWanted}×", xa + 4f * px, top + 10f * px, ideal)
+            // the pour: pans × feedings = the day's bags
+            val pour = androidx.compose.ui.graphics.Path()
+            upper.forEachIndexed { k, (n, _) -> val yy = Y(budget / n); if (k == 0) pour.moveTo(X(n), yy) else pour.lineTo(X(n), yy) }
+            drawPath(pour, pr, style = Stroke(2.4f * px))
+            run { val nb = 1.35f; text("bags", X(nb) + 8f * px, Y(min(budget / nb, yTop.toDouble())) + 4f * px, pr) }
+            // the most feedings the bags carry with safe pans
+            val best = d.bestFeedings.toFloat()
+            if (d.linesReachAll && best in 1f..nMax) {
+                val c = Offset(X(best), Y(lo.toDouble()))
+                drawCircle(pr, 5f * px, c, style = Stroke(2f * px))
+                drawLine(pr.copy(alpha = 0.6f), Offset(c.x, c.y), Offset(c.x, top + gh), 1f * px, pathEffect = dash)
+            }
+            // the options
+            opts.forEachIndexed { i, o ->
+                val c = Offset(X(o.feedings.toFloat()), Y(o.pattern.openPerLine.toDouble()))
+                // by hand: a square, its number under it; the auto feeder: a dot, its number over it
+                if (o.manual) drawRect(Color.White.copy(alpha = 0.85f), Offset(c.x - 5f * px, c.y - 5f * px), Size(10f * px, 10f * px), style = Stroke(1.8f * px))
+                else if (o.safe) drawCircle(pr, 6f * px, c) else drawCircle(Color.White.copy(alpha = 0.8f), 6f * px, c, style = Stroke(1.8f * px))
+                if (i == pick) drawCircle(Color.White, 10f * px, c, style = Stroke(1.6f * px))
+                text((if (i == d.recommendedOption) "★ " else "") + o.pattern.openPerLine, c.x, if (o.manual) c.y + 24f * px else c.y - 13f * px,
+                    if (o.safe) pr else Color.White, Paint.Align.CENTER)
+            }
+        }
+        KeyLine(pr to "auto", Color.White to "by hand · floor", mx to "fewest", ideal to "age, safe")
     }
 }

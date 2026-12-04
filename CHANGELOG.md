@@ -8,6 +8,26 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v82 — 2026-12-04 · The feed plan from first principles: shut pans spread, the walk by age, auto and by hand side by side, the plan chart, hand and auto signs · no DB change · no sheet change
+- **Why "3 on · 2 off" and 2 feedings on day 4:** only nine series were tried (the shares jumped 67 % → 60 % → 50 %), the
+  shut pans of a series sat together (two shut in a row) and the pick went by how well the pour matched one of the nine,
+  which favoured 2 feedings by chance. Fixed at the root:
+  - **Shut pans spread** through the repeat (3 of 5 is on · off · on · off · on): the walk is the shortest the share allows.
+    Every series up to 8 pans a repeat is tried (24 shares, not 9).
+  - **The walk by the bird's age:** 1.5 m to day 3, 2.5 m to day 10, 3 m after (it was 2 m for every age). Half the gap
+    between feeder lines (9.75 ft → 1.49 m) is already past a chick's 1.5 m, so in days 0–3 the lines cannot reach every
+    chick: by hand, with trays and paper.
+  - **The pick:** a safe option with as many feedings as the age wants (never past them), then the most pans. The day's
+    bags stay the bags the birds need — never cut to fit the pans.
+  - Fixture flock, day 4: auto feeder 4 ×, 3 of 7 pans on (28 a line), walk 1.87 m, 138 birds a pan; days 2–3 by hand.
+- **Auto and by hand both offered:** 2 ×, 3 ×, 4 × by the auto feeder and by hand as often as the age wants, each chip
+  with its sign (a scoop over a pan; the hopper, tube and pans); the plan's pick is marked ★, an auto option that is not
+  safe says why ("too far", "too few bags"). Under the bags line: "Manual feeding preferred" or "Auto feeder" with its sign.
+- **Feedings and pans chart** (young flock): across the feedings, up the pans open a line. The bags curve (pans × feedings
+  = what the day's bags fill), the floor's pans, the fewest pans for birds a pan and for the walk, the age's feedings, the
+  safe area shaded, the most feedings the bags carry marked, the options as dots (tap picks). Over it: the walk limit,
+  birds a pan max, the least feed that fills a line (tube + the fewest safe pans), the least a feeding, the pour.
+
 ## v81 — 2026-12-04 · The feed from the hopper to the sensor with the bags counted down, the tube in the pans' sums, one air plot, a plainer accuracy card, the days ahead · no DB change · no sheet change
 - **The feeding drawn:** the feed always leaves the hopper and runs the whole tube to the sensor at the line's end (by hand
   too — it no longer starts at the first barricade). Under the drawing the day's bags count down as the lines fill, a bag

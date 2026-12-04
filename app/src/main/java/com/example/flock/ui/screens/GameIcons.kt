@@ -28,7 +28,7 @@ enum class GIcon {
     // birds
     BIRDS, LIVE, WEIGHT, FCR, CFCR, MORTALITY, CV, DENSITY, HOUSE,
     // feed and floor
-    BAGS, GRAM, GAIN_Y, GAIN_T, PANS, BARRICADE, WALK, HUNGRY, CLOCK, EATEN, TRAYS, PAPER,
+    BAGS, GRAM, GAIN_Y, GAIN_T, PANS, BARRICADE, WALK, HUNGRY, CLOCK, EATEN, TRAYS, PAPER, HAND, AUTOFEED,
     // air
     FAN, TEMP, HUMIDITY, FEELS, WIND, PRESSURE, GAS, AMMONIA, TIMER, AIRCHANGE, CONTROL, PAD_WET, PAD_DRY,
     LITTER, MOIST, LITTER_TEMP, DEPTH, LIGHT, BODY, PANT, OUTSIDE, SENSOR,
@@ -52,6 +52,7 @@ private val Leaf = Color(0xFF46B98C); private val LeafDk = Color(0xFF2E8A66); pr
 private val Gold = Color(0xFFF2C94C); private val GoldDk = Color(0xFFC79A22); private val Wood = Color(0xFFB07D45); private val WoodDk = Color(0xFF7F5428)
 private val Stone = Color(0xFF9AA1AA); private val StoneDk = Color(0xFF666D76); private val Snow = Color(0xFFF2F2F0); private val Ink = Color(0xFF15181C)
 private val Litter = Color(0xFFA9824F); private val LitterDk = Color(0xFF7A5A35); private val Straw = Color(0xFFE8CE7E)
+private val Skin = Color(0xFFE4A97A); private val SkinDk = Color(0xFFB97F52)
 private val Violet = Color(0xFFB58BE0); private val Sun = Color(0xFFF7B544); private val Cloud = Color(0xFFD9DEE4); private val Gas = Color(0xFFB7D36B)
 
 /** Draws [icon] in the square at [at] of side [s] (px). */
@@ -107,6 +108,20 @@ fun DrawScope.drawGameIcon(icon: GIcon, at: Offset, s: Float, alpha: Float = 1f)
                 line(Ink, 12f, 12.6f, 12f, 7.6f, 1.6f); line(Ink, 12f, 12.6f, 15.6f, 14.4f, 1.6f); circle(Ruby, 12f, 12.6f, 1.1f) }
             GIcon.TRAYS -> { shadow(12f, 20f, 10f, 1.6f); poly(RubyDk, 2f, 14f, 12f, 19f, 12f, 20.6f, 2f, 15.6f); poly(Ruby.copy(alpha = 0.75f), 12f, 19f, 22f, 14f, 22f, 15.6f, 12f, 20.6f)
                 poly(Ruby, 12f, 9f, 22f, 14f, 12f, 19f, 2f, 14f); poly(Feed, 12f, 10.8f, 19f, 14f, 12f, 17.2f, 5f, 14f) }
+            // v82: by hand — a scoop held over a pan, the feed falling; auto — the hopper, the tube and its pans, the motor
+            GIcon.HAND -> { shadow(12f, 21.5f, 9f, 1.5f); pan(13.5f, 17.6f, 0.72f, true)
+                line(MetalDk, 9.5f, 6.4f, 4.6f, 4.6f, 1.8f)
+                poly(Metal, 8.6f, 3.2f, 16.6f, 5.6f, 15f, 11f, 7.8f, 8.6f); poly(MetalDk, 15f, 11f, 16.6f, 5.6f, 17.6f, 7.4f, 16.6f, 10.6f)
+                oval(Feed, 15.9f, 8.4f, 1f, 2.2f)
+                oval(Skin, 4.4f, 4.9f, 2.7f, 2.3f); line(SkinDk, 3f, 4.1f, 5.6f, 4.3f, 0.6f); line(SkinDk, 3.2f, 5.6f, 5.8f, 5.8f, 0.6f)
+                grain(16.6f, 11.6f); grain(15.2f, 13f); grain(16.8f, 13.9f) }
+            GIcon.AUTOFEED -> { shadow(12f, 21.5f, 10.5f, 1.5f)
+                poly(Metal, 1.8f, 3.5f, 8.6f, 3.5f, 6.8f, 10.2f, 3.6f, 10.2f); poly(MetalDk, 7f, 3.5f, 8.6f, 3.5f, 6.8f, 10.2f, 5.8f, 10.2f)
+                rect(Feed, 2.6f, 4.2f, 5.2f, 1.6f, 0.3f)
+                line(Snow.copy(alpha = 0.85f), 5f, 10.4f, 21f, 10.4f, 1.8f)
+                listOf(10.5f, 16.5f).forEach { x -> line(Snow.copy(alpha = 0.55f), x, 10.4f, x, 13.6f, 1f); pan(x, 16.6f, 0.48f, true) }
+                rect(Leaf, 19.6f, 7.6f, 3.2f, 3.4f, 0.6f); circle(LeafDk, 21.2f, 9.3f, 0.8f)
+                poly(Gold, 12.6f, 7.2f, 14.6f, 8.2f, 12.6f, 9.2f) }
             GIcon.PAPER -> { shadow(12f, 20f, 10f, 1.6f); poly(Snow, 12f, 9f, 22f, 14f, 12f, 19f, 2f, 14f); poly(Cloud, 2f, 14f, 12f, 19f, 12f, 19.8f, 2f, 14.8f)
                 listOf(9f to 13f, 13f to 12f, 11f to 15f, 15f to 14.6f, 7f to 14.6f).forEach { (x, y) -> grain(x, y) } }
             // ---------------- air ----------------

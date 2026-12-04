@@ -70,8 +70,8 @@ object SpacePlan {
         /** where the birds' floor starts (the front barricade, ft from the front wall) */
         val penStartFt: Double = 0.0
     ) {
-        val openPerLine get() = if (on + off == 0) 0 else (0 until pansInPen).count { it % (on + off) < on }
-        val series get() = if (off == 0) "all on" else "$on on · $off off"
+        val openPerLine get() = if (on + off == 0) 0 else PanSeries.openOf(pansInPen, on, off)
+        val series get() = PanSeries.label(on, off).lowercase()
     }
 
     data class Out(
@@ -99,7 +99,8 @@ object SpacePlan {
     private fun walk(feederGapFt: Double, panGapFt: Double, drinkerGapFt: Double): Double =
         max(Travel.furthest(feederGapFt, panGapFt), drinkerGapFt / 2) / 3.2808
 
-    private val SERIES = listOf(1 to 0, 4 to 1, 3 to 1, 2 to 1, 3 to 2, 1 to 1, 2 to 3, 1 to 2, 1 to 3)
+    /** v82: every series of up to 8 pans a repeat, the shut pans spread (before: nine, the shut ones together) */
+    private val SERIES = PanSeries.ALL
 
     fun plan(i: In): Out {
         val live = max(1, i.live)
@@ -133,7 +134,7 @@ object SpacePlan {
         /** One way to set the floor: from [startFt] to the barricade at [penFt], the series ([on], [off]) in it, its feedings. */
         fun option(key: String, title: String, penFt: Double, on: Int, off: Int, startFt: Double = 0.0): Option {
             val inPen = pansIn(startFt, penFt)
-            val perLine = (0 until inPen).count { it % (on + off) < on }
+            val perLine = PanSeries.openOf(inPen, on, off)
             val open = max(1, lines * perLine)
             val a = ((if (penFt >= i.houseLenFt - 0.5) i.houseLenFt else penFt) - startFt).coerceAtLeast(10.0) * i.widthFt
             // v81: the tubes stay full between feedings (their fill is poured once), so a feeding fills the open pans
@@ -142,7 +143,7 @@ object SpacePlan {
             val wanted = max(1, i.feedingsWanted)
             val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill * 0.97 } ?: 1
             return Option(key, title, penFt, a, live * i.avgKg / (a / FT2_PER_M2), a / live, open, live.toDouble() / open,
-                walk(i.feederGapFt, (off + 1) * i.panSpacingFt, i.drinkerGapFt), on, off, inPen, max(0, i.pansPerLine - inPen),
+                walk(i.feederGapFt, PanSeries.gapPans(on, off) * i.panSpacingFt, i.drinkerGapFt), on, off, inPen, max(0, i.pansPerLine - inPen),
                 fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill * 0.97, startFt)
         }
         /** the series for a floor: pans nearest [AIM_BIRDS_PER_PAN] birds each, the walk within 2 m, the pans not too full */
@@ -158,7 +159,7 @@ object SpacePlan {
         val inFloor = pansIn(i.penStartFt, setEnd)
         val few = live.toDouble() / (lines * inFloor) < FEW_BIRDS_PER_PAN
         val (on, off) = if (few && !young) seriesFor(setEnd, i.penStartFt) ?: (1 to 0) else 1 to 0
-        val title = (if (isSet) "Barricades ${i.penStartFt.toInt()}–${setEnd.toInt()} ft" else "Whole house") + if (off > 0) ", $on on · $off off" else ", every pan"
+        val title = (if (isSet) "Barricades ${i.penStartFt.toInt()}–${setEnd.toInt()} ft" else "Whole house") + if (off > 0) ", " + PanSeries.label(on, off).lowercase() else ", every pan"
         val opts = listOf(option(if (isSet) "set" else if (off > 0) "pans" else "house", title, setEnd, on, off, i.penStartFt))
         val best = 0
         val why = when {

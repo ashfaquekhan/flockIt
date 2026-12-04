@@ -36,7 +36,7 @@ class FeedPlanTest {
         assertEquals(d.planBags, d.bagsPerFeeding * d.feedings, 1e-9)
         assertEquals(d.bagsPerFeeding / d.feederLines, d.bagsPerLinePerFeeding, 1e-9)
         assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
-        assertTrue(d.feedPattern.travelM <= 2.0)
+        assertTrue(d.feedPattern.travelM <= d.walkMaxM)
         assertTrue(d.birdsPerPan <= d.birdsPerPanMax)
         println("day 11: ${d.planBags} bags = ${d.feedings} x ${d.bagsPerFeeding} (${d.bagsPerLinePerFeeding}/line), ${d.feedPattern.label}, ${d.pansOpenPerLine}/line")
     }
@@ -45,7 +45,7 @@ class FeedPlanTest {
         val d = plan(20, 25.0, 900.0, 15200)
         assertTrue(d.planBags >= 25.0 && d.planBags <= 28.0)
         assertTrue(d.feedings >= 2)
-        assertTrue(d.feedPattern.travelM <= 2.0 && d.birdsPerPan <= d.birdsPerPanMax)
+        assertTrue(d.feedPattern.travelM <= d.walkMaxM && d.birdsPerPan <= d.birdsPerPanMax)
         println("day 20: ${d.planBags} bags = ${d.feedings} x ${d.bagsPerFeeding}, ${d.feedPattern.label}, ${d.pansOpenPerLine}/line")
     }
 
@@ -59,17 +59,17 @@ class FeedPlanTest {
     }
 
     @Test fun exampleShedSixteenBags() {
-        // 16 bags, 4 lines: 2 feedings of 8 → 2.00 bags a line fill 67.9 pans → 3 on · 2 off = 68 of 112 pans
+        // 16 bags, 4 lines; v82: 3 feedings (what day 11 wants) of 5.33 → 1.33 bags a line, the most safe pans that reaches
         val d = plan(11, 16.0, 360.0, 15300, shed)
         assertEquals(16.0, d.dayBags, 1e-9)
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
-        assertEquals(2, d.feedings)
-        assertEquals(8.0, d.bagsPerFeeding, 1e-9)
-        // v81: the tubes stay full, so 2.00 bags a line go to the pans (each holds its share of the line less the tube)
-        assertEquals(2.0 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
+        assertEquals(3, d.feedings)
+        assertEquals(16.0 / 3, d.bagsPerFeeding, 1e-9)
+        // v81: the tubes stay full, so the bags a line go to the pans (each holds its share of the line less the tube)
+        assertEquals(4.0 / 3 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
         assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
         assertTrue(d.chosen.fillPct >= 97.0)
-        assertTrue(d.feedPattern.travelM <= 2.0)
+        assertTrue(d.feedPattern.travelM <= d.walkMaxM)
         assertEquals(15300.0 / (4 * d.pansOpenPerLine), d.birdsPerPan, 1e-9)
         if (d.feedPattern.off > 0) assertEquals(9.75 * (d.feedPattern.on + d.feedPattern.off) * 2.5 / d.feedPattern.on, d.feedPattern.cellFt2, 1e-9)
         assertEquals(d.feedPattern.cellFt2 * 15300 / (299.0 * 39.0), d.feedPattern.cellBirds, 1e-9)

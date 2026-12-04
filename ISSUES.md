@@ -136,6 +136,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O132 | Gain in the flock book is between weighings | (weight − the weighing before) ÷ the days between; a bulk weighing's noise shows in it. |
 | O134 | When feeding is "by hand" is a rule | The lines must serve the age's feedings safely (5 to day 3, 4 to day 7, 3 to day 21, 4 at most; walk and birds per pan inside their limits). If the farm runs the lines in week 1 anyway, say so. |
 | O135 | Why a farm's load is slow is not measured | v78 caps the spinner (8 s), a load (60 s) and a call (45 s). If loads are still slow, time one on the farm's network. |
+| O138 | The walk limits by age are from published guidance, not measured on this farm | 1.5 m to day 3, 2.5 m to day 10, 3 m after ([Travel]). With feeder lines 9.75 ft apart, chicks to day 3 are out of reach of the lines (half the gap is 1.49 m); a narrower line gap or trays fix it. |
+| O139 | Birds a pan for chicks is scaled from the grown figure | Ross: 45–80 grown birds a pan; scaled by weight^⅓ to 160 at most for chicks. The fewest pans on a line follow from it. |
 | O136 | The feed's run down the tube is not timed | The motor runs until the sensor pan at the line's end fills: the whole house length of tube (299 ft) even with the barricade at 147 ft. Feed in the tube stays (counted once as the first fill, O124); the time for the feed to reach the sensor needs the auger's speed (m/min), not yet a farm setting. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
 
@@ -143,6 +145,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
 | v81 | Pans were taken to hold more than they do when the tube was not entered | An unentered tube counted as empty, so the line's whole fill was shared over its pans | Unentered tube worked out from the line's length; a pan holds the line's fill less the tube |
+| v82 | Day 4 showed 3 on · 2 off and 2 feedings | Nine series only, shut pans together, the pick by how well the pour matched a series, the walk 2 m for every age | Shut pans spread, 24 shares, the walk by age, the pick by the age's feedings then the most pans; auto and by hand both offered |
 | v81 | The tube fill was taken off every feeding (O137) | The pour per feeding paid for the tube each time | The tube stays full between feedings: its fill is poured once |
 | v81 | The feeding drawn from the first barricade | By-hand days started the run at the barricade | The feed always runs hopper → sensor |
 | v81 | The day bar stopped at tomorrow | v56 rule | Reaches the planned harvest age |

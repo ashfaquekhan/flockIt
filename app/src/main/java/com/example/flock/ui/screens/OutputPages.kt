@@ -145,14 +145,18 @@ fun SectionCard(icon: GIcon, title: String, info: String?, modifier: Modifier = 
 
 /** A row of choices, the chosen one white, and a small word under each when given. */
 @Composable
-fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (String) -> Unit, tagPrefix: String, subs: Map<String, String> = emptyMap()) {
+fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (String) -> Unit, tagPrefix: String, subs: Map<String, String> = emptyMap(),
+              icons: Map<String, GIcon> = emptyMap()) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (key, label) ->
             val on = key == current
             Column(Modifier.weight(1f).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
                 .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(10.dp)).clickable { onPick(key) }
                 .padding(horizontal = 4.dp, vertical = 5.dp).testTag("${tagPrefix}_$key"), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    icons[key]?.let { GameIcon(it, 18.dp); Spacer(Modifier.width(4.dp)) }
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false)
+                }
                 subs[key]?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false) }
             }
         }
@@ -391,14 +395,15 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
     }
     SectionCard(GIcon.BAGS, "Feed", "plan") {
         PickChips(d.feedOptions.mapIndexed { i, opt -> i.toString() to "${opt.feedings} ×" }, pick.toString(), { onPick(it.toInt()) },
-            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { i == d.recommendedOption -> "★ best"; opt.manual -> "by hand"; !opt.safe -> "too few bags"; else -> "ok" } }.toMap())
+            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { i == d.recommendedOption -> "★ best"; opt.manual -> "by hand"; !opt.safe -> d.autoWhyNot(opt) ?: "not safe"; else -> "auto" } }.toMap(),
+            icons = d.feedOptions.mapIndexed { i, opt -> i.toString() to (if (opt.manual) GIcon.HAND else GIcon.AUTOFEED) }.toMap())
         // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
             refs = listOf("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
                 "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX)),
             sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
             min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
-        if (o.manual) Text("Manual feeding preferred", style = MaterialTheme.typography.titleSmall, color = kindColor(MX), modifier = Modifier.testTag("feed_manual"))
+        FeedMode(o.manual)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -442,6 +447,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             }
         }
         FeedPourTable(d, o, pat)
+        if (d.space.young) FeedPlanChart(d, pick, onPick)
         LineList(lines)
     }
 }

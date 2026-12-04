@@ -147,7 +147,7 @@ data class FarmLayout(
 ) {
     /** the first pan inside the birds' floor */
     val panFirst: Int get() = if (penStartFt <= lineStartFt) 0 else kotlin.math.ceil((penStartFt - lineStartFt) / panSpacingFt).toInt().coerceAtLeast(0)
-    fun panOpen(i: Int) = i >= panFirst && i - panFirst < pansInArea && ((i - panFirst) % max(1, patternOn + patternOff)) < patternOn
+    fun panOpen(i: Int) = i >= panFirst && i - panFirst < pansInArea && com.example.flock.domain.PanSeries.isOn(i - panFirst, patternOn, patternOff)
     fun lineY(i: Int) = (i + 0.5) * lineGapFt
     companion object {
         val DEMO = FarmLayout(299.0, 39.0, listOf('D', 'F', 'D', 'F', 'D', 'F', 'D', 'F', 'D'), 39.0 / 9, 5.0, 2.5, 112, 2,

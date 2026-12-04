@@ -85,7 +85,7 @@ data class IsoFarm(
     /** v81: the day's bags and its feedings: the bags left counted down as the feed runs the lines */
     val dayBags: Double = 0.0, val feedings: Int = 1
 ) {
-    fun panOpen(i: Int) = i >= firstPan && i - firstPan < pansInFloor && ((i - firstPan) % max(1, on + off)) < on
+    fun panOpen(i: Int) = i >= firstPan && i - firstPan < pansInFloor && com.example.flock.domain.PanSeries.isOn(i - firstPan, on, off)
     fun lineZ(i: Int) = (i + 0.5) * lineGapFt
 }
 

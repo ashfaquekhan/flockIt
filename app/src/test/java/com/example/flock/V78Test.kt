@@ -37,13 +37,15 @@ class V78Test {
         val d2 = at(2)
         assertTrue(d2.manualFeeding)
         assertTrue(d2.chosen.manual)
+        // v82: the auto feeder (2, 3, 4 ×) and by hand are both offered; by hand is the pick
+        assertEquals(listOf(false, false, false, true), d2.feedOptions.map { it.manual })
+        assertTrue(d2.feedOptions.filter { !it.manual }.none { it.safe })
         d2.feedOptions.forEach {
             assertTrue(it.pattern.openPerLine >= 1)
             assertNotEquals("All on", it.pattern.label)
             assertTrue(it.pattern.openPerLine <= Math.max(1.0, it.canFill * 1.03))
         }
-        // the most pans on: the fewest feedings
-        assertEquals(d2.feedOptions.maxOf { it.pattern.openPerLine }, d2.chosen.pattern.openPerLine)
+        assertEquals(d2.feedingsWanted, d2.chosen.feedings)
         assertEquals(d2.chosen.feedings, d2.feedings)
     }
 
@@ -62,7 +64,7 @@ class V78Test {
     }
 
     @Test fun aShortPourNeverOpensEveryPan() {
-        for (n in 1..20) at(n).feedOptions.filter { !it.safe }.forEach {
+        for (n in 1..20) at(n).let { d -> d.feedOptions.filter { !it.safe && it.canFill < d.pansInArea } }.forEach {
             assertNotEquals("day $n", "All on", it.pattern.label)
             assertTrue("day $n: ${it.pattern.openPerLine} open, fills ${it.canFill}", it.pattern.openPerLine <= Math.max(1.0, it.canFill * 1.03))
         }

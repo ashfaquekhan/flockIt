@@ -501,16 +501,16 @@ class OutputData(
 
     data class PanPattern(val on: Int, val off: Int, val openPerLine: Int, val lastIdx: Int, val travelM: Double, val birdsPerPan: Double,
                           val cellFt2: Double, val cellBirds: Double, val first: Int = 0, val count: Int = Int.MAX_VALUE) {
-        val label get() = if (on == 0) "All shut" else if (off == 0) "All on" else "$on on · $off off"
+        val label get() = com.example.flock.domain.PanSeries.label(on, off)
         /** pan [i] (counted from the hopper) is open: inside the birds' floor and on in the series, which starts at its first pan */
-        fun isOpen(i: Int) = i >= first && i - first < count && ((i - first) % (on + off)) < on
-        /** the series alone, counted from the floor's first pan */
-        fun onInSeries(k: Int) = (k % (on + off)) < on
+        fun isOpen(i: Int) = i >= first && i - first < count && com.example.flock.domain.PanSeries.isOn(i - first, on, off)
+        /** the series alone, counted from the floor's first pan (v82: the shut pans spread through the repeat) */
+        fun onInSeries(k: Int) = com.example.flock.domain.PanSeries.isOn(k, on, off)
     }
     /** v77: [on] of every [on] + [off] pans open from the floor's first, over [count] pans of it */
     fun seriesOf(on: Int, off: Int, count: Int): PanPattern {
-        val open = (0 until min(count, pansInArea)).filter { (it % (on + off)) < on }
-        val gapM = (off + 1) * panSpacingFt * 0.3048
+        val open = (0 until min(count, pansInArea)).filter { com.example.flock.domain.PanSeries.isOn(it, on, off) }
+        val gapM = com.example.flock.domain.PanSeries.gapPans(on, off) * panSpacingFt * 0.3048
         val travel = com.example.flock.domain.Travel.furthest(feederGapFt * 0.3048, gapM)
         val n = feederLines * open.size
         val cell = feederGapFt * (on + off) * panSpacingFt / on
@@ -523,16 +523,19 @@ class OutputData(
         val every = max(1, pansInArea / k)
         return seriesOf(1, every - 1, k * every)
     }
-    val patterns: List<PanPattern> = listOf(1 to 0, 4 to 1, 3 to 1, 2 to 1, 3 to 2, 1 to 1, 2 to 3, 1 to 2, 1 to 3).map { (on, off) ->
-        val open = (0 until pansInArea).filter { (it % (on + off)) < on }
-        val gapM = (off + 1) * panSpacingFt * 0.3048
+    /** v82: every series of up to 8 pans a repeat, the shut pans spread ([com.example.flock.domain.PanSeries]); before, nine */
+    val patterns: List<PanPattern> = com.example.flock.domain.PanSeries.ALL.map { (on, off) ->
+        val open = (0 until pansInArea).filter { com.example.flock.domain.PanSeries.isOn(it, on, off) }
+        val gapM = com.example.flock.domain.PanSeries.gapPans(on, off) * panSpacingFt * 0.3048
         val travel = com.example.flock.domain.Travel.furthest(feederGapFt * 0.3048, gapM)
         val n = feederLines * open.size
         val cell = feederGapFt * (on + off) * panSpacingFt / on
         PanPattern(on, off, open.size, open.lastOrNull()?.let { it + panFirst } ?: -1, travel,
             if (n == 0) Double.MAX_VALUE else panBirds.toDouble() / n, cell, cell * panBirds / areaInUseFt2, panFirst, pansInArea)
     }
-    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= ALLOWED_TRAVEL_M && p.birdsPerPan <= birdsPerPanMax
+    /** v82: the furthest a bird of this age may walk to feed (1.5 m to day 3, 2.5 m to day 10, 3 m after; [com.example.flock.domain.Travel]) */
+    val walkMaxM: Double get() = com.example.flock.domain.Travel.limits(day).maxM
+    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= walkMaxM && p.birdsPerPan <= birdsPerPanMax
 
     /** The plan in whole bags — never more than that (15.27 needed → 16). */
     val chartBags: Double = if (giveBags > 0) ceil(giveBags - 1e-6) else 0.0
@@ -607,7 +610,7 @@ class OutputData(
     val floorPlan: com.example.flock.domain.SpacePlan.Option? = if (space.young) null else space.options[space.best]
     /** The floor plan's pans as a series over the floor it uses. */
     private val planPattern: PanPattern? = floorPlan?.let { o ->
-        val open = (0 until o.pansInPen).filter { (it % (o.on + o.off)) < o.on }
+        val open = (0 until o.pansInPen).filter { com.example.flock.domain.PanSeries.isOn(it, o.on, o.off) }
         val cell = feederGapFt * (o.on + o.off) * panSpacingFt / o.on
         val first = if (o.penStartFt <= lineStartFt) 0 else ceil((o.penStartFt - lineStartFt) / panSpacingFt).toInt().coerceIn(0, pansPerLine - 1)
         PanPattern(o.on, o.off, open.size, open.lastOrNull()?.let { it + first } ?: -1, o.walkM, o.birdsPerPan, cell, cell * live / max(1.0, o.areaFt2),
@@ -647,31 +650,58 @@ class OutputData(
             val q = patterns.filter { it.off > 0 && it.openPerLine in 1..k }.maxByOrNull { it.openPerLine } ?: spreadOf(k)
             return FeedOption(n, dayBags / n, perLine, perLine * bagKg, hand, q, false, false, manual = true)
         }
+        // v82: the auto feeder 2, 3 and 4 times, each with the most safe pans its pour reaches (or, when none is safe, the
+        // most pans it reaches, marked not safe); and by hand as often as the age wants — both always offered
         val byLines = (2..4).map { n ->
             val perLine = dayBags / (feederLines * n)
             val can = pansFilledBy(perLine)
             val p = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }.maxByOrNull { it.openPerLine }
-            if (p != null) FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, p, true, p.off == 0 && can >= pansInArea) else byHand(n)
+            if (p != null) FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, p, true, p.off == 0 && can >= pansInArea)
+            else {
+                val q = patterns.filter { it.openPerLine in 1..max(1, kotlin.math.floor(can * 1.03).toInt()) && (it.off > 0 || can >= pansInArea) }
+                    .maxByOrNull { it.openPerLine } ?: spreadOf(max(1, kotlin.math.floor(can).toInt()))
+                FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, q, false, false)
+            }
         }
-        // too few bags for the feedings the age needs (5 to day 3, 4 to day 7, …; 4 at most): every choice by hand
-        if (byLines.none { it.safe && it.feedings >= min(4, feedingsWanted) }) (2..4).map { byHand(it) } else byLines
+        byLines + byHand(feedingsWanted.coerceIn(2, 5))
     }
-    /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand */
-    val manualFeeding: Boolean get() = floorPlan == null && feedOptions.all { it.manual }
+    /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand (v82: the plan's pick) */
+    val manualFeeding: Boolean get() = floorPlan == null && feedOptions.getOrNull(recommendedOption)?.manual == true
+    /** v82: why an auto option is not safe: the walk even with every pan on, or the bags too few for the pans the birds need */
+    fun autoWhyNot(o: FeedOption): String? = if (o.safe || o.manual) null
+        else if (patterns.none { safe(it) }) "too far" else "too few bags"
     /**
-     * Recommended: a safe option; if the pour covers every pan (all on, the hopper tops the line up) the
-     * fewer feedings; otherwise the one whose pour goes into the pans best (5 % steps), then more pans open.
+     * Recommended (v82): a safe option with as many feedings as the age wants (never past them), then the most pans open.
+     * Before v82 it went by how well the pour matched one of nine series, which favoured 2 feedings by chance.
      */
     val recommendedOption: Int = if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
-        // by hand: the fewest feedings, the most pans on
-        else if (feedOptions.none { it.safe }) feedOptions.indices.maxByOrNull { feedOptions[it].pattern.openPerLine } ?: 0
+        // v82: the auto feeder when it can run safely as often as the age needs (4 at most); else by hand
+        else if (feedOptions.none { it.safe && !it.manual && it.feedings >= min(4, feedingsWanted) }) feedOptions.indexOfFirst { it.manual }.coerceAtLeast(0)
         else feedOptions.indices.sortedWith(compareBy<Int>(
+        { if (feedOptions[it].manual) 1 else 0 },
         { if (feedOptions[it].safe) 0 else 1 },
-        { if (feedOptions[it].adLib) 0 else 1 },
-        { if (feedOptions[it].adLib) feedOptions[it].feedings.toDouble() else -floor(feedOptions[it].usePct / 5.0) },
-        { feedOptions[it].pattern.birdsPerPan }
+        { -min(feedOptions[it].feedings, feedingsWanted) },
+        { -feedOptions[it].pattern.openPerLine },
+        { feedOptions[it].feedings }
     )).first()
     val chosen: FeedOption = feedOptions[recommendedOption]
+
+    /**
+     * v82, what decides the feedings and the pans (the plan chart): the day's bags fill [budget] pans a line a day (once the
+     * tube is full), so pans open × feedings = [budget]; the pans may not fall below [minPansPerPan] (birds a pan within
+     * [birdsPerPanMax]) nor [minPansWalk] (the walk within [ALLOWED_TRAVEL_M]) nor rise past the floor's [pansInArea].
+     * [bestFeedings] = the most feedings the bags carry with the pans still safe.
+     */
+    val planBudget: Double get() = pansFilledBy(dayBags / max(1, feederLines))
+    val minPansPerPan: Int get() = ceil(panBirds / (max(1, feederLines) * birdsPerPanMax)).toInt()
+    val minPansWalk: Int get() = patterns.filter { it.openPerLine > 0 && it.travelM <= walkMaxM }.minOfOrNull { it.openPerLine } ?: Int.MAX_VALUE
+    /** the walk can be kept with the lines at all (false in the first days: the lines' gap alone is past the age's limit) */
+    val linesReachAll: Boolean get() = minPansWalk != Int.MAX_VALUE
+    /** v82: the least feed that fills a line safely: its tube (once) and the fewest safe pans; after the first fill, the pans alone */
+    val lineFillLeastBags: Double get() = bagsTubeLine + minPansSafe / pansPerBag
+    val feedingLeastBags: Double get() = minPansSafe / pansPerBag
+    val minPansSafe: Int get() = max(minPansPerPan, if (linesReachAll) minPansWalk else pansInArea).coerceAtMost(max(1, pansInArea))
+    val bestFeedings: Double get() = if (minPansSafe <= 0) 0.0 else planBudget / minPansSafe
     /** The pans open for the feedings picked in the feed card ([pick] = the option's place in [feedOptions]). */
     fun patternFor(pick: Int): PanPattern = feedOptions[pick.coerceIn(0, feedOptions.size - 1)].pattern
     val patternFits: Boolean = chosen.safe
