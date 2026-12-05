@@ -140,6 +140,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O139 | Birds a pan for chicks is scaled from the grown figure | Ross: 45–80 grown birds a pan; scaled by weight^⅓ to 160 at most for chicks. The fewest pans on a line follow from it. |
 | O136 | The feed's run down the tube is not timed | The motor runs until the sensor pan at the line's end fills: the whole house length of tube (299 ft) even with the barricade at 147 ft. Feed in the tube stays (counted once as the first fill, O124); the time for the feed to reach the sensor needs the auger's speed (m/min), not yet a farm setting. |
 | O58 | Water has no company standard | The company's chart has no water column, so water shows "co NA"; the ideal is 1.8 × the breed's feed (Ross: 1.6–2.0 at 21 °C). |
+| O140 | The feed pick (auto or by hand, times a day, spread or even) is kept on the phone, not on the sheet | v83: another phone shows the plan's own pick until it is picked there too. The "age 4 ×" mark on the plan chart is a guide only; nothing is picked by it. |
 
 ## Fixed
 | Version | Issue | Cause | Fix |

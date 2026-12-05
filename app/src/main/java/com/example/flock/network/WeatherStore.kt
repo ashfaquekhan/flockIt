@@ -40,4 +40,16 @@ object ViewPrefs {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("flockit_view", Context.MODE_PRIVATE)
     fun weatherOn(ctx: Context): Boolean = prefs(ctx).getBoolean("weather_on", true)
     fun setWeatherOn(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("weather_on", on).apply()
+    /** v83: the flock's feeding as picked on the feed card ("hand|times|even", "-" = the plan's) */
+    fun feedChoice(ctx: Context, flockId: String): com.example.flock.ui.screens.FeedChoice =
+        decodeFeedChoice(prefs(ctx).getString("feed_choice_$flockId", null))
+    fun setFeedChoice(ctx: Context, flockId: String, c: com.example.flock.ui.screens.FeedChoice) =
+        prefs(ctx).edit().putString("feed_choice_$flockId", encodeFeedChoice(c)).apply()
+    fun encodeFeedChoice(c: com.example.flock.ui.screens.FeedChoice): String =
+        listOf(c.hand?.let { if (it) "1" else "0" } ?: "-", c.times?.toString() ?: "-", if (c.even) "1" else "0").joinToString("|")
+    fun decodeFeedChoice(s: String?): com.example.flock.ui.screens.FeedChoice {
+        val p = s?.split("|") ?: return com.example.flock.ui.screens.FeedChoice()
+        return com.example.flock.ui.screens.FeedChoice(p.getOrNull(0)?.let { if (it == "1") true else if (it == "0") false else null },
+            p.getOrNull(1)?.toIntOrNull(), p.getOrNull(2) == "1")
+    }
 }

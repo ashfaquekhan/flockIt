@@ -59,6 +59,9 @@ data class VentScenario(
     val state: IbController.HouseState, val level: IbController.Level, val airFpm: Double, val mode: String
 )
 
+/** v83: how the farm feeds — by hand or the auto feeder, how many times a day, even pans only (null: the plan's own pick) */
+data class FeedChoice(val hand: Boolean? = null, val times: Int? = null, val even: Boolean = false)
+
 /**
  * Every number the Output tab shows, worked out once for the selected day, plus the alerts for
  * each topic. Present = logged/measured, Projected = estimated (no sample / not logged),
@@ -74,7 +77,9 @@ class OutputData(
     val hourly: List<HourPoint>,
     val isToday: Boolean,
     /** the switch by the farm window: let the weather at the farm's location act on the house and the birds */
-    val envOn: Boolean = false
+    val envOn: Boolean = false,
+    /** v83: how the farm feeds, picked on the feed card and kept: by hand or auto, times a day, even pans */
+    val feedChoice: FeedChoice = FeedChoice()
 ) {
     val day = e.dayNumber
     val breed = flock?.breed ?: "Ross308"
@@ -524,7 +529,8 @@ class OutputData(
         return seriesOf(1, every - 1, k * every)
     }
     /** v82: every series of up to 8 pans a repeat, the shut pans spread ([com.example.flock.domain.PanSeries]); before, nine */
-    val patterns: List<PanPattern> = com.example.flock.domain.PanSeries.ALL.map { (on, off) ->
+    val patterns: List<PanPattern> = com.example.flock.domain.PanSeries.ALL
+        .filter { (on, off) -> !feedChoice.even || com.example.flock.domain.PanSeries.isEven(on, off) }.map { (on, off) ->
         val open = (0 until pansInArea).filter { com.example.flock.domain.PanSeries.isOn(it, on, off) }
         val gapM = com.example.flock.domain.PanSeries.gapPans(on, off) * panSpacingFt * 0.3048
         val travel = com.example.flock.domain.Travel.furthest(feederGapFt * 0.3048, gapM)
@@ -598,7 +604,7 @@ class OutputData(
         feederGapFt = feederGapFt, drinkerGapFt = farm.usableWidthFt / max(1, drinkerLinesN),
         capKgM2 = farm.densityCapDefault, hotC = hotC, coolC = coolC, lifted = liftTD > 0,
         dayBags = dayBags, bagsFullLine = bagsFullLine, birdsPerPanMax = birdsPerPanMax, feedingsWanted = feedingsWanted,
-        penStartFt = penStartFt, bagsShutLine = bagsTubeLine))
+        penStartFt = penStartFt, bagsShutLine = bagsTubeLine, even = feedChoice.even))
     /**
      * The ideal floor today, ft of house (v59): the brooding plan's while the chicks are small (a part of the house growing
      * to all of it by day 11), then the floor that holds the birds at the comfortable density.
@@ -663,28 +669,39 @@ class OutputData(
                 FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, q, false, false)
             }
         }
-        byLines + byHand(feedingsWanted.coerceIn(2, 5))
+        // v83: by hand 2, 3 and 4 times too — the farm picks
+        byLines + (2..4).map { byHand(it) }
     }
     /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand (v82: the plan's pick) */
-    val manualFeeding: Boolean get() = floorPlan == null && feedOptions.getOrNull(recommendedOption)?.manual == true
+    val manualFeeding: Boolean get() = floorPlan == null && chosen.manual
     /** v82: why an auto option is not safe: the walk even with every pan on, or the bags too few for the pans the birds need */
     fun autoWhyNot(o: FeedOption): String? = if (o.safe || o.manual) null
         else if (patterns.none { safe(it) }) "too far" else "too few bags"
     /**
-     * Recommended (v82): a safe option with as many feedings as the age wants (never past them), then the most pans open.
-     * Before v82 it went by how well the pour matched one of nine series, which favoured 2 feedings by chance.
+     * The plan's own pick (★, v83), used until the farm picks: the safe auto option with the most pans open (fewer feedings
+     * on a tie); no safe auto option, by hand as often as the age wants (2–4). v82 took as many feedings as the age wanted
+     * first, which gave 4 × on day 5 with 3 of 7 pans on where 2 × kept 7 on · 1 off.
      */
     val recommendedOption: Int = if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
-        // v82: the auto feeder when it can run safely as often as the age needs (4 at most); else by hand
-        else if (feedOptions.none { it.safe && !it.manual && it.feedings >= min(4, feedingsWanted) }) feedOptions.indexOfFirst { it.manual }.coerceAtLeast(0)
-        else feedOptions.indices.sortedWith(compareBy<Int>(
-        { if (feedOptions[it].manual) 1 else 0 },
-        { if (feedOptions[it].safe) 0 else 1 },
-        { -min(feedOptions[it].feedings, feedingsWanted) },
+        else if (feedOptions.none { it.safe && !it.manual })
+            feedOptions.indexOfFirst { it.manual && it.feedings == feedingsWanted.coerceIn(2, 4) }.coerceAtLeast(feedOptions.indexOfFirst { it.manual }).coerceAtLeast(0)
+        else feedOptions.indices.filter { feedOptions[it].safe && !feedOptions[it].manual }.sortedWith(compareBy<Int>(
         { -feedOptions[it].pattern.openPerLine },
         { feedOptions[it].feedings }
     )).first()
-    val chosen: FeedOption = feedOptions[recommendedOption]
+    /** v83: the farm's pick (by hand or auto, times a day), kept from day to day; the plan's until the farm picks */
+    val pickedOption: Int = run {
+        val c = feedChoice
+        if (c.hand == null && c.times == null) return@run recommendedOption
+        val rec = feedOptions[recommendedOption]
+        val hand = (c.hand ?: rec.manual) && feedOptions.any { it.manual }
+        val times = c.times ?: rec.feedings
+        feedOptions.indexOfFirst { it.manual == hand && it.feedings == times }.takeIf { it >= 0 }
+            ?: feedOptions.indexOfFirst { it.manual == hand }.takeIf { it >= 0 } ?: recommendedOption
+    }
+    /** the option the farm feeds by (v83: the farm's pick) */
+    fun choiceOf(i: Int): FeedChoice = feedOptions[i.coerceIn(0, feedOptions.size - 1)].let { FeedChoice(it.manual, it.feedings, feedChoice.even) }
+    val chosen: FeedOption = feedOptions[pickedOption]
 
     /**
      * v82, what decides the feedings and the pans (the plan chart): the day's bags fill [budget] pans a line a day (once the
@@ -1133,7 +1150,7 @@ class OutputData(
         val rows2 = com.example.flock.data.FlockCalc.compute(f, farm, com.example.flock.data.ConfigEntity(),
             sortedRows.map { if (it.dayNumber == day) bare else it }, kgMap)
         val e2 = rows2.firstOrNull { it.dayNumber == day } ?: return@lazy null
-        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn).warm()
+        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice).warm()
     }
 
     /**

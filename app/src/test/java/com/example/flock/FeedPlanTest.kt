@@ -63,10 +63,10 @@ class FeedPlanTest {
         val d = plan(11, 16.0, 360.0, 15300, shed)
         assertEquals(16.0, d.dayBags, 1e-9)
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
-        assertEquals(3, d.feedings)
-        assertEquals(16.0 / 3, d.bagsPerFeeding, 1e-9)
+        assertEquals(2, d.feedings)   // v83: the plan's pick opens the most pans
+        assertEquals(16.0 / 2, d.bagsPerFeeding, 1e-9)
         // v81: the tubes stay full, so the bags a line go to the pans (each holds its share of the line less the tube)
-        assertEquals(4.0 / 3 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
+        assertEquals(2.0 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
         assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
         assertTrue(d.chosen.fillPct >= 97.0)
         assertTrue(d.feedPattern.travelM <= d.walkMaxM)

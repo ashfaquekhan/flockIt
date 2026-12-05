@@ -8,6 +8,21 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v83 — 2026-12-05 · The farm picks the feedings — auto or by hand, 2, 3 or 4 times a day — and spread or even pans · no DB change · no sheet change
+- **Why 4 × with "3 of 7 on" on day 5:** v82 took as many feedings as the age wanted (4 in days 4–7, a rule of thumb, not
+  published), and the same bags over 4 feedings fill a quarter of the pans each time. On the fixture flock, day 5, floor
+  0–200 ft: 2 × fills 68 pans a line (7 on · 1 off, 57 birds a pan, walk 1.67 m), 3 × 45 (4 of 7 on), 4 × 34 (3 of 7 on,
+  114 a pan). The bags never change with the feedings or the barricades: pans × feedings stays the same.
+- **The farm picks, the plan follows:** three rows on the feed card — Auto / By hand (with their signs), 2 × / 3 × / 4 ×
+  (each with the pans it opens, or why the auto feeder can't), Spread / Even. The pick is kept on the phone for the flock,
+  day after day, and the drawings, pans, walk, day clock and the house view all follow it. By hand is offered 2, 3 and 4
+  times too (it was as often as the age wanted).
+- **★ the plan's own pick** (used until the farm picks): the safe auto option with the most pans on; with no safe auto
+  option (the first days, the lines too far apart), by hand.
+- **Even pans:** only All on, "N on · 1 off" and "1 on · N off", easy to set along a line. Day 5, 0–200 ft: 2 × 7 on · 1 off
+  (68), 3 × 1 on · 1 off (39), 4 × 1 on · 2 off (26). Spread keeps every share up to 8 pans a repeat ("3 of 7 on" = 3 pans
+  on in every 7, spread). Grown birds' floor plan keeps to even series too when Even is picked.
+
 ## v82 — 2026-12-04 · The feed plan from first principles: shut pans spread, the walk by age, auto and by hand side by side, the plan chart, hand and auto signs · no DB change · no sheet change
 - **Why "3 on · 2 off" and 2 feedings on day 4:** only nine series were tried (the shares jumped 67 % → 60 % → 50 %), the
   shut pans of a series sat together (two shut in a row) and the pick went by how well the pour matched one of the nine,

@@ -514,7 +514,7 @@ internal fun nodeValue(key: String, d: OutputData, view: OutputData.NowView? = n
         "gainToday" -> n(d.gainToday, 1, PR, "g")
         "pansOpen" -> i(d.feedPattern.openPerLine, PR, "a line")
         "birdsPerPan" -> n(d.feedPattern.birdsPerPan.takeIf { it < 1e6 }, 1, PR)
-        "feedings" -> i(d.feedOptions.getOrNull(d.recommendedOption)?.feedings, PR)
+        "feedings" -> i(d.chosen.feedings, PR)
         "hungry" -> null
         "pansFilled" -> i(com.example.flock.data.parseFeedings(d.e.feedings).size, P, "today")
         "walkFeed" -> n(d.feedWalkM(d.feedPattern), 2, PR, "m")

@@ -37,15 +37,15 @@ class V78Test {
         val d2 = at(2)
         assertTrue(d2.manualFeeding)
         assertTrue(d2.chosen.manual)
-        // v82: the auto feeder (2, 3, 4 ×) and by hand are both offered; by hand is the pick
-        assertEquals(listOf(false, false, false, true), d2.feedOptions.map { it.manual })
+        // v83: the auto feeder and by hand, each 2, 3, 4 ×; by hand is the plan's pick
+        assertEquals(listOf(false, false, false, true, true, true), d2.feedOptions.map { it.manual })
         assertTrue(d2.feedOptions.filter { !it.manual }.none { it.safe })
         d2.feedOptions.forEach {
             assertTrue(it.pattern.openPerLine >= 1)
             assertNotEquals("All on", it.pattern.label)
             assertTrue(it.pattern.openPerLine <= Math.max(1.0, it.canFill * 1.03))
         }
-        assertEquals(d2.feedingsWanted, d2.chosen.feedings)
+        assertEquals(d2.feedingsWanted.coerceIn(2, 4), d2.chosen.feedings)
         assertEquals(d2.chosen.feedings, d2.feedings)
     }
 
@@ -80,7 +80,8 @@ class V78Test {
         rule.mainClock.advanceTimeBy(1800)
         rule.onNodeWithTag("feed_manual", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_conclusion", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("feed_auto", useUnmergedTree = true).assertDoesNotExist()
+        // v83: auto and by hand are both chips; by hand is the one picked
+        assertTrue(d.chosen.manual)
         rule.onRoot().captureRoboImage("src/test/screenshots/v78_feed_day2.png")
     }
 
@@ -93,7 +94,7 @@ class V78Test {
             com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1500)
-        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("★ best"), useUnmergedTree = true).fetchSemanticsNodes().size == 1)
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("★", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("feed_pans", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/v79_feed_day3.png")
     }

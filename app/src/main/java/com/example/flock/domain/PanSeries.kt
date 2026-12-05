@@ -37,6 +37,9 @@ object PanSeries {
         else -> "$on of ${on + off} on"
     }
 
+    /** v83: an even series, easy to set along a line: all on, "N on · 1 off" or "1 on · N off" */
+    fun isEven(on: Int, off: Int): Boolean = off <= 0 || on == 1 || off == 1
+
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
     /** every series of up to 8 pans a repeat (in lowest terms), most open first */

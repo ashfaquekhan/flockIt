@@ -173,11 +173,16 @@ fun OutputScreen(
     }
     // v66: the day's numbers are worked out off the screen's thread; until they are ready the day before stays on the
     // screen (with a thin bar at the top), so moving through the days never freezes it
-    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn) {
+    // v83: the flock's feeding as the farm picked it (kept on the phone)
+    val ctxFeed = androidx.compose.ui.platform.LocalContext.current
+    val feedKey = flock?.flockId ?: "none"
+    var feedChoice by remember(feedKey) { mutableStateOf(com.example.flock.network.ViewPrefs.feedChoice(ctxFeed, feedKey)) }
+    fun setFeedChoice(c: FeedChoice) { feedChoice = c; com.example.flock.network.ViewPrefs.setFeedChoice(ctxFeed, feedKey, c) }
+    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice) {
         // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
         if (value != null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
-            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn).warm()
+            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice).warm()
         }
     }
     val wantDay = entry.dayNumber
@@ -298,7 +303,7 @@ fun OutputScreen(
     val tabsDp = with(dens) { tabsPx.toDp() }
     val reading by remember { androidx.compose.runtime.derivedStateOf { anchors.currentOf(tabs.map { it.first }, scroll.value + tabsPx + with(dens) { 24.dp.toPx() }) } }
     // how many times to feed today: chosen in the feed card; the pans it opens count in the glance and the walk too
-    var feedPick by rememberSaveable(d.day, d.recommendedOption) { androidx.compose.runtime.mutableIntStateOf(d.recommendedOption) }
+    val feedPick = dv.pickedOption
     val pat = dv.patternFor(feedPick)
 
     androidx.compose.runtime.CompositionLocalProvider(LocalScrollAnchors provides anchors) {
@@ -315,7 +320,8 @@ fun OutputScreen(
             AlertList(dv.allAlerts.filter { it.level >= 2 })
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
-        Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { feedPick = it }, needsNow, onBarricades, view, hour) } }
+        Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
+            onEven = { setFeedChoice(feedChoice.copy(even = it)) }) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
@@ -374,10 +380,12 @@ fun DayClockSection(
     weather: WeatherResult?, hourly: List<HourPoint>, isToday: Boolean, weatherOn: Boolean
 ) {
     if (entry == null) return
-    val d = remember(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn) {
-        OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val choice = remember(flock) { com.example.flock.network.ViewPrefs.feedChoice(ctx, flock?.flockId ?: "none") }
+    val d = remember(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice) {
+        OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice)
     }
-    val opt = d.feedOptions.getOrNull(d.recommendedOption)
+    val opt = d.chosen
     OutputCard(title = "Day clock", info = "clock") {
         FarmDayClock(d.daySchedule(opt?.feedings ?: d.feedings), farmZone(d.farm),
             amounts = DayAmounts(opt?.bagsPerFeeding, opt?.bagsPerLine, d.waterL / d.waterRefills))

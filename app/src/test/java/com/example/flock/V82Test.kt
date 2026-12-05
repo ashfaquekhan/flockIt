@@ -56,7 +56,8 @@ class V82Test {
         val d4 = at(4)
         assertEquals(2.5, d4.walkMaxM, 0.0)
         assertFalse(d4.manualFeeding)
-        assertEquals(4, d4.chosen.feedings)
+        // v83: the plan's own pick is the safe auto option with the most pans (no longer as many feedings as the age wants)
+        assertEquals(d4.feedOptions.filter { it.safe && !it.manual }.maxOf { it.pattern.openPerLine }, d4.chosen.pattern.openPerLine)
         assertTrue(d4.chosen.safe && d4.chosen.pattern.travelM <= 2.5)
         assertTrue(d4.feedOptions.any { it.manual } && d4.feedOptions.any { !it.manual })
     }

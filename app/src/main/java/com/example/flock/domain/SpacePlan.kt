@@ -55,7 +55,9 @@ object SpacePlan {
         /** the front barricade, ft from the front wall (0: none); [penFt] is the back one */
         val penStartFt: Double = 0.0,
         /** bags that fill a line with every pan shut: the tube alone, filled with the pans (0: not counted) */
-        val bagsShutLine: Double = 0.0
+        val bagsShutLine: Double = 0.0,
+        /** v83: even series only ("N on · 1 off", "1 on · N off"), the farm's pick on the feed card */
+        val even: Boolean = false
     )
 
     data class Option(
@@ -147,7 +149,7 @@ object SpacePlan {
                 fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill * 0.97, startFt)
         }
         /** the series for a floor: pans nearest [AIM_BIRDS_PER_PAN] birds each, the walk within 2 m, the pans not too full */
-        fun seriesFor(penFt: Double, startFt: Double = 0.0): Pair<Int, Int>? = SERIES.drop(1).map { (on, off) -> option("x", "", penFt, on, off, startFt) }
+        fun seriesFor(penFt: Double, startFt: Double = 0.0): Pair<Int, Int>? = SERIES.drop(1).filter { (on, off) -> !i.even || PanSeries.isEven(on, off) }.map { (on, off) -> option("x", "", penFt, on, off, startFt) }
             .filter { it.walkM <= MAX_WALK_M && it.birdsPerPan <= i.birdsPerPanMax && it.feedReaches }
             .minByOrNull { abs(it.birdsPerPan - AIM_BIRDS_PER_PAN) }?.let { it.on to it.off }
 

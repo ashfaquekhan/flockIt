@@ -324,7 +324,7 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     val e2 = d.e.copy(penStartFt = fromFt, broodingLength = if (toFt >= L - 0.5) 0.0 else toFt,
         penSideStartFt = sideFromFt, penSideEndFt = if (sideToFt >= W - 0.5) 0.0 else sideToFt,
         occupiedFt2 = (toFt - fromFt).coerceAtLeast(10.0) * (sideToFt - sideFromFt).coerceAtLeast(4.0))
-    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn)
+    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice)
 }
 
 /**
@@ -334,7 +334,8 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
  */
 @Composable
 fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
-                onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour) {
+                onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
+                onEven: ((Boolean) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -394,16 +395,28 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         }
     }
     SectionCard(GIcon.BAGS, "Feed", "plan") {
-        PickChips(d.feedOptions.mapIndexed { i, opt -> i.toString() to "${opt.feedings} ×" }, pick.toString(), { onPick(it.toInt()) },
-            "feedings_pick", subs = d.feedOptions.mapIndexed { i, opt -> i.toString() to when { i == d.recommendedOption -> "★ best"; opt.manual -> "by hand"; !opt.safe -> d.autoWhyNot(opt) ?: "not safe"; else -> "auto" } }.toMap(),
-            icons = d.feedOptions.mapIndexed { i, opt -> i.toString() to (if (opt.manual) GIcon.HAND else GIcon.AUTOFEED) }.toMap())
+        // v83: the farm picks — auto or by hand, 2, 3 or 4 times, spread or even pans — and the plan follows it (★ the plan's own)
+        val rec = d.feedOptions[d.recommendedOption]
+        if (d.feedOptions.any { it.manual }) {
+            fun modeIdx(manual: Boolean) = d.feedOptions.indexOfFirst { it.manual == manual && it.feedings == o.feedings }
+                .takeIf { it >= 0 } ?: d.feedOptions.indexOfFirst { it.manual == manual }
+            PickChips(listOf("auto" to "Auto", "manual" to "By hand"), if (o.manual) "manual" else "auto",
+                { onPick(modeIdx(it == "manual")) }, "feed",
+                subs = mapOf((if (rec.manual) "manual" else "auto") to "★"),
+                icons = mapOf("auto" to GIcon.AUTOFEED, "manual" to GIcon.HAND))
+        }
+        val times = d.feedOptions.withIndex().filter { it.value.manual == o.manual }
+        PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
+            "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") +
+                (d.autoWhyNot(opt) ?: opt.pattern.label.lowercase())) })
+        if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
+            { onEven(it == "even") }, "pans_style")
         // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
             refs = listOf("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
                 "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX)),
             sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
             min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
-        FeedMode(o.manual)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
