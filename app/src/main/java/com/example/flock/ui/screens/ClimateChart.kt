@@ -54,14 +54,17 @@ data class AirPoint(val s: Long, val houseC: Double?, val setC: Double?, val out
 
 /** The day's air in numbers up to a time: average and highest of the house and the outside. */
 data class AirSums(val houseAvgC: Double?, val houseMaxC: Double?, val houseMaxAt: Long?, val houseAvgRh: Double?, val houseMaxRh: Double?,
-                   val outAvgC: Double?, val outMaxC: Double?, val outAvgRh: Double?, val outMaxRh: Double?)
+                   val outAvgC: Double?, val outMaxC: Double?, val outAvgRh: Double?, val outMaxRh: Double?,
+                   /** v84: the lows too */
+                   val houseMinC: Double? = null, val houseMinRh: Double? = null, val outMinC: Double? = null, val outMinRh: Double? = null)
 
 fun airSums(pts: List<AirPoint>, untilS: Long): AirSums {
     val p = pts.filter { it.s <= untilS }
     fun avg(f: (AirPoint) -> Double?) = p.mapNotNull(f).takeIf { it.isNotEmpty() }?.average()
     fun mx(f: (AirPoint) -> Double?) = p.mapNotNull(f).maxOrNull()
+    fun mn(f: (AirPoint) -> Double?) = p.mapNotNull(f).minOrNull()
     return AirSums(avg { it.houseC }, mx { it.houseC }, p.filter { it.houseC != null }.maxByOrNull { it.houseC!! }?.s, avg { it.houseRh }, mx { it.houseRh },
-        avg { it.outC }, mx { it.outC }, avg { it.outRh }, mx { it.outRh })
+        avg { it.outC }, mx { it.outC }, avg { it.outRh }, mx { it.outRh }, mn { it.houseC }, mn { it.houseRh }, mn { it.outC }, mn { it.outRh })
 }
 
 /** The day's points: the controller's readings; without them, the weather's hours at the farm (outside only). */
@@ -198,17 +201,18 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
                 .padding(horizontal = 10.dp, vertical = 4.dp).testTag("climate_reset"))
         // the day so far, up to the time on the rail: average and highest
         Column(Modifier.fillMaxWidth().testTag("climate_sums")) {
-            Row { listOf("to ${hhmm(atS)}", "avg", "high").forEachIndexed { i, t ->
+            Row { listOf("to ${hhmm(atS)}", "low", "avg", "high").forEachIndexed { i, t ->
                 Text(t, style = small, color = dim, maxLines = 1, textAlign = if (i == 0) null else end, modifier = Modifier.weight(if (i == 0) 1.4f else 1f)) } }
-            @Composable fun line(name: String, c: Color, a: String, h: String) = Row {
+            @Composable fun line(name: String, c: Color, l: String, a: String, h: String) = Row {
                 Text(name, style = small, color = Color.White, maxLines = 1, modifier = Modifier.weight(1.4f))
+                Text(l, style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
                 Text(a, style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
                 Text(h, style = small, color = c, maxLines = 1, textAlign = end, modifier = Modifier.weight(1f))
             }
-            if (showT && sens) line("House °C", CHART_HOUSE, t1(sums.houseAvgC), t1(sums.houseMaxC))
-            if (showT && gps) line("Outside °C", CHART_OUT, t1(sums.outAvgC), t1(sums.outMaxC))
-            if (showH && sens) line("House %", CHART_HOUSE, h0(sums.houseAvgRh), h0(sums.houseMaxRh))
-            if (showH && gps) line("Outside %", CHART_OUT, h0(sums.outAvgRh), h0(sums.outMaxRh))
+            if (showT && sens) line("House °C", CHART_HOUSE, t1(sums.houseMinC), t1(sums.houseAvgC), t1(sums.houseMaxC))
+            if (showT && gps) line("Outside °C", CHART_OUT, t1(sums.outMinC), t1(sums.outAvgC), t1(sums.outMaxC))
+            if (showH && sens) line("House %", CHART_HOUSE, h0(sums.houseMinRh), h0(sums.houseAvgRh), h0(sums.houseMaxRh))
+            if (showH && gps) line("Outside %", CHART_OUT, h0(sums.outMinRh), h0(sums.outAvgRh), h0(sums.outMaxRh))
         }
     }
 }

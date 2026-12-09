@@ -315,11 +315,15 @@ private fun bookCols(): List<BookCol> = listOf(
  */
 private fun climateCols(clim: Map<Int, com.example.flock.data.DayClimate>): List<BookCol> = listOf(
     BookCol("House hi °C", 82) { _, r -> clim[r.dayNumber]?.maxT?.let { t -> V(Fmt.n(t, 1), P, color = if (t > r.tempMax) TrendBad else null) } ?: blank },
+    BookCol("House lo °C", 82) { _, r -> clim[r.dayNumber]?.minT?.let { t -> V(Fmt.n(t, 1), P, color = if (t < r.tempMin) TrendBad else null) } ?: blank },
     BookCol("House avg °C", 86) { _, r -> clim[r.dayNumber]?.avgT?.let { v(it, 1, P) } ?: blank },
     BookCol("House hi %", 76) { _, r -> clim[r.dayNumber]?.maxRh?.let { h -> V(Fmt.n(h, 0), P, color = if (h > r.rhMax) TrendBad else null) } ?: blank },
+    BookCol("House lo %", 76) { _, r -> clim[r.dayNumber]?.minRh?.let { h -> V(Fmt.n(h, 0), P, color = if (h < r.rhMin) TrendBad else null) } ?: blank },
     BookCol("House avg %", 80) { _, r -> clim[r.dayNumber]?.avgRh?.let { v(it, 0, P) } ?: blank },
     BookCol("Out hi °C", 72) { _, r -> v(clim[r.dayNumber]?.maxOutT ?: r.outTempMax, 1, P) },
-    BookCol("Out hi %", 66) { _, r -> v(clim[r.dayNumber]?.maxOutRh ?: r.outRhMax, 0, P) }
+    BookCol("Out lo °C", 72) { _, r -> v(clim[r.dayNumber]?.minOutT ?: r.outTempMin, 1, P) },
+    BookCol("Out hi %", 66) { _, r -> v(clim[r.dayNumber]?.maxOutRh ?: r.outRhMax, 0, P) },
+    BookCol("Out lo %", 66) { _, r -> v(clim[r.dayNumber]?.minOutRh ?: r.outRhMin, 0, P) }
 )
 
 /**

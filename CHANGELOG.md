@@ -8,6 +8,22 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v84 — 2026-12-10 · Only farm sheets are farms; the lows; the air inlet; feed for the heat; ⚠ on numbers not confirmed · no DB change · no sheet change
+- **Other things from Drive listed as farms (fixed at the root):** a farm came in three ways — the account's index, the Drive
+  search, a link — and the index took any id without a look, and every phone wrote its farm list back to the index, so a
+  stray id came back on every phone and every refresh. Now one check decides for all three ways ([FarmCheck]): the id must
+  open as a spreadsheet, carry the FlockIt marker (or the farm tabs of older builds) and not be a backup or a pre-repair
+  copy. A folder, a file, another spreadsheet or a copy is dropped from the phone and marked gone in the index; nothing on
+  Drive is touched. Offline or without access nothing changes. The Drive search reads every page (it stopped at 100).
+- **The lows:** the air readout shows low · avg · high for the house and the outside (sensor and GPS); the flock book has
+  House lo °C, House lo %, Out lo °C and Out lo % beside the highs (red under the day's least).
+- **Air inlet:** the inlets' open area for the fans running at the house's pressure (entered, else 22.5 Pa), with the
+  area for the minimum air: speed through an opening = 0.6 × √(2 × pressure ÷ 1.2), area = air ÷ speed (22.5 Pa → 3.7 m/s).
+- **Feed for the heat:** a line under Feed per bird — the plan's grams × the day's feed effect of the house air (the
+  forecast, else the season's typical day), with com and ideal, the change in % and the house at the hottest hour.
+- **⚠ before a number not confirmed** (its rule or reference not published or measured on the farm): walk to feed, pans,
+  feed for the heat, air inlet, feeder trays, feed paper, foot temperature, breast height — one list for every card.
+
 ## v83 — 2026-12-05 · The farm picks the feedings — auto or by hand, 2, 3 or 4 times a day — and spread or even pans · no DB change · no sheet change
 - **Why 4 × with "3 of 7 on" on day 5:** v82 took as many feedings as the age wanted (4 in days 4–7, a rule of thumb, not
   published), and the same bags over 4 feedings fill a quarter of the pans each time. On the fixture flock, day 5, floor

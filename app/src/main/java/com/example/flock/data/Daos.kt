@@ -244,7 +244,8 @@ interface SensorDao {
      */
     @Query("SELECT (epoch + :offsetS) / 86400 AS dayIdx, MAX(avgTemp) AS maxT, AVG(avgTemp) AS avgT, MIN(avgTemp) AS minT, " +
         "MAX(humidity) AS maxRh, AVG(humidity) AS avgRh, MAX(gpsTemp) AS maxOutT, AVG(gpsTemp) AS avgOutT, " +
-        "MAX(gpsRh) AS maxOutRh, AVG(gpsRh) AS avgOutRh, COUNT(*) AS n FROM sensor_readings " +
+        "MAX(gpsRh) AS maxOutRh, AVG(gpsRh) AS avgOutRh, COUNT(*) AS n, MIN(humidity) AS minRh, MIN(gpsTemp) AS minOutT, " +
+        "MIN(gpsRh) AS minOutRh FROM sensor_readings " +
         "WHERE spreadsheetId = :spreadsheetId AND status IN ('ok', 'partial') AND (flockId = '' OR flockId = :flockId) " +
         "GROUP BY dayIdx ORDER BY dayIdx")
     fun dayClimate(spreadsheetId: String, flockId: String, offsetS: Long): Flow<List<DayClimate>>
@@ -252,4 +253,6 @@ interface SensorDao {
 
 /** One day of the controller's air (v73): the house's and the outside's highest and average. */
 data class DayClimate(val dayIdx: Long, val maxT: Double?, val avgT: Double?, val minT: Double?, val maxRh: Double?, val avgRh: Double?,
-                      val maxOutT: Double?, val avgOutT: Double?, val maxOutRh: Double?, val avgOutRh: Double?, val n: Int)
+                      val maxOutT: Double?, val avgOutT: Double?, val maxOutRh: Double?, val avgOutRh: Double?, val n: Int,
+                      /** v84: the lows */
+                      val minRh: Double? = null, val minOutT: Double? = null, val minOutRh: Double? = null)

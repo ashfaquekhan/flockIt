@@ -87,8 +87,28 @@ class PLine(
     /** the flock's own curve for this number (v60): "own 372.1" in orange and a mark on the bar */
     val own: Double? = null,
     /** the projection, shown under the value when the value is the last one entered (v60: the present leads) */
-    val projected: V? = null
+    val projected: V? = null,
+    /** v84: a number whose rule or reference is not confirmed (published or measured on the farm): ⚠ before its name */
+    val unconfirmed: Boolean = false
 )
+
+/**
+ * v84: the numbers whose rule or reference is not confirmed — one list for every card (ISSUES: O9, O10, O11, O13, O138,
+ * O139 and the rest). A name here gets ⚠ wherever it is shown.
+ */
+object Unconfirmed {
+    val NAMES = setOf(
+        "Walk to feed",          // the walk limits by age (O138)
+        "Pans",                  // birds a pan for chicks scaled from the grown figure (O139)
+        "Feed for the heat",     // the feed effect of the house air is a model
+        "Air inlet",             // inlet speed from the pressure with a set discharge coefficient
+        "Feeder trays",          // trays kept by age: a rule of thumb
+        "Feed paper",            // ≥ 70 % of the brooding floor (2025 guide), not this farm's
+        "Foot temperature",      // no official target (O9)
+        "Breast height"          // an estimate from weight (O10)
+    )
+    fun of(t: PLine) = t.unconfirmed || t.name in NAMES
+}
 
 @Composable
 fun ParamLine(t: PLine) {
@@ -103,7 +123,7 @@ fun ParamLine(t: PLine) {
         t.max?.let { add("max " + f(it) to kindColor(MX)) }
     }
     Column(Modifier.fillMaxWidth().let { if (t.tag != null) it.testTag(t.tag) else it }) {
-        CompactLine(t.name, t.unit, t.sub ?: if (t.sensor) "sensor —" else null, t.value, t.trend, refs, projected = t.projected,
+        CompactLine(if (Unconfirmed.of(t)) "⚠ " + t.name else t.name, t.unit, t.sub ?: if (t.sensor) "sensor —" else null, t.value, t.trend, refs, projected = t.projected,
             subColor = t.subKind?.let { if (t.sub != null) kindColor(it) else null })
         when {
             ranged -> RangeBar(t.min, t.ideal, t.max, t.actual, if (t.value.text == "—") NE else t.value.kind, t.band, slim = true)
@@ -367,6 +387,12 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
     val lines = buildList {
         // v76: the bags (by hand, auto feeder, a feeding, a line) are in the pour table above the list
         add(PLine("Feed per bird", v(perBird, 1, PR), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))
+        // v84: the feed for the day's heat, as the other numbers
+        d.heatFeedPerBird?.let { hf -> val f = d.heatFeedF ?: 1.0
+            add(PLine("Feed for the heat", v(hf, 1, PR), "g", trendOf(hf, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER,
+                sub = Fmt.signed(((f - 1.0) * 1000).roundToInt() / 10.0, 1) + " %" + (d.heatFeedHouseC?.let { " · " + Fmt.n(it, 1) + " °C" } ?: ""),
+                subKind = PR, actual = hf, tag = "line_heat_feed"))
+        }
         add(PLine("Yesterday's gain", v(d.gainYesterday, 1, d.gainYesterdayKind), "g", trendOf(d.gainYesterday, d.gainYesterdayCom, Better.HIGHER),
             d.gainYesterdayCom, d.gainYesterdayIdeal, 1, actual = d.gainYesterday))
         add(PLine("Gain today, curve", v(d.gainToday, 1, PR), "g", null, d.gainTodayCom, d.gainTodayIdeal, 1, actual = d.gainToday))
@@ -652,6 +678,16 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             val burstFpm = capCfm?.let { it / d.plan.crossFt2 }
             add(PLine("Air speed (fans on)", burstFpm?.let { v(it, 0, P) } ?: vt("—", NE), "ft/min", rangeTrend(burstFpm, null, maxAir),
                 actual = burstFpm, max = maxAir, dec = 0, tag = "air_speed"))
+            // v84: the inlets' open area for the fans running, at the house's pressure (the entered one, else 22.5 Pa): air through
+            // an opening v = Cd · √(2 ΔP / ρ) (Cd 0.6, ρ 1.2 kg/m³), area = the fans' air ÷ v
+            capCfm?.let { q ->
+                val pa = e.measuredPressure?.takeIf { it > 0 } ?: 22.5
+                val vMs = VN.inletSpeedMs(pa)
+                val m2 = q / VN.M3H_TO_CFM / 3600.0 / vMs
+                add(PLine("Air inlet", v(m2, 2, PR), "m² open", null, refs = listOf(Fmt.n(m2 * 10.7639, 1) + " ft²" to kindColor(PR),
+                    "min air " + Fmt.n(needCfm / VN.M3H_TO_CFM / 3600.0 / vMs, 2) + " m²" to kindColor(I)),
+                    sub = Fmt.n(vMs, 1) + " m/s · " + Fmt.n(pa, 1) + " Pa", subKind = if (e.measuredPressure != null) P else I, tag = "air_inlet"))
+            }
             add(PLine("Chill", ctl?.chill?.let { v(it, 1, P) } ?: vt("—", NE), "°C", rangeTrend(ctl?.chill, null, maxChill),
                 ideal = planChill, actual = ctl?.chill, max = maxChill, own = own { it.chill }, tag = "chill"))
             add(PLine("Set temperature", ctl?.targetTemp?.let { v(it, 1, P) } ?: vt("—", NE), "°C", ctl?.targetTemp?.let { trendOf(it, d.plan.set, Better.CLOSER, 1.0) },

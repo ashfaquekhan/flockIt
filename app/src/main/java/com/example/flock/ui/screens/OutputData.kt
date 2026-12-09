@@ -357,6 +357,14 @@ class OutputData(
     private fun recKg(r: DailyDataEntity) = receivedByType(r).entries.sumOf { (code, bags) -> bags * kgPerBag(code) }
 
     /** The day's feed: the company's ration for birds of this weight, less (or more) for the weather when the switch is on. */
+    /**
+     * v84: the feed for the day's heat — the plan's grams a bird × the day's feed effect of the house air (weather through the
+     * controller model), worked out whether or not the weather acts on the plan; null without weather. [heatFeedHouseC] =
+     * the house at the day's hottest hour.
+     */
+    val heatFeedF: Double? get() = env?.feedFactor
+    val heatFeedPerBird: Double? get() = env?.let { e.feedPerBird * it.feedFactor }
+    val heatFeedHouseC: Double? get() = env?.hottest?.air?.tempC
     val giveKg = e.totalFeedKg * envFeedF
     val giveBags = giveKg / bagKg
     val givePerBird = e.feedPerBird * envFeedF

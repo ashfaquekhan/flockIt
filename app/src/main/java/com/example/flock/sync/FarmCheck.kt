@@ -1,0 +1,29 @@
+package com.example.flock.sync
+
+/**
+ * v84: whether a Drive file is a FlockIt farm. Only a farm sheet is ever listed as a farm: folders, other files,
+ * other spreadsheets, backups and pre-repair snapshots are not. UNKNOWN (offline, no access) changes nothing.
+ */
+enum class FarmVerdict { FARM, NOT_FARM, UNKNOWN }
+
+object FarmCheck {
+    const val SHEET_MIME = "application/vnd.google-apps.spreadsheet"
+    private val COPY_KINDS = setOf("backup", "snapshot")
+
+    /**
+     * [mime], [appProps], [name]: the Drive file (null when Drive could not be asked); [meta]: its _Meta tab; [tabs]: its
+     * tab names (null: the sheet could not be read).
+     */
+    fun verdict(mime: String?, appProps: Map<String, String>?, name: String?, meta: Map<String, String>, tabs: List<String>?): FarmVerdict {
+        if (mime != null && mime != SHEET_MIME) return FarmVerdict.NOT_FARM
+        if (appProps?.get("flockitKind") in COPY_KINDS || appProps?.containsKey("flockitBackupOf") == true) return FarmVerdict.NOT_FARM
+        if (name != null && (name.startsWith("FlockIt backup") || name.startsWith("FlockIt pre-repair"))) return FarmVerdict.NOT_FARM
+        if (meta["role"] in COPY_KINDS) return FarmVerdict.NOT_FARM
+        if (meta["app"].equals("FlockIt", ignoreCase = true)) return FarmVerdict.FARM
+        tabs ?: return FarmVerdict.UNKNOWN
+        return if (tabs.containsAll(listOf("_Meta", "DailyData", "Flocks"))) FarmVerdict.FARM else FarmVerdict.NOT_FARM
+    }
+
+    /** a Sheets API answer that says the id is not a spreadsheet at all (a folder, a file, gone) */
+    fun notASheet(httpCode: Int): Boolean = httpCode == 404 || httpCode == 400
+}

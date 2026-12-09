@@ -22,7 +22,9 @@ interface GoogleDriveApi {
         @Header("Authorization") authHeader: String,
         @Query("q") query: String = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false",
         @Query("fields") fields: String = "files(id, name, mimeType, modifiedTime, owners)",
-        @Query("spaces") spaces: String = "drive"
+        @Query("spaces") spaces: String = "drive",
+        @Query("pageSize") pageSize: Int = 100,
+        @Query("pageToken") pageToken: String? = null
     ): Response<DriveFileListResponse>
 
     // A file's metadata (e.g. whether this user can edit it)

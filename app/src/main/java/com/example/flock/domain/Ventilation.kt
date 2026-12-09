@@ -25,6 +25,10 @@ import kotlin.math.sqrt
  */
 object Ventilation {
     const val M3H_TO_CFM = 0.588578
+
+    /** v84: air speed through an inlet at [pa] Pa: v = Cd · √(2 ΔP / ρ), Cd 0.6 (a sharp-edged opening), ρ 1.2 kg/m³ */
+    const val INLET_CD = 0.6
+    fun inletSpeedMs(pa: Double): Double = INLET_CD * kotlin.math.sqrt(2.0 * pa.coerceAtLeast(0.0) / 1.2)
     const val CYCLE_PREFERRED_S = 300
     const val CYCLE_MAX_S = 600
     const val PAD_EFFICIENCY = 0.75

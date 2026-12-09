@@ -145,6 +145,7 @@ class SheetsSyncManager(
             val known = current.farms.associateBy { it.spreadsheetId }.toMutableMap()
             var changed = false
             for (reg in local) {
+                if (reg.spreadsheetId == "local_default") continue
                 if (!known.containsKey(reg.spreadsheetId)) {
                     known[reg.spreadsheetId] = IndexFarm(
                         spreadsheetId = reg.spreadsheetId,
@@ -173,9 +174,13 @@ class SheetsSyncManager(
         val index = loadIndex() ?: return@withContext Result.failure(Exception("Could not read FlockIt index"))
         var imported = 0
         val userEmail = authManager.authState.value.email
+        val auth = authManager.getAuthHeader() ?: return@withContext Result.failure(Exception("Not authenticated"))
+        val stray = mutableSetOf<String>()
         for (f in index.farms) {
             if (f.deleted) continue
             try {
+                // v84: only a FlockIt farm sheet is listed; a folder, another file or a copy in the index is dropped
+                if (checkFarm(auth, f.spreadsheetId) == FarmVerdict.NOT_FARM) { stray += f.spreadsheetId; continue }
                 val existing = db.farmRegistryDao().getFarm(f.spreadsheetId)
                 if (existing == null) {
                     db.farmRegistryDao().insertOrUpdate(
@@ -197,6 +202,7 @@ class SheetsSyncManager(
                 Log.w(TAG, "syncFromIndex: failed for ${f.spreadsheetId}: ${e.message}")
             }
         }
+        if (stray.isNotEmpty()) dropStray(stray)
         Result.success(imported)
     }
 
@@ -867,11 +873,11 @@ class SheetsSyncManager(
         val authHeader = authManager.getAuthHeader() ?: return@withContext 0
         try {
             val backupIds = listBackupFiles(authHeader).map { it.id }.toMutableSet()
-            // Also catch copies that lost their name/tag but say so in their _Meta.
+            // v84: every listed farm is checked: a folder, another file, another spreadsheet or a copy is dropped from the
+            // phone and the index (nothing on Drive is touched); offline or no access keeps it
             for (reg in db.farmRegistryDao().getAllFarmsOnce()) {
-                if (reg.spreadsheetId in backupIds) continue
-                val role = readMeta(authHeader, reg.spreadsheetId)["role"]
-                if (role == "backup" || role == "snapshot") backupIds.add(reg.spreadsheetId)
+                if (reg.spreadsheetId in backupIds || reg.spreadsheetId == "local_default") continue
+                if (checkFarm(authHeader, reg.spreadsheetId) == FarmVerdict.NOT_FARM) backupIds.add(reg.spreadsheetId)
             }
             var removed = 0
             for (id in backupIds) {
@@ -886,6 +892,29 @@ class SheetsSyncManager(
             }
             removed
         } catch (e: Exception) { Log.w(TAG, "cleanupBackupFarms failed: ${e.message}"); 0 }
+    }
+
+    /** v84: is this id a FlockIt farm sheet ([FarmCheck]); asked of the Sheets API (it reaches shared farms too) and Drive */
+    suspend fun checkFarm(authHeader: String, spreadsheetId: String): FarmVerdict {
+        if (spreadsheetId.isBlank() || spreadsheetId == "local_default") return FarmVerdict.UNKNOWN
+        val sheet = try { GoogleApiClientProvider.sheetsApi.getSpreadsheet(authHeader, spreadsheetId) } catch (e: Exception) { return FarmVerdict.UNKNOWN }
+        if (FarmCheck.notASheet(sheet.code())) return FarmVerdict.NOT_FARM
+        if (!sheet.isSuccessful) return FarmVerdict.UNKNOWN
+        val tabs = sheet.body()?.sheets?.mapNotNull { it.properties.title } ?: return FarmVerdict.UNKNOWN
+        val meta = if ("_Meta" in tabs) readMeta(authHeader, spreadsheetId) else emptyMap()
+        val file = try {
+            GoogleApiClientProvider.driveApi.getFile(authManager.sharedListHeader() ?: authHeader, spreadsheetId, "id,name,mimeType,appProperties")
+                .takeIf { it.isSuccessful }?.body()
+        } catch (e: Exception) { null }
+        return FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name ?: sheet.body()?.properties?.title, meta, tabs)
+    }
+
+    /** v84: drop ids that are not farms from the phone and mark them gone in the index (Drive itself is not touched) */
+    private suspend fun dropStray(ids: Set<String>) {
+        ids.forEach { if (db.farmRegistryDao().getFarm(it) != null) purgeLocalFarm(it) }
+        val index = loadIndex() ?: return
+        if (index.farms.any { it.spreadsheetId in ids && !it.deleted })
+            saveIndex(index.copy(farms = index.farms.map { if (it.spreadsheetId in ids) it.copy(deleted = true) else it }))
     }
 
     private suspend fun purgeLocalFarm(spreadsheetId: String) {
@@ -1080,6 +1109,12 @@ class SheetsSyncManager(
 
     suspend fun validateCompatibility(spreadsheetId: String): Result<Boolean> = withContext(Dispatchers.IO) {
         val authHeader = authManager.getAuthHeader() ?: return@withContext Result.success(true)
+        // v84: a link to a folder, another file or a backup copy is refused
+        when (checkFarm(authHeader, spreadsheetId)) {
+            FarmVerdict.FARM -> return@withContext Result.success(true)
+            FarmVerdict.NOT_FARM -> return@withContext Result.failure(Exception("This isn't a FlockIt farm sheet."))
+            FarmVerdict.UNKNOWN -> {}
+        }
         try {
             // Primary: the _Meta app marker.
             val res = GoogleApiClientProvider.sheetsApi.batchGet(
@@ -1300,22 +1335,29 @@ class SheetsSyncManager(
             // with leave to see what was shared with this account (v59) the list holds the farms others shared too — they
             // show up on a refresh, no link or code needed; without it only the sheets this app made itself
             val shared = authManager.sharedListHeader()
-            val res = GoogleApiClientProvider.driveApi.listFiles(
-                authHeader = shared ?: authHeader,
-                query = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false" + (if (shared != null) " and name contains 'FlockIt'" else ""),
-                fields = "files(id, name, mimeType, modifiedTime, owners, appProperties, capabilities)"
-            )
-            if (!res.isSuccessful || res.body()?.files == null) {
-                return@withContext Result.failure(Exception("Failed to query Drive: ${res.code()}"))
-            }
-            val files = res.body()!!.files!!
+            // v84: every page (it stopped at the first 100)
+            val files = mutableListOf<DriveFile>()
+            var token: String? = null
+            do {
+                val res = GoogleApiClientProvider.driveApi.listFiles(
+                    authHeader = shared ?: authHeader,
+                    query = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false" + (if (shared != null) " and name contains 'FlockIt'" else ""),
+                    fields = "nextPageToken, files(id, name, mimeType, modifiedTime, owners, appProperties, capabilities)",
+                    pageToken = token
+                )
+                if (!res.isSuccessful || res.body()?.files == null) {
+                    return@withContext Result.failure(Exception("Failed to query Drive: ${res.code()}"))
+                }
+                files += res.body()!!.files!!
+                token = res.body()!!.nextPageToken
+            } while (token != null && files.size < 2000)
             var imported = 0
             val userEmail = authManager.authState.value.email
 
             for (file in files) {
-                if (isBackupFile(file)) continue // backups are never farms
-                val valResult = validateCompatibility(file.id)
-                if (valResult.isSuccess && valResult.getOrNull() == true) {
+                if (isBackupFile(file) || file.appProperties?.get("flockitKind") in setOf("backup", "snapshot")) continue // copies are never farms
+                // v84: the same check as the index: a FlockIt farm sheet, not a copy
+                if (checkFarm(authHeader, file.id) == FarmVerdict.FARM) {
                     val existing = db.farmRegistryDao().getFarm(file.id)
                     val isOwner = file.owners?.any { it.emailAddress.equals(userEmail, ignoreCase = true) } ?: true
                     // shared to look only: a viewer (nothing can be entered on that phone)

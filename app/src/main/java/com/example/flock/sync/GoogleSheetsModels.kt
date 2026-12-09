@@ -70,7 +70,8 @@ data class BatchUpdateValuesResponse(
 
 @JsonClass(generateAdapter = true)
 data class DriveFileListResponse(
-    val files: List<DriveFile>? = null
+    val files: List<DriveFile>? = null,
+    val nextPageToken: String? = null
 )
 
 @JsonClass(generateAdapter = true)
