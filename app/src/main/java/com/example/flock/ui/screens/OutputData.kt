@@ -214,6 +214,13 @@ class OutputData(
     val fcrCom: Double? = CompanyStandard.fcr(day)
     val fcrIdeal = PhysiologicalEngine.stdFcrFromDay(day.toDouble(), breed)
     val cfcrCom: Double? = CompanyStandard.cfcr(day)
+    /** v86: the farm's goals by day ([com.example.flock.domain.Goals]); no weight goal set: the company curve × the growth trim */
+    private val goalPts = com.example.flock.domain.Goals.parse(farm.goals)
+    val goalWeight: Double? = com.example.flock.domain.Goals.weightAt(goalPts, day)
+        ?: bwCom?.takeIf { farm.growthTrimPct != 0.0 }?.let { it * (1 + farm.growthTrimPct / 100.0) }
+    val goalCfcr: Double? = com.example.flock.domain.Goals.cfcrAt(goalPts, day)
+    /** v86: the feed trim, on the day's feed (shown on the bags line) */
+    val feedTrimF: Double = 1 + farm.feedTrimPct.coerceIn(-30.0, 30.0) / 100.0
     val cfcrIdeal = PhysiologicalEngine.computeCorrectedFcr(bwIdeal / 1000.0, fcrIdeal)
     /** EPEF on the average of every bird produced (lifted ones too) once birds are lifted, else the flock's weight. */
     val epef: Double? get() = com.example.flock.data.FlockCalc.epef(day, e.livability, mass?.cumBwKg ?: (bw / 1000.0), e.fcr)
@@ -365,9 +372,9 @@ class OutputData(
     val heatFeedF: Double? get() = env?.feedFactor
     val heatFeedPerBird: Double? get() = env?.let { e.feedPerBird * it.feedFactor }
     val heatFeedHouseC: Double? get() = env?.hottest?.air?.tempC
-    val giveKg = e.totalFeedKg * envFeedF
+    val giveKg = e.totalFeedKg * envFeedF * feedTrimF
     val giveBags = giveKg / bagKg
-    val givePerBird = e.feedPerBird * envFeedF
+    val givePerBird = e.feedPerBird * envFeedF * feedTrimF
     /** What the birds eat during this day: the chart's next row (see [chartDay]). */
     val comPerBird: Double? = CompanyStandard.feedPerDay(chartDay)
     val idealPerBird = PhysiologicalEngine.dailyFeedFromDay((day + 1).toDouble(), breed)
@@ -622,6 +629,32 @@ class OutputData(
         .let { it / max(1.0, widthInUseFt) }.coerceIn(10.0, max(10.0, farm.usableLengthFt))
     /** The way the floor is set once the birds are grown or lifted (null: a young flock, the feed plan below decides). */
     val floorPlan: com.example.flock.domain.SpacePlan.Option? = if (space.young) null else space.options[space.best]
+    /**
+     * v86: the checks due by the birds' age today ([com.example.flock.domain.FarmChecks]): nipple line height and pressure, the
+     * feeder line, the brooding length, flushing the nipple lines, raking.
+     */
+    val checksByAge: List<com.example.flock.domain.FarmChecks.Check> by lazy {
+        val y = (day - 1).coerceAtLeast(0).toDouble()
+        val bwY = rows.firstOrNull { it.dayNumber == day - 1 }?.let { weightOn(it) } ?: bw
+        com.example.flock.domain.FarmChecks.byAge(com.example.flock.domain.FarmChecks.Day(
+            day = day,
+            nippleIn = drinkerHtIn, nippleInY = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_DRINKERHT_BY_AGE, y),
+            pressureIn = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_WATERLINE_BY_AGE, day.toDouble()),
+            pressureInY = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_WATERLINE_BY_AGE, y),
+            breastCm = breastCm(bw), breastCmY = breastCm(bwY), panLipCm = farm.panLipCm,
+            floorFt = barricadeFtNow - penStartFt, idealFloorFt = idealFloorFt, houseFt = farm.usableLengthFt,
+            litterMoistPct = runCatching { litterOf(this, 12).moisturePct }.getOrNull(), litterMoistMax = com.example.flock.domain.Litter.MOIST_MAX))
+    }
+    /** v86: the day's important alerts as checks after the entry (weight, mortality, feed …) and at midday (air, litter, gas) */
+    val checksAll: List<com.example.flock.domain.FarmChecks.Check> get() {
+        fun of(t: Topic, w: com.example.flock.domain.FarmChecks.When) = alerts[t].orEmpty().filter { it.level >= 2 }.mapIndexed { i, a ->
+            com.example.flock.domain.FarmChecks.Check("alert_${t.name}_$i", a.name ?: a.text, w, a.level, a.act ?: a.text, a.value, a.unit, a.dec,
+                a.ref, a.refName, a.icon?.name ?: "CHECK")
+        }
+        return of(Topic.BIRDS, com.example.flock.domain.FarmChecks.When.AFTER_ENTRY) + of(Topic.FEED, com.example.flock.domain.FarmChecks.When.AFTER_ENTRY) +
+            of(Topic.VENT, com.example.flock.domain.FarmChecks.When.MIDDAY) + of(Topic.ENV, com.example.flock.domain.FarmChecks.When.MIDDAY) + checksByAge
+    }
+
     /** The floor plan's pans as a series over the floor it uses. */
     private val planPattern: PanPattern? = floorPlan?.let { o ->
         val open = (0 until o.pansInPen).filter { com.example.flock.domain.PanSeries.isOn(it, o.on, o.off) }
@@ -747,8 +780,8 @@ class OutputData(
      * 0.85–1.20 × (the company's chart runs up to about 1.2 × the breed). The bags to use stay inside it.
      */
     val ageFeedSpan: Pair<Double, Double> get() = when { day <= 7 -> 1.0 to 1.6; day <= 21 -> 0.85 to 1.25; else -> 0.85 to 1.20 }
-    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF
-    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF
+    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF * feedTrimF   // v86: the trim moves the limits too
+    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF * feedTrimF
     val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
     val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
@@ -885,6 +918,9 @@ class OutputData(
     // ------------------------------- alerts -------------------------------
     val alerts: Map<Topic, List<TopicAlert>> = buildMap {
         put(Topic.BIRDS, buildList {
+            // v86: the farm's own weight goal
+            goalWeight?.let { g -> val w = e.avgWeight; if (w != null && w < g * 0.95) add(TopicAlert(2, "Weight under the goal", GIcon.WEIGHT, "Weight", w, g, "goal", "g", 0,
+                act = Fmt.n((1 - w / g) * 100, 1) + " % under the goal")) }
             val m = mortTDPct
             if (m != null && m > comCumPct * 1.2) add(TopicAlert(2, "Mortality ${Fmt.pct(m)} · company ${Fmt.pct(comCumPct)}", GIcon.MORTALITY, "Mortality", m, comCumPct, unit = "%", dec = 2))
             else if (m != null && m > comCumPct * 1.05) add(TopicAlert(1, "Mortality ${Fmt.pct(m)} is above commercial ${Fmt.pct(comCumPct)}"))

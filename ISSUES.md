@@ -143,7 +143,11 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O140 | The feed pick (auto or by hand, times a day, spread or even) is kept on the phone, not on the sheet | v83: another phone shows the plan's own pick until it is picked there too. The "age 4 ×" mark on the plan chart is a guide only; nothing is picked by it. |
 | O141 | Strays leave over a few refreshes | v85: with the read quota used up the checks wait a minute, so ~40 strays may take a few pull-to-refreshes to clear. That a sheet without a _Meta tab answers 400 is Google's documented behaviour; not yet seen on the phone. |
 | O142 | Inlet size uses a set discharge coefficient (0.6) and the whole fans' air | Shown as total open area; the farm's number of inlets and flap size are not settings yet, so the opening per inlet is not shown. ⚠ marked. |
-| O143 | Next, as agreed (plan in docs/NEXT_PLAN_nodes_alerts_sensors.md) | Alerts after the entry and at midday; several temperature sensors with places and the heat map; feed and growth trims with goals by day; the node redesign only after the user approves the research. |
+| O143 | The node redesign is parked | By request (10 Dec): research in docs/NEXT_PLAN_nodes_alerts_sensors.md; nothing built. The checks (v86) are already one list of rules with when/level/act, ready to become nodes. |
+| O144 | The midday check runs only while the farm watch runs on the phone | It rides on the minute loop of the controller alarms (a farm with a controller, alarms on on this phone). Without them only the after-entry notice comes. |
+| O145 | The checks by age are farm practice, not published tables | Flushing, raking, line heights and pressure steps (⚠). Nipple height and water column follow the app's age curves (CURVE_DRINKERHT_BY_AGE, CURVE_WATERLINE_BY_AGE); say the farm's own steps and they change in one place (domain/FarmChecks). |
+| O146 | Only probe T3 reads today | The Sensors tab (read-only check, 10 Dec): T3 has 1,984 values, T1, T2, T4–T8 none. The heat map fills in as probes are wired; with one probe the house is one colour. |
+| O147 | Probe places and Done marks | Places are farm settings (every phone, through _Farm); Done marks are each phone's own. |
 
 ## Fixed
 | Version | Issue | Cause | Fix |

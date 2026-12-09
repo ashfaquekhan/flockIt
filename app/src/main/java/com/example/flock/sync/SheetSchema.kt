@@ -535,7 +535,9 @@ object SheetSchema {
         listOf("lineFillBagsShut", sv(farm.lineFillBagsShut)),
         listOf("padLayout", farm.padLayout), listOf("malesIn10", sv(farm.malesIn10)),
         listOf("alarmOfflineMin", sv(farm.alarmOfflineMin)), listOf("alarmColdBelow", sv(farm.alarmColdBelow)),
-        listOf("alarmHotAbove", sv(farm.alarmHotAbove)), listOf("alarmHumAbove", sv(farm.alarmHumAbove))
+        listOf("alarmHotAbove", sv(farm.alarmHotAbove)), listOf("alarmHumAbove", sv(farm.alarmHumAbove)),
+        listOf("sensorSetup", farm.sensorSetup), listOf("feedTrimPct", sv(farm.feedTrimPct)),
+        listOf("growthTrimPct", sv(farm.growthTrimPct)), listOf("goals", farm.goals)
     )
 
     /** Farm settings from the _Farm key/value tab, laid over [base]; a key the sheet lacks keeps the base value. Keys match case-insensitively. */
@@ -581,7 +583,11 @@ object SheetSchema {
             alarmOfflineMin = it2("alarmOfflineMin", base.alarmOfflineMin).coerceIn(ALARM_OFFLINE_MIN, ALARM_OFFLINE_MAX),
             alarmColdBelow = db("alarmColdBelow", base.alarmColdBelow).coerceIn(ALARM_MARGIN_MIN, ALARM_MARGIN_MAX),
             alarmHotAbove = db("alarmHotAbove", base.alarmHotAbove).coerceIn(ALARM_MARGIN_MIN, ALARM_MARGIN_MAX),
-            alarmHumAbove = db("alarmHumAbove", base.alarmHumAbove).coerceIn(ALARM_HUM_MIN, ALARM_HUM_MAX)
+            alarmHumAbove = db("alarmHumAbove", base.alarmHumAbove).coerceIn(ALARM_HUM_MIN, ALARM_HUM_MAX),
+            sensorSetup = st("sensorSetup", base.sensorSetup),
+            feedTrimPct = db("feedTrimPct", base.feedTrimPct).coerceIn(-30.0, 30.0),
+            growthTrimPct = db("growthTrimPct", base.growthTrimPct).coerceIn(-30.0, 30.0),
+            goals = st("goals", base.goals)
         )
     }
 

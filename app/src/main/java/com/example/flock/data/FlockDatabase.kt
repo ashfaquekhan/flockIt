@@ -102,6 +102,16 @@ val MIGRATION_26_27 = object : androidx.room.migration.Migration(26, 27) {
     }
 }
 
+/** v29 (v86): the temperature probes' places, the feed and growth trims, the goals by day. */
+val MIGRATION_28_29 = object : androidx.room.migration.Migration(28, 29) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE farm ADD COLUMN sensorSetup TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE farm ADD COLUMN feedTrimPct REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("ALTER TABLE farm ADD COLUMN growthTrimPct REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("ALTER TABLE farm ADD COLUMN goals TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 /** v28 (v75): the cooling pads' state with each controller reading. */
 val MIGRATION_27_28 = object : androidx.room.migration.Migration(27, 28) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -165,7 +175,7 @@ val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
         FlockEventEntity::class,
         SensorReadingEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = false
 )
 abstract class FlockDatabase : RoomDatabase() {
@@ -192,7 +202,7 @@ abstract class FlockDatabase : RoomDatabase() {
                     FlockDatabase::class.java,
                     "flockit_database"
                 )
-                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28)
+                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
                     .fallbackToDestructiveMigration()
                     .addCallback(FlockDatabaseCallback(scope))
                     .build()

@@ -344,6 +344,11 @@ class FarmWatchService : Service() {
             val farms = runCatching { db.farmRegistryDao().getAllFarmsOnce() }.getOrDefault(emptyList()).filter { !it.deleted }
             for (farm in farms) {
                 val sid = farm.spreadsheetId
+                // v86: the midday check, once a day
+                if (CheckNotify.middayDue(this, sid)) runCatching {
+                    CheckNotify.dataFor(db, sid)?.let { d -> CheckNotify.post(this, sid, farm.farmName, d, com.example.flock.domain.FarmChecks.When.MIDDAY) }
+                    CheckNotify.middayDone(this, sid)
+                }
                 if (db.sensorDao().lastRow(sid) == null) continue                       // never had a controller
                 watched++
                 val read = if (auth.authState.value.isSignedIn) runCatching { sync.checkSensors(sid, overlap = 5) }.getOrNull() else null

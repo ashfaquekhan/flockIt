@@ -88,6 +88,8 @@ class PLine(
     val own: Double? = null,
     /** the projection, shown under the value when the value is the last one entered (v60: the present leads) */
     val projected: V? = null,
+    /** v86: the farm's goal for this number: "goal 372" beside com and ideal */
+    val goal: Double? = null,
     /** v84: a number whose rule or reference is not confirmed (published or measured on the farm): ⚠ before its name */
     val unconfirmed: Boolean = false
 )
@@ -110,6 +112,9 @@ object Unconfirmed {
     fun of(t: PLine) = t.unconfirmed || t.name in NAMES
 }
 
+/** v86: the farm's goals, beside com and ideal */
+val GOAL_COLOR = Color(0xFFC5A3FF)
+
 @Composable
 fun ParamLine(t: PLine) {
     fun f(x: Double) = if (t.dec == 0) Fmt.i(Math.round(x).toInt()) else Fmt.n(x, t.dec)
@@ -117,6 +122,7 @@ fun ParamLine(t: PLine) {
     val refs = t.refs ?: buildList {
         if (!ranged) add("com " + (t.com?.let { f(it) } ?: "NA") to kindColor(C))
         t.own?.let { add("own " + f(it) to com.example.ui.theme.ValueOwn) }
+        t.goal?.let { add("goal " + f(it) to GOAL_COLOR) }
         // a number with only a limit (air speed, CO₂) shows the limit alone
         if (!ranged || t.ideal != null || t.idealText != null) add("ideal " + (t.idealText ?: t.ideal?.let { f(it) } ?: "NA") to kindColor(I))
         t.min?.let { add("min " + f(it) to kindColor(MN)) }
@@ -251,14 +257,14 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
             refs = listOf(Fmt.n(d.liftKgTD - d.e.weightLifted + d.liftedKgBy(viewH), 1) + " kg" to kindColor(P), "of " + Fmt.i(d.entryBirds) + " received" to kindColor(P)),
             tag = "tile_lifted") else null,
         PLine("Weight", v(weightPresent, 1, P), "g", trendOf(weight1, d.bwCom, Better.HIGHER), d.bwCom, d.bwIdeal, 1, actual = weight1,
-            own = d.bwOwn, projected = weightProj?.let { v(it, 1, PR) },
+            own = d.bwOwn, projected = weightProj?.let { v(it, 1, PR) }, goal = d.goalWeight,
             sub = listOfNotNull(asOf(lw?.dayNumber) ?: entryHHmm?.takeIf { lw?.dayNumber == d.day }?.let { "weighed $it" },
                 "projection held at the safe limit".takeIf { "weight" in view.held }).joinToString(" · ").ifBlank { null }),
         PLine("FCR", v(fcrPresent, 3, P), "", trendOf(fcr1, d.fcrCom, Better.LOWER), d.fcrCom, d.fcrIdeal, 3, Better.LOWER, actual = fcr1,
             own = d.fcrOwn, projected = fcrProj?.let { v(it, 3, PR) },
             sub = listOfNotNull(asOf(lf), "projection held at the safe limit".takeIf { "fcr" in view.held && fcrProj != null }).joinToString(" · ").ifBlank { null }),
         PLine("cFCR", v(cfcrPresent, 3, P), "", trendOf(cfcr1, d.cfcrCom, Better.LOWER), d.cfcrCom, d.cfcrIdeal, 3, Better.LOWER,
-            own = d.cfcrOwn, projected = cfcrProj?.let { v(it, 3, PR) },
+            own = d.cfcrOwn, projected = cfcrProj?.let { v(it, 3, PR) }, goal = d.goalCfcr,
             sub = lf?.let { day -> d.massByDay[day] }?.let { mm -> mm.fcr?.let { Fmt.n(it, 3) + " + (2 − " + Fmt.n(mm.cumBwKg, 3) + ") × 0.25" } }, subKind = P, actual = cfcr1),
         PLine("Mortality", v(mortPresent, 2, P), "%", trendOf(mort1, d.comCumPct, Better.LOWER), d.comCumPct, d.ceilingPct, 2, Better.LOWER, actual = mort1,
             own = d.mortOwn, projected = mortProj?.let { v(it, 2, PR) },
@@ -439,8 +445,9 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             { onEven(it == "even") }, "pans_style")
         // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
-            refs = listOf("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
-                "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX)),
+            refs = listOfNotNull("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
+                "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX),
+                d.farm.feedTrimPct.takeIf { it != 0.0 }?.let { "trim " + Fmt.signed(it, 1) + " %" to GOAL_COLOR }),
             sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
             min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below

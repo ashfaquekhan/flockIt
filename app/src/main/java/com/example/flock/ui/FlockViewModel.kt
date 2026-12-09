@@ -696,6 +696,8 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess {
                 EntryDrafts.clear(getApplication(), EntryDrafts.key(sid, flock.flockId, day))
                 _userMessage.value = "Saved Day $day"
+                // v86: the checks after the entry (weight, mortality, feed, what is due by age today)
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.example.flock.notify.CheckNotify.afterEntry(getApplication(), sid, flock.flockId, day) } }
                 onSuccess()
             }.onFailure { err ->
                 _userMessage.value = err.message ?: "Failed to save entry"

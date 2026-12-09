@@ -8,6 +8,26 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v86 — 2026-12-10 · Today's checks (after the entry, at midday, by age), the house's temperature probes with a heat map, feed and growth trims, goals by day · **DB bump (29, migrated in place: nothing cleared)** · _Farm gains four keys
+- **Today's checks** (Birds, under Needs attention): what is due by the birds' age — nipple line height (each whole inch
+  of the age's height), nipple line pressure (each inch of water column), the feeder line (pan lip to the birds' breast,
+  each 2 cm once past the lip), the brooding length (the birds need 5 ft or more than they have: "open to N ft"),
+  flushing the nipple lines (every day the first week, then every third day), raking (every third day from day 8, every
+  day when the litter is wetter than 30 %) — each its sign, what to do, its number and Done (kept on the phone). The
+  rules by age are farm practice: ⚠.
+- **Sent to the phone:** after the day's entry is saved — weight (under the company by 10 %, under the goal by 5 %),
+  mortality, deaths today, FCR, CV, density, feed, and the checks due today; once at midday (12:00–14:00) — air, litter,
+  gas, and the checks not yet done. Only the important ones (level 2 and over).
+- **Temperature probes T1–T8** (the controller sends each; today only T3 reads): a chip each — tap turns it on or off; the
+  probe on is placed by a tap on the house's side (length, 5 ft steps; height, 0.1 m); always at mid-width. The house's
+  side coloured between the probes (inverse distance weighting; height counts 30 ft a metre), one continuous scale from
+  3 °C under the day's least to 3 °C over its most, at the time on the rail or played through the day (▶). Under it each
+  probe: ft, m, now, low, high. A probe not set is on when it reads, spread along the house at 0.5 m.
+- **Feed trim and growth trim** (Farm settings → Trims and goals, −30 to +30 %): the feed trim moves the day's feed and its
+  age limits (shown on Bags to use: "trim +5 %"); the growth trim makes the weight goal (the company curve × the trim).
+- **Goals by day:** rows of day, weight (g) and cFCR; between them a straight line. "goal" beside com and ideal on the
+  Weight and cFCR lines; weight 5 % under the goal is an alert after the entry.
+
 ## v85 — 2026-12-10 · Every spreadsheet in Drive listed as a farm, and Google's read quota used up — fixed · no DB change · no sheet change
 - **What the farm list showed:** about 40 of the account's own spreadsheets ("Linux Tutorial", "vim_cheatSheet", BOMs…)
   as farms. **How they came in:** the farm check answered "a farm" whenever the Google token was not ready at that moment,

@@ -104,7 +104,13 @@ data class FarmEntity(
     val alarmColdBelow: Double = 3.0,
     val alarmHotAbove: Double = 6.0,
     // v73: the house's humidity above this (%) rings the humid alarm (100: off)
-    val alarmHumAbove: Double = 80.0
+    val alarmHumAbove: Double = 80.0,
+    // v86: the house's temperature probes T1–T8: "k,on,lengthFt,heightM;…" (a probe not listed: on when it reads, spread
+    // along the house at 0.5 m); the feed and growth trims (%) for the breed or the farm; goals by day "day,weightG,cfcr;…"
+    val sensorSetup: String = "",
+    val feedTrimPct: Double = 0.0,
+    val growthTrimPct: Double = 0.0,
+    val goals: String = ""
 )
 
 @Entity(tableName = "config")

@@ -1,5 +1,6 @@
 package com.example.flock.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -243,3 +245,43 @@ private fun StockChip(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 
 // =================================== ENVIRONMENT ===================================
 
+
+
+/**
+ * v86: today's checks by the birds' age — nipple line height and pressure, the feeder line, the brooding length, flushing
+ * the lines, raking: each its sign, name, what to do, its number; Done marks it (kept on the phone) and dims it.
+ */
+@Composable
+fun ChecksCard(checks: List<com.example.flock.domain.FarmChecks.Check>, flockId: String, day: Int) {
+    if (checks.isEmpty()) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    OutputCard(title = "Today's checks") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("checks_card")) {
+            checks.forEach { c ->
+                val key = com.example.flock.domain.FarmChecks.doneKey(flockId, day, c.id)
+                var done by remember(key) { mutableStateOf(com.example.flock.network.ViewPrefs.checkDone(ctx, key)) }
+                val col = if (done) Color.White.copy(alpha = 0.35f) else alertColor(c.level)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("check_${c.id}")) {
+                    val icon = runCatching { GIcon.valueOf(c.icon) }.getOrDefault(GIcon.CHECK)
+                    GameIcon(icon, 28.dp, dim = done)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text((if (c.unconfirmed) "⚠ " else "") + c.name, style = MaterialTheme.typography.titleSmall,
+                            color = if (done) Color.White.copy(alpha = 0.45f) else Color.White, maxLines = 1)
+                        Text(c.act, style = MaterialTheme.typography.labelLarge, color = col, maxLines = 1)
+                    }
+                    c.value?.let { v ->
+                        Text(Fmt.n(v, c.dec) + (if (c.unit.isNotEmpty()) " " + c.unit else ""),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = col, maxLines = 1, softWrap = false)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (done) "✓ done" else "Done", style = MaterialTheme.typography.labelLarge, color = if (done) Color.White.copy(alpha = 0.5f) else Color.Black,
+                        maxLines = 1, modifier = Modifier.background(if (done) Color.Transparent else Color.White, RoundedCornerShape(8.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .clickable { done = !done; com.example.flock.network.ViewPrefs.setCheckDone(ctx, key, done) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp).testTag("check_done_${c.id}"))
+                }
+            }
+        }
+    }
+}

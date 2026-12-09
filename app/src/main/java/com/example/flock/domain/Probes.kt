@@ -1,0 +1,84 @@
+package com.example.flock.domain
+
+/**
+ * v86: the house's temperature probes T1–T8 (the controller sends each with every reading): on or off, and where each
+ * hangs — along the house (ft from the front) and above the floor (m); always at mid-width. A probe the farm has not set
+ * is on when it reads and spread along the house at 0.5 m. The heat map fills the house's side between them by inverse
+ * distance weighting (each point takes the probes' readings weighted by 1 ÷ distance²).
+ */
+object Probes {
+    data class Probe(val k: Int, val on: Boolean, val lengthFt: Double, val heightM: Double)
+    const val COUNT = 8
+    const val DEFAULT_HEIGHT_M = 0.5
+
+    fun parse(s: String): Map<Int, Probe> = s.split(";").mapNotNull { part ->
+        val f = part.split(",").map { it.trim() }
+        val k = f.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..COUNT } ?: return@mapNotNull null
+        Probe(k, f.getOrNull(1) != "0", f.getOrNull(2)?.toDoubleOrNull() ?: -1.0, f.getOrNull(3)?.toDoubleOrNull() ?: DEFAULT_HEIGHT_M)
+    }.associateBy { it.k }
+
+    fun encode(ps: Collection<Probe>): String = ps.sortedBy { it.k }.joinToString(";") {
+        "${it.k},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.2f", it.heightM)}"
+    }
+
+    /** every probe, the farm's settings over the defaults; [reading] = the probes with a value */
+    fun resolve(setup: String, houseFt: Double, reading: Set<Int>): List<Probe> {
+        val set = parse(setup)
+        return (1..COUNT).map { k ->
+            val dflt = Probe(k, k in reading, houseFt * (k - 0.5) / COUNT, DEFAULT_HEIGHT_M)
+            set[k]?.let { p -> p.copy(lengthFt = if (p.lengthFt < 0) dflt.lengthFt else p.lengthFt.coerceIn(0.0, houseFt)) } ?: dflt
+        }
+    }
+
+    /** a reading's probes: "28.1;27.9;;…" → {1: 28.1, 2: 27.9} */
+    fun values(temps: String): Map<Int, Double> = temps.split(";").mapIndexedNotNull { i, t ->
+        t.trim().replace(',', '.').toDoubleOrNull()?.let { (i + 1) to it }
+    }.toMap()
+
+    /**
+     * the temperature at ([xFt], [yM]) from the probes' readings ([pts]: x ft, y m, °C). Height counts as much as
+     * [heightWeight] ft a metre (the air layers by height much faster than along the house).
+     */
+    fun idw(pts: List<Triple<Double, Double, Double>>, xFt: Double, yM: Double, heightWeight: Double = 30.0): Double? {
+        if (pts.isEmpty()) return null
+        var num = 0.0; var den = 0.0
+        for ((px, py, v) in pts) {
+            val dx = xFt - px; val dy = (yM - py) * heightWeight
+            val d2 = dx * dx + dy * dy
+            if (d2 < 1e-6) return v
+            val w = 1.0 / d2
+            num += w * v; den += w
+        }
+        return num / den
+    }
+}
+
+/**
+ * v86: the farm's goals by day — weight (g) and cFCR — as points the farm sets; between them a straight line, before the
+ * first and after the last the nearest. With no goal set the weight goal is the company curve × the growth trim.
+ */
+object Goals {
+    data class Point(val day: Int, val weightG: Double?, val cfcr: Double?)
+
+    fun parse(s: String): List<Point> = s.split(";").mapNotNull { part ->
+        val f = part.split(",").map { it.trim() }
+        val d = f.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+        Point(d, f.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }, f.getOrNull(2)?.toDoubleOrNull()?.takeIf { it > 0 })
+    }.sortedBy { it.day }
+
+    fun encode(ps: List<Point>): String = ps.sortedBy { it.day }.joinToString(";") { p ->
+        "${p.day},${p.weightG?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: ""},${p.cfcr?.let { String.format(java.util.Locale.US, "%.3f", it) } ?: ""}"
+    }
+
+    private fun at(ps: List<Pair<Int, Double>>, day: Int): Double? {
+        if (ps.isEmpty()) return null
+        if (day <= ps.first().first) return ps.first().second
+        if (day >= ps.last().first) return ps.last().second
+        val i = ps.indexOfLast { it.first <= day }
+        val (d0, v0) = ps[i]; val (d1, v1) = ps[i + 1]
+        return v0 + (v1 - v0) * (day - d0) / (d1 - d0).toDouble()
+    }
+
+    fun weightAt(ps: List<Point>, day: Int): Double? = at(ps.mapNotNull { p -> p.weightG?.let { p.day to it } }, day)
+    fun cfcrAt(ps: List<Point>, day: Int): Double? = at(ps.mapNotNull { p -> p.cfcr?.let { p.day to it } }, day)
+}

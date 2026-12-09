@@ -104,6 +104,12 @@ fun FarmSettingsDialog(
     // how the cooling pads sit (v53)
     var padLayout by remember { mutableStateOf(farm.padLayout) }
     var malesIn10 by remember { mutableStateOf(farm.malesIn10.coerceIn(0, 10)) }
+    // v86: the feed and growth trims (%), the goals by day
+    var feedTrim by remember { mutableStateOf(if (farm.feedTrimPct == 0.0) "0" else farm.feedTrimPct.toString()) }
+    var growthTrim by remember { mutableStateOf(if (farm.growthTrimPct == 0.0) "0" else farm.growthTrimPct.toString()) }
+    val goalRows = remember { androidx.compose.runtime.mutableStateListOf<Triple<String, String, String>>().apply {
+        com.example.flock.domain.Goals.parse(farm.goals).forEach { p -> add(Triple(p.day.toString(), p.weightG?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: "",
+            p.cfcr?.let { String.format(java.util.Locale.US, "%.3f", it) } ?: "")) } } }
     // pans on a line counted all together, the sensor pans among them (v54: "inclusive or exclusive?" — said plainly)
     var totalPans by remember { mutableStateOf((farm.pansPerFeederLine + farm.sensorPansPerLine).toString()) }
 
@@ -381,6 +387,27 @@ fun FarmSettingsDialog(
 
                         Divider(modifier = Modifier.padding(vertical = 4.dp))
 
+                        // v86: trims and goals
+                        Text("Trims and goals", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(feedTrim, { feedTrim = it }, label = { Text("Feed trim (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f).testTag("feed_trim"))
+                            OutlinedTextField(growthTrim, { growthTrim = it }, label = { Text("Growth trim (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f).testTag("growth_trim"))
+                        }
+                        goalRows.forEachIndexed { i, (gd, gw, gc) ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(gd, { goalRows[i] = Triple(it, gw, gc) }, label = { Text("Day") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.7f))
+                                OutlinedTextField(gw, { goalRows[i] = Triple(gd, it, gc) }, label = { Text("Weight g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                OutlinedTextField(gc, { goalRows[i] = Triple(gd, gw, it) }, label = { Text("cFCR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                Text("✕", color = Color.White, modifier = Modifier.clickable { goalRows.removeAt(i) }.padding(6.dp))
+                            }
+                        }
+                        androidx.compose.material3.OutlinedButton(onClick = { goalRows.add(Triple("", "", "")) }, shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("goal_add")) { Text("+ Goal", color = Color.White) }
+
+                        Divider(modifier = Modifier.padding(vertical = 4.dp))
+
                         Text("Godown (feed store)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
                         OutlinedTextField(godownBags, { godownBags = it }, label = { Text("Bags the godown holds") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
 
@@ -611,7 +638,13 @@ fun FarmSettingsDialog(
                                 panLipCm = panLipCm.toDoubleOrNull() ?: farm.panLipCm,
                                 padLayout = padLayout,
                                 malesIn10 = malesIn10,
-                                weatherLat = lat, weatherLon = lon
+                                weatherLat = lat, weatherLon = lon,
+                                feedTrimPct = feedTrim.replace(",", ".").toDoubleOrNull()?.coerceIn(-30.0, 30.0) ?: farm.feedTrimPct,
+                                growthTrimPct = growthTrim.replace(",", ".").toDoubleOrNull()?.coerceIn(-30.0, 30.0) ?: farm.growthTrimPct,
+                                goals = com.example.flock.domain.Goals.encode(goalRows.mapNotNull { (gd, gw, gc) ->
+                                    gd.toIntOrNull()?.let { d -> com.example.flock.domain.Goals.Point(d, gw.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 },
+                                        gc.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 }) }
+                                }.filter { it.weightG != null || it.cfcr != null })
                             )
                             val updatedConfig = config.copy(
                                 tempBand = tempBand.toDoubleOrNull() ?: config.tempBand,

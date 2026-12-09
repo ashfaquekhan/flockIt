@@ -45,6 +45,9 @@ object ViewPrefs {
         decodeFeedChoice(prefs(ctx).getString("feed_choice_$flockId", null))
     fun setFeedChoice(ctx: Context, flockId: String, c: com.example.flock.ui.screens.FeedChoice) =
         prefs(ctx).edit().putString("feed_choice_$flockId", encodeFeedChoice(c)).apply()
+    /** v86: a check marked done (flock|day|check) */
+    fun checkDone(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean("done_$key", false)
+    fun setCheckDone(ctx: Context, key: String, done: Boolean) = prefs(ctx).edit().putBoolean("done_$key", done).apply()
     fun encodeFeedChoice(c: com.example.flock.ui.screens.FeedChoice): String =
         listOf(c.hand?.let { if (it) "1" else "0" } ?: "-", c.times?.toString() ?: "-", if (c.even) "1" else "0").joinToString("|")
     fun decodeFeedChoice(s: String?): com.example.flock.ui.screens.FeedChoice {

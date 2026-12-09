@@ -21,6 +21,7 @@ import com.example.flock.data.MIGRATION_24_25
 import com.example.flock.data.MIGRATION_25_26
 import com.example.flock.data.MIGRATION_26_27
 import com.example.flock.data.MIGRATION_27_28
+import com.example.flock.data.MIGRATION_28_29
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,7 +64,7 @@ class MigrationTest {
         val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
         creates.filter { !it.contains("flock_events") && !it.contains("sensor_readings") }.forEach { sql ->   // v22's table: not in the old file
             var s = sql
-            (newFarmCols + listOf("dirty", "indivWeights", "locSpreadPct", "uniformityPct", "moreSamples", "locCount", "weighedAt", "liftedAt", "feedings", "dirtyFields", "penStartFt", "outTempMin", "outTempAvg", "outTempMax", "outRhMin", "outRhAvg", "outRhMax", "dirtyBase", "conflicts", "liftLaps", "malesIn10", "penSideStartFt", "penSideEndFt", "alarmOfflineMin", "alarmColdBelow", "alarmHotAbove", "alarmHumAbove")).forEach { col -> s = s.replace(Regex(",\\s*`$col`\\s+\\w+(\\s+NOT NULL)?"), "") }
+            (newFarmCols + listOf("dirty", "indivWeights", "locSpreadPct", "uniformityPct", "moreSamples", "locCount", "weighedAt", "liftedAt", "feedings", "dirtyFields", "penStartFt", "outTempMin", "outTempAvg", "outTempMax", "outRhMin", "outRhAvg", "outRhMax", "dirtyBase", "conflicts", "liftLaps", "malesIn10", "penSideStartFt", "penSideEndFt", "alarmOfflineMin", "alarmColdBelow", "alarmHotAbove", "alarmHumAbove", "sensorSetup", "feedTrimPct", "growthTrimPct", "goals")).forEach { col -> s = s.replace(Regex(",\\s*`$col`\\s+\\w+(\\s+NOT NULL)?"), "") }
             raw.execSQL(s)
         }
         raw.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
@@ -86,7 +87,7 @@ class MigrationTest {
 
         // 3. Upgrade with the real migration (no destructive fallback: a bad migration fails here).
         val db = Room.databaseBuilder(ctx, FlockDatabase::class.java, oldName)
-            .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28).allowMainThreadQueries().build()
+            .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29).allowMainThreadQueries().build()
         val farm = db.farmDao().getFarm("S1")
         assertNotNull("farm kept", farm)
         assertEquals("My Farm", farm!!.farmName)
@@ -120,6 +121,7 @@ class MigrationTest {
         assertEquals("", day.liftLaps); assertEquals(3, farm.malesIn10); assertEquals(null, day.penSideStartFt); assertEquals(null, day.penSideEndFt)   // v24                                       // v23: lift laps, males in 10
         assertEquals(5, farm.alarmOfflineMin); assertEquals(3.0, farm.alarmColdBelow, 0.0); assertEquals(6.0, farm.alarmHotAbove, 0.0)   // v26: farm alarms
         assertEquals(80.0, farm.alarmHumAbove, 0.0)   // v27: humidity alarm
+        assertEquals("", farm.sensorSetup); assertEquals(0.0, farm.feedTrimPct, 0.0); assertEquals("", farm.goals)   // v29: probes, trims, goals
         db.close()
     }
 }
