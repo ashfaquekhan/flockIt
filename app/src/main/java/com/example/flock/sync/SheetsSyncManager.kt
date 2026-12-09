@@ -180,7 +180,10 @@ class SheetsSyncManager(
             if (f.deleted) continue
             try {
                 // v84: only a FlockIt farm sheet is listed; a folder, another file or a copy in the index is dropped
-                if (checkFarm(auth, f.spreadsheetId) == FarmVerdict.NOT_FARM) { stray += f.spreadsheetId; continue }
+                val verdict = checkFarm(auth, f.spreadsheetId)
+                if (verdict == FarmVerdict.NOT_FARM) { stray += f.spreadsheetId; continue }
+                // v85: not known yet (quota, offline): neither added nor pulled now — asked again on the next refresh
+                if (verdict != FarmVerdict.FARM) continue
                 val existing = db.farmRegistryDao().getFarm(f.spreadsheetId)
                 if (existing == null) {
                     db.farmRegistryDao().insertOrUpdate(
@@ -894,19 +897,48 @@ class SheetsSyncManager(
         } catch (e: Exception) { Log.w(TAG, "cleanupBackupFarms failed: ${e.message}"); 0 }
     }
 
-    /** v84: is this id a FlockIt farm sheet ([FarmCheck]); asked of the Sheets API (it reaches shared farms too) and Drive */
+    /** v85: each id is asked once a run (a farm or not a farm is kept; unknown is asked again later) */
+    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, FarmVerdict>()
+    /** v85: when Google last said the read quota is used up: no more checks for a minute */
+    @Volatile private var quotaHitAt = 0L
+
+    /**
+     * v84/v85: is this id a FlockIt farm sheet ([FarmCheck]). Drive first (its own, larger quota): not a spreadsheet or a
+     * copy is no farm. Then ONE Sheets read, the _Meta tab: no such tab (400) or gone (404) is no farm, the FlockIt marker is
+     * a farm. Quota used up (429), no access or offline: unknown, nothing changes. v84 read the whole sheet first and
+     * took a refused read as unknown, so with the quota used up every stray stayed.
+     */
     suspend fun checkFarm(authHeader: String, spreadsheetId: String): FarmVerdict {
         if (spreadsheetId.isBlank() || spreadsheetId == "local_default") return FarmVerdict.UNKNOWN
-        val sheet = try { GoogleApiClientProvider.sheetsApi.getSpreadsheet(authHeader, spreadsheetId) } catch (e: Exception) { return FarmVerdict.UNKNOWN }
-        if (FarmCheck.notASheet(sheet.code())) return FarmVerdict.NOT_FARM
-        if (!sheet.isSuccessful) return FarmVerdict.UNKNOWN
-        val tabs = sheet.body()?.sheets?.mapNotNull { it.properties.title } ?: return FarmVerdict.UNKNOWN
-        val meta = if ("_Meta" in tabs) readMeta(authHeader, spreadsheetId) else emptyMap()
+        verdicts[spreadsheetId]?.let { return it }
+        if (System.currentTimeMillis() - quotaHitAt < 60_000L) return FarmVerdict.UNKNOWN
+        val v = checkFarmNow(authHeader, spreadsheetId)
+        if (v != FarmVerdict.UNKNOWN) verdicts[spreadsheetId] = v
+        return v
+    }
+
+    private suspend fun checkFarmNow(authHeader: String, spreadsheetId: String): FarmVerdict {
         val file = try {
             GoogleApiClientProvider.driveApi.getFile(authManager.sharedListHeader() ?: authHeader, spreadsheetId, "id,name,mimeType,appProperties")
                 .takeIf { it.isSuccessful }?.body()
         } catch (e: Exception) { null }
-        return FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name ?: sheet.body()?.properties?.title, meta, tabs)
+        if (FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, emptyMap(), null) == FarmVerdict.NOT_FARM) return FarmVerdict.NOT_FARM
+        val res = try { GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Meta", "A1:B20"))) }
+            catch (e: Exception) { return FarmVerdict.UNKNOWN }
+        if (res.code() == 429) { quotaHitAt = System.currentTimeMillis(); return FarmVerdict.UNKNOWN }
+        if (FarmCheck.notASheet(res.code())) return FarmVerdict.NOT_FARM
+        if (!res.isSuccessful) return FarmVerdict.UNKNOWN
+        val meta = res.body()?.valueRanges?.getOrNull(0)?.values.orEmpty().associate { it.s(0) to it.s(1) }
+        val byMeta = FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, null)
+        if (byMeta != FarmVerdict.UNKNOWN) return byMeta
+        // a _Meta tab without the marker (an older build): its tabs decide
+        val tabs = try {
+            GoogleApiClientProvider.sheetsApi.getSpreadsheet(authHeader, spreadsheetId).let { r ->
+                if (r.code() == 429) { quotaHitAt = System.currentTimeMillis(); return FarmVerdict.UNKNOWN }
+                r.takeIf { it.isSuccessful }?.body()?.sheets?.mapNotNull { it.properties.title }
+            }
+        } catch (e: Exception) { null }
+        return FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, tabs)
     }
 
     /** v84: drop ids that are not farms from the phone and mark them gone in the index (Drive itself is not touched) */
@@ -1108,7 +1140,8 @@ class SheetsSyncManager(
     }
 
     suspend fun validateCompatibility(spreadsheetId: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val authHeader = authManager.getAuthHeader() ?: return@withContext Result.success(true)
+        // v85: not signed in is not "a farm" (that let every sheet in, the moment a token was missing)
+        val authHeader = authManager.getAuthHeader() ?: return@withContext Result.failure(Exception("Not signed in to Google"))
         // v84: a link to a folder, another file or a backup copy is refused
         when (checkFarm(authHeader, spreadsheetId)) {
             FarmVerdict.FARM -> return@withContext Result.success(true)
@@ -1341,7 +1374,7 @@ class SheetsSyncManager(
             do {
                 val res = GoogleApiClientProvider.driveApi.listFiles(
                     authHeader = shared ?: authHeader,
-                    query = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false" + (if (shared != null) " and name contains 'FlockIt'" else ""),
+                    query = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains 'FlockIt'",   // v85: always
                     fields = "nextPageToken, files(id, name, mimeType, modifiedTime, owners, appProperties, capabilities)",
                     pageToken = token
                 )

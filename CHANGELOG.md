@@ -8,6 +8,20 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v85 — 2026-12-10 · Every spreadsheet in Drive listed as a farm, and Google's read quota used up — fixed · no DB change · no sheet change
+- **What the farm list showed:** about 40 of the account's own spreadsheets ("Linux Tutorial", "vim_cheatSheet", BOMs…)
+  as farms. **How they came in:** the farm check answered "a farm" whenever the Google token was not ready at that moment,
+  so one refresh let every sheet of the Drive search in; the phone then wrote them all into the account's farm index, so
+  they came back on every phone. **Why v84 did not clear them:** every refresh read each of the 40 sheets several times
+  (the check and a full load of each), Google's limit of read requests a minute (for the phone and the PC uploader
+  together) ran out ("Quota exceeded … Read requests per minute per user"), and v84 took a refused read as "not known" —
+  so the strays stayed and kept using up the quota, the real farm's loads and the uploader's sends included.
+- **Fixed:** not signed in is never "a farm"; the Drive search lists only sheets named FlockIt; the check asks Drive first
+  (its own, larger quota) and then reads ONE small range (the _Meta tab: none means no farm); each sheet is checked once a
+  run; when Google says the quota is used up the checks stop for a minute; an index entry not yet checked is neither
+  added nor loaded. The strays leave on the first refreshes (some each minute if the quota is short) and do not come back.
+  Nothing on Drive is touched.
+
 ## v84 — 2026-12-10 · Only farm sheets are farms; the lows; the air inlet; feed for the heat; ⚠ on numbers not confirmed · no DB change · no sheet change
 - **Other things from Drive listed as farms (fixed at the root):** a farm came in three ways — the account's index, the Drive
   search, a link — and the index took any id without a look, and every phone wrote its farm list back to the index, so a
