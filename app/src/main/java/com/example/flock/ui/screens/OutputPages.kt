@@ -361,7 +361,7 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
 @Composable
 fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
-                onEven: ((Boolean) -> Unit)? = null) {
+                onEven: ((Boolean) -> Unit)? = null, onFeedTrim: ((Double) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -450,6 +450,8 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
                 d.farm.feedTrimPct.takeIf { it != 0.0 }?.let { "trim " + Fmt.signed(it, 1) + " %" to GOAL_COLOR }),
             sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
             min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+        // v88: the feed trim: − / + a percent at a time, kept until changed
+        if (onFeedTrim != null) FeedTrimRow(d.farm.feedTrimPct, onFeedTrim)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -1013,5 +1015,28 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
                     modifier = Modifier.border(1.dp, pr.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
+    }
+}
+
+/** v88: the feed trim in percent: − and + move it by 1 %, Save keeps it (−30 … +30) until it is changed again. */
+@Composable
+fun FeedTrimRow(saved: Double, onSave: (Double) -> Unit) {
+    var pct by remember(saved) { mutableStateOf(Math.round(saved).toInt()) }
+    val changed = pct.toDouble() != saved
+    @Composable fun key(t: String, tag: String, on: () -> Unit) =
+        Text(t, style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center,
+            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable(onClick = on)
+                .padding(horizontal = 16.dp, vertical = 2.dp).testTag(tag))
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("feed_trim_row"), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Feed trim", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+        key("−", "feed_trim_minus") { pct = (pct - 1).coerceAtLeast(-30) }
+        Text((if (pct > 0) "+" else "") + pct + " %", style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
+            color = if (pct == 0) Color.White else GOAL_COLOR, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp).testTag("feed_trim_value"))
+        key("+", "feed_trim_plus") { pct = (pct + 1).coerceAtMost(30) }
+        Text("Save", style = MaterialTheme.typography.labelLarge, color = if (changed) Color.Black else Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.background(if (changed) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
+                .border(1.dp, Color.White.copy(alpha = if (changed) 1f else 0.3f), RoundedCornerShape(10.dp))
+                .clickable(enabled = changed) { onSave(pct.toDouble()) }.padding(horizontal = 12.dp, vertical = 6.dp).testTag("feed_trim_save"))
     }
 }

@@ -177,6 +177,9 @@ fun FlockAppRoot(viewModel: FlockViewModel) {
                     onDeleteFlock = { viewModel.deleteFlock(it) },
                     onToggleLock = { flockId, locked -> viewModel.toggleFlockLock(flockId, locked) },
                     onCloseFlock = { viewModel.closeFlock(it) },
+                    sensorSetup = farm.sensorSetup,
+                    houseFt = farm.usableLengthFt,
+                    onSaveSensors = { viewModel.updateFarm(farm.copy(sensorSetup = it)) },
                     modifier = content
                 )
                 AppScreen.DASHBOARD -> MainFlockScreen(

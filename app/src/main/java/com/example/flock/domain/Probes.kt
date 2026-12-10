@@ -54,6 +54,55 @@ object Probes {
 }
 
 /**
+ * v88: the house's sensors as the farm lists them in the batch settings — temperature (T1…T8, the controller's columns
+ * T1…T8) and humidity (H1… ; H1 is the controller's Humidity column, the rest have no column yet) — each on or off, its
+ * length along the house (ft from the front) and its height (m); always at mid-width. Kept in the farm's sensorSetup:
+ * "T1,1,65,1.20;H1,1,150,1.00"; the v86 form "1,1,65,1.20" reads as temperature.
+ */
+object Sensors {
+    data class Sensor(val kind: Char, val n: Int, val on: Boolean, val lengthFt: Double, val heightM: Double) {
+        val name: String get() = "$kind$n"
+    }
+    const val MAX = 8
+
+    fun parse(s: String): List<Sensor> = s.split(";").mapNotNull { part ->
+        val f = part.split(",").map { it.trim() }
+        val head = f.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val kind = head.firstOrNull()?.uppercaseChar()?.takeIf { it == 'T' || it == 'H' } ?: 'T'
+        val n = (if (head.first().isLetter()) head.drop(1) else head).toIntOrNull()?.takeIf { it in 1..MAX } ?: return@mapNotNull null
+        Sensor(kind, n, f.getOrNull(1) != "0", f.getOrNull(2)?.toDoubleOrNull() ?: 0.0, f.getOrNull(3)?.toDoubleOrNull() ?: Probes.DEFAULT_HEIGHT_M)
+    }.distinctBy { it.name }.sortedWith(compareBy({ if (it.kind == 'T') 0 else 1 }, { it.n }))
+
+    fun encode(ss: List<Sensor>): String = ss.joinToString(";") {
+        "${it.name},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.2f", it.heightM)}"
+    }
+
+    /**
+     * [count] sensors of [kind]: more adds the lowest numbers not listed (spread along the house at the default height);
+     * fewer drops the ones switched off first, then the highest numbers.
+     */
+    fun resize(ss: List<Sensor>, kind: Char, count: Int, houseFt: Double): List<Sensor> {
+        val others = ss.filter { it.kind != kind }
+        val mine = ss.filter { it.kind == kind }.toMutableList()
+        val c = count.coerceIn(0, MAX)
+        while (mine.size > c) mine.remove(mine.filter { !it.on }.maxByOrNull { it.n } ?: mine.maxBy { it.n })
+        var n = 1
+        while (mine.size < c) {
+            while (mine.any { it.n == n }) n++
+            mine += Sensor(kind, n, true, Math.round(houseFt * (n - 0.5) / MAX).toDouble(), Probes.DEFAULT_HEIGHT_M)
+        }
+        return parse(encode(others + mine))
+    }
+
+    /** the temperature sensors as heat-map probes: the listed ones; with none listed, every probe that reads (v86 defaults) */
+    fun probes(setup: String, houseFt: Double, reading: Set<Int>): List<Probes.Probe> {
+        val t = parse(setup).filter { it.kind == 'T' }
+        return if (t.isEmpty()) Probes.resolve("", houseFt, reading).filter { it.on }
+        else t.map { Probes.Probe(it.n, it.on, it.lengthFt.coerceIn(0.0, houseFt), it.heightM) }
+    }
+}
+
+/**
  * v86: the farm's goals by day — weight (g) and cFCR — as points the farm sets; between them a straight line, before the
  * first and after the last the nearest. With no goal set the weight goal is the company curve × the growth trim.
  */

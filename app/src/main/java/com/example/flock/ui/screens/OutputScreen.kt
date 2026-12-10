@@ -323,13 +323,14 @@ fun OutputScreen(
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
-            onEven = { setFeedChoice(feedChoice.copy(even = it)) }) } }
+            onEven = { setFeedChoice(feedChoice.copy(even = it)) },
+            onFeedTrim = onFarmChange?.let { f -> { p: Double -> f(dv.farm.copy(feedTrimPct = p)) } }) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
             if (sensors.isNotEmpty() || latestSensor != null) StaleVeil(sensorStale) { ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange) }
             // v86: the house's temperature probes, placed and coloured between
-            HouseHeatMap(d, sensors, viewMs / 1000, onFarmChange)
+            HouseHeatMap(d, sensors, viewMs / 1000)
             AirSection(dv, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
         // 5. water, 6. the graphs, the trends and the book

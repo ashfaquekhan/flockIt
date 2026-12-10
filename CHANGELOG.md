@@ -8,6 +8,25 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v88 — 2026-12-10 · Feed trim as − / + / Save on the Feed card; probes set in their own small section
+- **Feed trim** (Feed card, under Bags to use): − and + move it 1 % at a time (−30 … +30), Save keeps it until it is
+  changed again; the bags, the plan and the pans follow it. It left Farm settings (which keeps Growth trim and goals).
+- **Probes**: the heat map is only a view now — touching the drawing or the chips changes nothing. "▸ Probes" under it
+  opens a small section: each probe's on / off, its length along the house on a slider (5 ft steps; always at
+  mid-width), its height typed in metres; nothing changes until Save.
+
+## v88 — 2026-12-10 · Sensors set in the batch settings; feed trim as − / + / Save on the Feed card
+- **Batch settings** (Batches → a batch's ⋮ → Batch settings): how many temperature sensors and how many humidity sensors
+  (− / +), and each one on / off, its length along the house (ft) and its height (m), typed in; nothing changes until
+  Save. T1–T8 are the controller's T1–T8 columns; H1 is its Humidity column (H2 and on have no column yet: "—").
+  More adds the lowest number not listed; fewer drops the ones switched off first. Kept in the farm's sensorSetup (the
+  v86 list reads as temperature sensors): no sheet layout change, no database change.
+- **The heat map is a view only:** no tapping, no sliders, no settings on it. It draws the temperature sensors listed
+  (with none listed, every probe that reads); the table under it adds the humidity sensors.
+- **Feed trim** (Feed card, under Bags to use): − and + move it 1 % at a time (−30 … +30), Save keeps it until changed;
+  the bags, the plan and the pans follow it. It left Farm settings (which keeps Growth trim and goals).
+- Fixed: an empty sensor list no longer stops the heat map.
+
 ## v87 — 2026-12-10 · The stray spreadsheets leave even with Google's read limit used up
 - **Why v85 didn't clear them:** Google's per-minute read limit for the account was still used up (checked 10 Dec: the
   farm sheet answered, two of the strays answered 429). v85 then answered "not known" and kept every stray.

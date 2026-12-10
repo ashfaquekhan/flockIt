@@ -76,8 +76,13 @@ fun FlocksScreen(
     onDeleteFlock: (String) -> Unit,
     onToggleLock: (flockId: String, locked: Boolean) -> Unit,
     onCloseFlock: (String) -> Unit = {},
+    /** v88: the house's sensors (farm sensorSetup), set in a batch's settings */
+    sensorSetup: String = "",
+    houseFt: Double = 300.0,
+    onSaveSensors: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    var settingsFlock by remember { mutableStateOf<FlockEntity?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var deletingFlock by remember { mutableStateOf<FlockEntity?>(null) }
     var closingFlock by remember { mutableStateOf<FlockEntity?>(null) }
@@ -153,7 +158,8 @@ fun FlocksScreen(
                                 onOpen = { onOpenFlock(flock.flockId) },
                                 onDelete = { deletingFlock = flock },
                                 onToggleLock = { onToggleLock(flock.flockId, !flock.locked) },
-                                onClose = { closingFlock = flock }
+                                onClose = { closingFlock = flock },
+                                onSettings = if (onSaveSensors != null && flock.status != "closed") ({ settingsFlock = flock }) else null
                             )
                         }
                     }
@@ -173,6 +179,10 @@ fun FlocksScreen(
         }
     }
 
+    settingsFlock?.let { f ->
+        if (onSaveSensors != null) com.example.flock.ui.components.BatchSettingsDialog(f.name, sensorSetup, houseFt,
+            onSave = { onSaveSensors(it); settingsFlock = null }, onDismiss = { settingsFlock = null })
+    }
     if (showCreate) {
         CreateFlockDialog(
             defaultName = "Batch #${ordered.size + 1}",
@@ -211,7 +221,8 @@ private fun FlockCard(
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onToggleLock: () -> Unit,
-    onClose: () -> Unit = {}
+    onClose: () -> Unit = {},
+    onSettings: (() -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val curDay = remember(flock.startDate, timeZone) {
@@ -260,6 +271,11 @@ private fun FlockCard(
                         Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (onSettings != null) DropdownMenuItem(
+                            text = { Text("Batch settings") },
+                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            onClick = { menuOpen = false; onSettings() }
+                        )
                         DropdownMenuItem(
                             text = { Text(if (flock.locked) "Unlock (allow edits)" else "Lock (read-only)") },
                             leadingIcon = { Icon(if (flock.locked) Icons.Default.LockOpen else Icons.Default.Lock, contentDescription = null) },

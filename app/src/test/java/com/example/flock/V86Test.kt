@@ -104,7 +104,7 @@ class V86Test {
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             com.example.flock.ui.screens.ChecksCard(d2.checksByAge, "F", d2.day)
-            com.example.flock.ui.screens.HouseHeatMap(d2, rs, t0 + 47 * 600L, null)
+            com.example.flock.ui.screens.HouseHeatMap(d2, rs, t0 + 47 * 600L)
         } } }
         rule.mainClock.advanceTimeBy(800)
         rule.onNodeWithTag("checks_card", useUnmergedTree = true).assertExists()

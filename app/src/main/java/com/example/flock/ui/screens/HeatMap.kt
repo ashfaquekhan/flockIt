@@ -4,13 +4,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.flock.data.FarmEntity
@@ -57,16 +57,15 @@ fun heatColor(t: Double, lo: Double, hi: Double): Color {
  * day; under it each probe now, low and high.
  */
 @Composable
-fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long, onFarmChange: ((FarmEntity) -> Unit)?) {
+fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) {
     val rs = remember(readings) { readings.filter { it.isReading && it.temps.isNotBlank() }.sortedBy { it.epoch } }
     if (rs.isEmpty()) return
     val farm = d.farm
     val L = farm.usableLengthFt
     val hM = (farm.heightFt * 0.3048).coerceAtLeast(1.5)
     val withData = remember(rs) { rs.flatMap { Probes.values(it.temps).keys }.toSet() }
-    var setup by remember(farm.sensorSetup) { mutableStateOf(farm.sensorSetup) }
-    val probes = Probes.resolve(setup, L, withData)
-    var pick by remember { mutableIntStateOf(probes.firstOrNull { it.on }?.k ?: 1) }
+    // v88: the temperature sensors listed in the batch settings (view only here)
+    val probes = remember(farm.sensorSetup, L, withData) { com.example.flock.domain.Sensors.probes(farm.sensorSetup, L, withData) }
     var playing by remember { mutableStateOf(false) }
     var frame by remember(rs) { mutableIntStateOf(-1) }
     LaunchedEffect(playing, rs) {
@@ -79,36 +78,21 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long, 
     val on = probes.filter { it.on && now[it.k] != null }
     val pts = on.map { Triple(it.lengthFt, it.heightM, now[it.k]!!) }
     val lo = d.e.tempMin; val hi = d.e.tempMax
-    fun save(ps: List<Probes.Probe>) {
-        val s = Probes.encode(ps); setup = s
-        onFarmChange?.invoke(farm.copy(sensorSetup = s))
-    }
 
     SectionCard(GIcon.TEMP, "House heat map", null) {
+        // the probes now (display only; they are set in "Probes" below)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            probes.filter { it.k in withData || Probes.parse(setup).containsKey(it.k) }.forEach { p ->
-                val sel = p.k == pick && p.on
-                Column(Modifier.border(1.dp, Color.White.copy(alpha = if (sel) 1f else 0.35f), RoundedCornerShape(10.dp))
-                    .background(if (p.on) Color.White.copy(alpha = if (sel) 1f else 0.12f) else Color.Transparent, RoundedCornerShape(10.dp))
-                    .clickable {
-                        if (p.on && p.k != pick) pick = p.k
-                        else { save(probes.map { if (it.k == p.k) it.copy(on = !it.on) else it }); pick = p.k }
-                    }.padding(horizontal = 10.dp, vertical = 4.dp).testTag("probe_${p.k}"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("T${p.k}", style = MaterialTheme.typography.labelLarge, color = if (sel) Color.Black else if (p.on) Color.White else Color.White.copy(alpha = 0.45f))
-                    Text(if (p.on) now[p.k]?.let { Fmt.n(it, 1) } ?: "—" else "off", style = MaterialTheme.typography.labelSmall,
-                        color = if (sel) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f))
+            probes.filter { it.on }.forEach { p ->
+                Column(Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp).testTag("probe_${p.k}"), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("T${p.k}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text(now[p.k]?.let { Fmt.n(it, 1) } ?: "—", style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
+                        color = now[p.k]?.let { heatColor(it, lo, hi) } ?: Color.White)
                 }
             }
         }
         // the house's side: front on the left, floor at the bottom; tap places the picked probe
-        Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("heat_map").pointerInput(probes, pick, L, hM) {
-            detectTapGestures { o ->
-                val padL = 6.dp.toPx(); val padB = 16.dp.toPx(); val w = size.width - 2 * padL; val h = size.height - padB - 4.dp.toPx()
-                val x = ((o.x - padL) / w).coerceIn(0f, 1f) * L
-                val y = ((h - o.y) / h).coerceIn(0f, 1f) * hM
-                if (probes.any { it.k == pick && it.on }) save(probes.map { if (it.k == pick) it.copy(lengthFt = Math.round(x / 5.0) * 5.0, heightM = Math.round(y * 10) / 10.0) else it })
-            }
-        }) {
+        Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("heat_map")) {
             val padL = 6.dp.toPx(); val padB = 16.dp.toPx(); val w = size.width - 2 * padL; val h = size.height - padB - 4.dp.toPx()
             val nx = 60; val ny = 12
             val cw = w / nx; val ch = h / ny
@@ -124,7 +108,7 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long, 
             val paint = android.graphics.Paint().apply { isAntiAlias = true; textSize = 10.dp.toPx(); color = Color.White.toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
             probes.filter { it.on }.forEach { p ->
                 val x = padL + (p.lengthFt / L * w).toFloat(); val y = (h - p.heightM / hM * h).toFloat()
-                drawCircle(Color.Black, 6.dp.toPx(), Offset(x, y)); drawCircle(if (p.k == pick) Color.White else Color.White.copy(alpha = 0.7f), 6.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+                drawCircle(Color.Black, 6.dp.toPx(), Offset(x, y)); drawCircle(Color.White, 6.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
                 val right = x > padL + w * 0.75f
                 paint.textAlign = if (right) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
                 drawContext.canvas.nativeCanvas.drawText("T${p.k} " + (now[p.k]?.let { Fmt.n(it, 1) } ?: "—"), if (right) x - 8.dp.toPx() else x + 8.dp.toPx(), y - 6.dp.toPx(), paint)
@@ -153,6 +137,19 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long, 
                         v.minOrNull()?.let { Fmt.n(it, 1) } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 1) } ?: "—").forEachIndexed { i, s ->
                         val c = if (i >= 3) s.toDoubleOrNull()?.let { heatColor(it, lo, hi) } ?: Color.White else Color.White
                         Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = c, modifier = Modifier.weight(if (i == 0) 0.8f else 1f))
+                    }
+                }
+            }
+            // v88: the humidity sensors listed in the batch settings: H1 is the controller's Humidity, the rest have no data yet
+            val hum = rs.mapNotNull { it.humidity }
+            com.example.flock.domain.Sensors.parse(farm.sensorSetup).filter { it.kind == 'H' && it.on }.forEach { h ->
+                val v = if (h.n == 1) hum else emptyList()
+                val nowH = if (h.n == 1) r.humidity else null
+                Row(Modifier.testTag("hum_${h.n}")) {
+                    listOf(h.name, Fmt.i(h.lengthFt.roundToIntSafe()), Fmt.n(h.heightM, 1), nowH?.let { Fmt.n(it, 0) + " %" } ?: "—",
+                        v.minOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—").forEachIndexed { i, s ->
+                        Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White,
+                            modifier = Modifier.weight(if (i == 0) 0.8f else 1f))
                     }
                 }
             }

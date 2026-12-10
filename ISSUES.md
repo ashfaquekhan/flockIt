@@ -147,7 +147,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O144 | The midday check runs only while the farm watch runs on the phone | It rides on the minute loop of the controller alarms (a farm with a controller, alarms on on this phone). Without them only the after-entry notice comes. |
 | O145 | The checks by age are farm practice, not published tables | Flushing, raking, line heights and pressure steps (⚠). Nipple height and water column follow the app's age curves (CURVE_DRINKERHT_BY_AGE, CURVE_WATERLINE_BY_AGE); say the farm's own steps and they change in one place (domain/FarmChecks). |
 | O146 | Only probe T3 reads today | The Sensors tab (read-only check, 10 Dec): T3 has 1,984 values, T1, T2, T4–T8 none. The heat map fills in as probes are wired; with one probe the house is one colour. |
-| O147 | Probe places and Done marks | Places are farm settings (every phone, through _Farm); Done marks are each phone's own. |
+| O147 | Sensor places and Done marks | v88: set in the batch settings but kept with the house (farm sensorSetup, every phone through _Farm), so they carry to the next batch until changed; Done marks are each phone's own. |
+| O148 | Humidity sensors beyond H1 have no data | The controller's Sensors tab has one Humidity column; H2… show "—" until the uploader sends more columns. |
+| O149 | Feed plan follows the company chart at the projected weight | Day 10 of November2026: last weighing day 7 (186 g, ~1 day behind the company), days 8–9 not entered → weight grown on the breed curve to 296 g → company feed for that weight 58 g a bird × 15,906 = 15.5 bags. The flock's own appetite is learned from day 6 on and needs 3 entered days; with days 8–9 missing it still plans from the chart. |
 
 ## Fixed
 | Version | Issue | Cause | Fix |

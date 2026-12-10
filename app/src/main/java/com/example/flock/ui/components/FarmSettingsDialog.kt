@@ -105,7 +105,6 @@ fun FarmSettingsDialog(
     var padLayout by remember { mutableStateOf(farm.padLayout) }
     var malesIn10 by remember { mutableStateOf(farm.malesIn10.coerceIn(0, 10)) }
     // v86: the feed and growth trims (%), the goals by day
-    var feedTrim by remember { mutableStateOf(if (farm.feedTrimPct == 0.0) "0" else farm.feedTrimPct.toString()) }
     var growthTrim by remember { mutableStateOf(if (farm.growthTrimPct == 0.0) "0" else farm.growthTrimPct.toString()) }
     val goalRows = remember { androidx.compose.runtime.mutableStateListOf<Triple<String, String, String>>().apply {
         com.example.flock.domain.Goals.parse(farm.goals).forEach { p -> add(Triple(p.day.toString(), p.weightG?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: "",
@@ -388,13 +387,9 @@ fun FarmSettingsDialog(
                         Divider(modifier = Modifier.padding(vertical = 4.dp))
 
                         // v86: trims and goals
-                        Text("Trims and goals", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(feedTrim, { feedTrim = it }, label = { Text("Feed trim (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f).testTag("feed_trim"))
-                            OutlinedTextField(growthTrim, { growthTrim = it }, label = { Text("Growth trim (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f).testTag("growth_trim"))
-                        }
+                        Text("Growth and goals", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
+                        OutlinedTextField(growthTrim, { growthTrim = it }, label = { Text("Growth trim (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth().testTag("growth_trim"))
                         goalRows.forEachIndexed { i, (gd, gw, gc) ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(gd, { goalRows[i] = Triple(it, gw, gc) }, label = { Text("Day") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.7f))
@@ -639,7 +634,6 @@ fun FarmSettingsDialog(
                                 padLayout = padLayout,
                                 malesIn10 = malesIn10,
                                 weatherLat = lat, weatherLon = lon,
-                                feedTrimPct = feedTrim.replace(",", ".").toDoubleOrNull()?.coerceIn(-30.0, 30.0) ?: farm.feedTrimPct,
                                 growthTrimPct = growthTrim.replace(",", ".").toDoubleOrNull()?.coerceIn(-30.0, 30.0) ?: farm.growthTrimPct,
                                 goals = com.example.flock.domain.Goals.encode(goalRows.mapNotNull { (gd, gw, gc) ->
                                     gd.toIntOrNull()?.let { d -> com.example.flock.domain.Goals.Point(d, gw.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 },
