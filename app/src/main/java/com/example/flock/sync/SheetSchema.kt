@@ -798,6 +798,18 @@ object SheetSchema {
         return out
     }
 
+    /**
+     * v91: may the app write its tabs into this file. Only a FlockIt sheet: its _Meta says FlockIt, or (a farm from
+     * before _Meta) it has its own Flocks rows and a DailyData tab. A sheet marked "upgraded from schema 0" with no flock
+     * and no day is one the old upgrade turned into a farm by mistake (9 Dec: 29 of the user's own sheets) — not a farm.
+     */
+    fun isFlockItFile(raw: RawFile): Boolean {
+        fun rows(t: List<List<Any?>>?) = (t?.count { r -> r.any { it != null && it.toString().isNotBlank() } } ?: 0) - 1
+        val m = raw.metaMap
+        if (m["app"].equals("FlockIt", ignoreCase = true)) return !(m["upgradedFrom"] == "0" && rows(raw.flocks) <= 0 && rows(raw.days) <= 0)
+        return rows(raw.flocks) > 0 && "DailyData" in raw.titles
+    }
+
     fun primaryMeta(farmId: String, fromSchema: Int, now: Long = System.currentTimeMillis()) = listOf(
         "app" to "FlockIt", "schemaVersion" to VERSION.toString(), "role" to "primary", "farmId" to farmId,
         "updatedAt" to now.toString(), "upgradedFrom" to fromSchema.toString()

@@ -724,6 +724,7 @@ class SheetsSyncManager(
     private suspend fun ensureLayout(authHeader: String, spreadsheetId: String) {
         if (spreadsheetId in layoutOk) return
         val raw = readRaw(authHeader, spreadsheetId) ?: return
+        if (!SheetSchema.isFlockItFile(raw)) throw IllegalStateException("not a FlockIt farm sheet: nothing written")
         if (SheetSchema.upgradeReasons(raw).isEmpty()) layoutOk += spreadsheetId else upgradeFarmFile(authHeader, spreadsheetId, raw)
     }
 
@@ -734,6 +735,8 @@ class SheetsSyncManager(
      */
     private suspend fun upgradeFarmFile(authHeader: String, spreadsheetId: String, raw: SheetSchema.RawFile): Boolean {
         if (!upgradeTried.add(spreadsheetId)) return false
+        // v91: never turn someone's own spreadsheet into a farm (the old upgrade wrote FlockIt tabs into 29 of them)
+        if (!SheetSchema.isFlockItFile(raw)) { Log.w(TAG, "upgrade refused: $spreadsheetId is not a FlockIt sheet"); return false }
         if (!canEdit(authHeader, spreadsheetId)) return false
         val reasons = SheetSchema.upgradeReasons(raw)
         val farm = db.farmDao().getFarm(spreadsheetId) ?: FarmEntity(spreadsheetId = spreadsheetId)
@@ -791,6 +794,8 @@ class SheetsSyncManager(
             // 1) Live sheet, phone, backups — merged.
             val liveRaw = readRaw(authHeader, spreadsheetId)
                 ?: return@withContext Result.failure(Exception("Couldn't open the farm sheet. Check the connection and try again."))
+            if (!SheetSchema.isFlockItFile(liveRaw))
+                return@withContext Result.failure(Exception("This isn't a FlockIt farm sheet; nothing was changed."))
             val fromSchema = liveRaw.schema
             val reasons = SheetSchema.upgradeReasons(liveRaw)
             val live = SheetSchema.parse(spreadsheetId, liveRaw, localFarm, localConfig)
@@ -943,6 +948,9 @@ class SheetsSyncManager(
         if (!res.isSuccessful) return byName()
         val meta = res.body()?.valueRanges?.getOrNull(0)?.values.orEmpty().associate { it.s(0) to it.s(1) }
         val byMeta = FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, null)
+        // v91: marked by the old mistaken upgrade and Drive's name unknown: no flock on this phone → no farm
+        if (byMeta == FarmVerdict.FARM && FarmCheck.mistakenUpgrade(meta) && file?.name == null &&
+            db.flockDao().getAllFlocksList(spreadsheetId).isEmpty()) return FarmVerdict.NOT_FARM
         if (byMeta != FarmVerdict.UNKNOWN) return byMeta
         // a _Meta tab without the marker (an older build): its tabs decide
         val tabs = try {
@@ -1505,7 +1513,7 @@ class SheetsSyncManager(
 
             // An older layout is brought up to date here, once (a snapshot of the old sheet stays in Drive).
             if (SheetSchema.upgradeReasons(raw).isEmpty()) layoutOk += spreadsheetId
-            else runCatching { upgradeFarmFile(authHeader, spreadsheetId, raw) }
+            else if (SheetSchema.isFlockItFile(raw)) runCatching { upgradeFarmFile(authHeader, spreadsheetId, raw) }
             Result.success(true)
         } catch (e: Exception) {
             Log.e(TAG, "Error pulling farm data for $spreadsheetId", e)

@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v91 — 2026-12-11 · The app never writes into a sheet that isn't a FlockIt farm; the 29 changed sheets leave the list
+- Found (read-only check of Drive, 11 Dec): on 9 Dec 17:19–19:58 the sheet upgrade wrote FlockIt's tabs (_Meta, _Farm,
+  _Config, _FeedTypes, Flocks, DailyData, Tasks, FeedLedger, DailySummary, Computed, Projections, Formulas, ActivityLog)
+  into 29 of the user's own spreadsheets that sat in the farm list (layout, vim_cheatSheet, RoI, INBP Guest List — not
+  the user's —, BOMs, Untitled spreadsheets…). Their own tabs stayed; no copies were made. From then on they carried the
+  FlockIt mark, so every check called them farms — even after a reinstall.
+- The upgrade, the repair and every save first ask whether the file is a FlockIt sheet (SheetSchema.isFlockItFile):
+  its _Meta says FlockIt, or (older farms) it has its own flock rows. A sheet marked "upgraded from schema 0" with no flock
+  and no day is the old mistake, not a farm. Nothing is written into anything else.
+- The farm check: "upgraded from schema 0" and no "FlockIt" in the Drive name → not a farm (Drive name unknown: no flock
+  on this phone → not a farm). They leave the phone and the farm index on the next refresh.
+- No DB bump.
+
 ## v90 — 2026-12-10 · Other spreadsheets leave the farm list whatever Google answers; fewer reads
 - The farm check on a refresh: any answer that is not a clear yes or no (read limit, timeout, refused, server fault, no
   network mid-check) now decides by the name, as the read limit already did in v87 — a spreadsheet without "FlockIt" in

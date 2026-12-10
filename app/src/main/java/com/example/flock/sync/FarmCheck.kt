@@ -19,6 +19,9 @@ object FarmCheck {
         if (appProps?.get("flockitKind") in COPY_KINDS || appProps?.containsKey("flockitBackupOf") == true) return FarmVerdict.NOT_FARM
         if (name != null && (name.startsWith("FlockIt backup") || name.startsWith("FlockIt pre-repair"))) return FarmVerdict.NOT_FARM
         if (meta["role"] in COPY_KINDS) return FarmVerdict.NOT_FARM
+        // v91: the old upgrade wrote FlockIt tabs into the user's own sheets ("upgraded from 0"); a FlockIt farm is named
+        // "FlockIt - <farm>", so such a sheet without FlockIt in its name is not a farm
+        if (mistakenUpgrade(meta) && name != null && !name.contains("FlockIt", ignoreCase = true)) return FarmVerdict.NOT_FARM
         if (meta["app"].equals("FlockIt", ignoreCase = true)) return FarmVerdict.FARM
         tabs ?: return FarmVerdict.UNKNOWN
         return if (tabs.containsAll(listOf("_Meta", "DailyData", "Flocks"))) FarmVerdict.FARM else FarmVerdict.NOT_FARM
@@ -34,6 +37,9 @@ object FarmCheck {
         name.contains("FlockIt", ignoreCase = true) -> FarmVerdict.UNKNOWN
         else -> FarmVerdict.NOT_FARM
     }
+
+    /** v91: _Meta written by an upgrade of a sheet that had no FlockIt marker at all */
+    fun mistakenUpgrade(meta: Map<String, String>) = meta["upgradedFrom"] == "0"
 
     /** a Sheets API answer that says the id is not a spreadsheet at all (a folder, a file, gone) */
     fun notASheet(httpCode: Int): Boolean = httpCode == 404 || httpCode == 400
