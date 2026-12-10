@@ -21,10 +21,10 @@ class V91Test {
         assertFalse(SheetSchema.isFlockItFile(SheetSchema.RawFile(titles = setOf("Sheet1", "Flocks"), flocks = listOf(listOf("x")))))
         // the old upgrade's mark, nothing in it
         assertFalse(SheetSchema.isFlockItFile(SheetSchema.RawFile(titles = setOf("layout", "_Meta", "Flocks", "DailyData"),
-            meta = meta("app" to "FlockIt", "upgradedFrom" to "0"), flocks = listOf(flockHdr), days = listOf(dayHdr))))
+            meta = meta("app" to "FlockIt", "upgradedFrom" to "0.0"), flocks = listOf(flockHdr), days = listOf(dayHdr))))
         // the real farm (upgraded from 12, flocks and days)
         assertTrue(SheetSchema.isFlockItFile(SheetSchema.RawFile(titles = setOf("_Meta", "Flocks", "DailyData"),
-            meta = meta("app" to "FlockIt", "upgradedFrom" to "12"), flocks = listOf(flockHdr, listOf("f1", "Nov")), days = listOf(dayHdr, listOf("f1", 1)))))
+            meta = meta("app" to "FlockIt", "upgradedFrom" to "12.0"), flocks = listOf(flockHdr, listOf("f1", "Nov")), days = listOf(dayHdr, listOf("f1", 1)))))
         // a new farm (no upgrade mark, no flock yet)
         assertTrue(SheetSchema.isFlockItFile(SheetSchema.RawFile(titles = setOf("_Meta"), meta = meta("app" to "FlockIt"))))
         // a farm from before _Meta: its own flocks
@@ -32,10 +32,11 @@ class V91Test {
     }
 
     @Test fun mistakenUpgradeIsNoFarm() {
-        val m = mapOf("app" to "FlockIt", "upgradedFrom" to "0", "role" to "primary")
+        val m = mapOf("app" to "FlockIt", "upgradedFrom" to "0.0", "role" to "primary")   // as the phone reads the number 0
+        assertEquals(FarmVerdict.NOT_FARM, FarmCheck.verdict(SHEET, null, "layout", m + ("upgradedFrom" to "0"), null))
         listOf("layout", "vim_cheatSheet", "INBP Guest List", "Diesel_GenSet_Log")
             .forEach { assertEquals(it, FarmVerdict.NOT_FARM, FarmCheck.verdict(SHEET, null, it, m, null)) }
-        assertEquals(FarmVerdict.FARM, FarmCheck.verdict(SHEET, null, "FlockIt - KGF", m + ("upgradedFrom" to "12"), null))
+        assertEquals(FarmVerdict.FARM, FarmCheck.verdict(SHEET, null, "FlockIt - KGF", m + ("upgradedFrom" to "12.0"), null))
         assertEquals(FarmVerdict.FARM, FarmCheck.verdict(SHEET, null, "FlockIt - Old farm", m, null))
         assertEquals(FarmVerdict.FARM, FarmCheck.verdict(SHEET, null, "Renamed farm", m - "upgradedFrom", null))
     }

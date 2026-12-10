@@ -806,7 +806,7 @@ object SheetSchema {
     fun isFlockItFile(raw: RawFile): Boolean {
         fun rows(t: List<List<Any?>>?) = (t?.count { r -> r.any { it != null && it.toString().isNotBlank() } } ?: 0) - 1
         val m = raw.metaMap
-        if (m["app"].equals("FlockIt", ignoreCase = true)) return !(m["upgradedFrom"] == "0" && rows(raw.flocks) <= 0 && rows(raw.days) <= 0)
+        if (m["app"].equals("FlockIt", ignoreCase = true)) return !(com.example.flock.sync.FarmCheck.upgradedFromZero(m["upgradedFrom"]) && rows(raw.flocks) <= 0 && rows(raw.days) <= 0)
         return rows(raw.flocks) > 0 && "DailyData" in raw.titles
     }
 

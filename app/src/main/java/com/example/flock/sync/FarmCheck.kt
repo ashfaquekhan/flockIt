@@ -39,7 +39,10 @@ object FarmCheck {
     }
 
     /** v91: _Meta written by an upgrade of a sheet that had no FlockIt marker at all */
-    fun mistakenUpgrade(meta: Map<String, String>) = meta["upgradedFrom"] == "0"
+    fun mistakenUpgrade(meta: Map<String, String>) = upgradedFromZero(meta["upgradedFrom"])
+
+    /** v92: the sheet's number 0 reaches the phone as "0.0" (a number cell read unformatted); v91 compared with "0" and missed */
+    fun upgradedFromZero(v: String?) = v?.trim()?.toDoubleOrNull() == 0.0
 
     /** a Sheets API answer that says the id is not a spreadsheet at all (a folder, a file, gone) */
     fun notASheet(httpCode: Int): Boolean = httpCode == 404 || httpCode == 400

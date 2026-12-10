@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v92 — 2026-12-11 · The v91 check now really catches the 29 sheets
+- v91 looked for "upgraded from 0" as the text "0", but the phone reads the sheet's number 0 as "0.0", so on the phone
+  the check never matched and the sheets stayed (some even re-listed). Now compared as a number (FarmCheck.upgradedFromZero),
+  in the farm check and in the write guard. Tests use the value as the phone reads it.
+- No DB bump.
+
 ## v91 — 2026-12-11 · The app never writes into a sheet that isn't a FlockIt farm; the 29 changed sheets leave the list
 - Found (read-only check of Drive, 11 Dec): on 9 Dec 17:19–19:58 the sheet upgrade wrote FlockIt's tabs (_Meta, _Farm,
   _Config, _FeedTypes, Flocks, DailyData, Tasks, FeedLedger, DailySummary, Computed, Projections, Formulas, ActivityLog)
