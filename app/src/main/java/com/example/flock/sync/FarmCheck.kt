@@ -24,6 +24,17 @@ object FarmCheck {
         return if (tabs.containsAll(listOf("_Meta", "DailyData", "Flocks"))) FarmVerdict.FARM else FarmVerdict.NOT_FARM
     }
 
+    /**
+     * v87: when the sheet itself can't be read (the per-minute read quota is used up, which the strays caused): FlockIt
+     * names every farm sheet "FlockIt - <farm>", so a spreadsheet whose Drive name lacks "FlockIt" and that holds no flock
+     * on this phone is no farm. A farm renamed by hand keeps its flocks here, so it stays; its sheet decides when readable.
+     */
+    fun byName(name: String?, hasLocalFlocks: Boolean): FarmVerdict = when {
+        hasLocalFlocks || name == null -> FarmVerdict.UNKNOWN
+        name.contains("FlockIt", ignoreCase = true) -> FarmVerdict.UNKNOWN
+        else -> FarmVerdict.NOT_FARM
+    }
+
     /** a Sheets API answer that says the id is not a spreadsheet at all (a folder, a file, gone) */
     fun notASheet(httpCode: Int): Boolean = httpCode == 404 || httpCode == 400
 }

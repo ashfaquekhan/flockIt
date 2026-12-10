@@ -911,7 +911,6 @@ class SheetsSyncManager(
     suspend fun checkFarm(authHeader: String, spreadsheetId: String): FarmVerdict {
         if (spreadsheetId.isBlank() || spreadsheetId == "local_default") return FarmVerdict.UNKNOWN
         verdicts[spreadsheetId]?.let { return it }
-        if (System.currentTimeMillis() - quotaHitAt < 60_000L) return FarmVerdict.UNKNOWN
         val v = checkFarmNow(authHeader, spreadsheetId)
         if (v != FarmVerdict.UNKNOWN) verdicts[spreadsheetId] = v
         return v
@@ -923,9 +922,17 @@ class SheetsSyncManager(
                 .takeIf { it.isSuccessful }?.body()
         } catch (e: Exception) { null }
         if (FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, emptyMap(), null) == FarmVerdict.NOT_FARM) return FarmVerdict.NOT_FARM
+        // v87: the name decides when the sheet can't be read — Drive's name, else the name this phone keeps
+        suspend fun byName(): FarmVerdict {
+            val name = file?.name ?: db.farmRegistryDao().getFarm(spreadsheetId)?.farmName
+            val flocks = db.flockDao().getAllFlocksList(spreadsheetId).isNotEmpty()
+            return FarmCheck.byName(name, flocks)
+        }
+        // v87: with the read quota used up the name alone decides (no Sheets read); v85 waited and every stray stayed
+        if (System.currentTimeMillis() - quotaHitAt < 60_000L) return byName()
         val res = try { GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Meta", "A1:B20"))) }
             catch (e: Exception) { return FarmVerdict.UNKNOWN }
-        if (res.code() == 429) { quotaHitAt = System.currentTimeMillis(); return FarmVerdict.UNKNOWN }
+        if (res.code() == 429) { quotaHitAt = System.currentTimeMillis(); return byName() }
         if (FarmCheck.notASheet(res.code())) return FarmVerdict.NOT_FARM
         if (!res.isSuccessful) return FarmVerdict.UNKNOWN
         val meta = res.body()?.valueRanges?.getOrNull(0)?.values.orEmpty().associate { it.s(0) to it.s(1) }
@@ -934,7 +941,7 @@ class SheetsSyncManager(
         // a _Meta tab without the marker (an older build): its tabs decide
         val tabs = try {
             GoogleApiClientProvider.sheetsApi.getSpreadsheet(authHeader, spreadsheetId).let { r ->
-                if (r.code() == 429) { quotaHitAt = System.currentTimeMillis(); return FarmVerdict.UNKNOWN }
+                if (r.code() == 429) { quotaHitAt = System.currentTimeMillis(); return byName() }
                 r.takeIf { it.isSuccessful }?.body()?.sheets?.mapNotNull { it.properties.title }
             }
         } catch (e: Exception) { null }

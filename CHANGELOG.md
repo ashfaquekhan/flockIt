@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v87 — 2026-12-10 · The stray spreadsheets leave even with Google's read limit used up
+- **Why v85 didn't clear them:** Google's per-minute read limit for the account was still used up (checked 10 Dec: the
+  farm sheet answered, two of the strays answered 429). v85 then answered "not known" and kept every stray.
+- **Now:** when a sheet can't be read, its Drive name decides (Drive has its own, larger limit): FlockIt names every farm
+  sheet "FlockIt - <farm>", so a spreadsheet without "FlockIt" in its name and with no flock on this phone is no farm —
+  dropped from the phone and the farm index on the next refresh. Nothing on Drive is touched. A farm renamed by hand keeps
+  its flocks here, so it stays. Fewer strays → fewer reads → the limit recovers.
+
 ## v86 — 2026-12-10 · Today's checks (after the entry, at midday, by age), the house's temperature probes with a heat map, feed and growth trims, goals by day · **DB bump (29, migrated in place: nothing cleared)** · _Farm gains four keys
 - **Today's checks** (Birds, under Needs attention): what is due by the birds' age — nipple line height (each whole inch
   of the age's height), nipple line pressure (each inch of water column), the feeder line (pan lip to the birds' breast,
