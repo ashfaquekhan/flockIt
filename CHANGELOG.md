@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v90 — 2026-12-10 · Other spreadsheets leave the farm list whatever Google answers; fewer reads
+- The farm check on a refresh: any answer that is not a clear yes or no (read limit, timeout, refused, server fault, no
+  network mid-check) now decides by the name, as the read limit already did in v87 — a spreadsheet without "FlockIt" in
+  its Drive name and with no batch on this phone is taken off the list (Drive itself untouched). Before, those answers
+  kept it listed for ever, so the 30-odd other sheets (KGF, layout, Untitled spreadsheet…) stayed.
+- A Sheets read refused for the per-minute read limit (60 a minute for the account, shared with the desktop uploader) is
+  no longer asked again after 1, 2 and 4 s: each try counted against the same minute and kept the limit used up (seen
+  10 Dec: refused for about a minute at a time). Busy (503) and write refusals are still retried.
+- A full refresh reads each farm once: the index and the Drive search each pulled every farm (two full reads of each).
+- No DB bump.
+
 ## v89 — 2026-12-10 · The farm's units everywhere: feet, ft², ft/min, cfm, inches (no metres, no pounds)
 - Walk to feed and to water, the walk limits and the walk drawings (scale bar 1 ft): **ft** (were m).
 - Stocking density, crowding density, the flock book column, the density alert, the floor plan and the house map:

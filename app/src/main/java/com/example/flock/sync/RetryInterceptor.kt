@@ -30,7 +30,7 @@ class RetryInterceptor(
             var err: IOException? = null
             try { res = chain.proceed(req) } catch (e: IOException) { err = e }
             val retry = attempt < delaysMs.size && !chain.call().isCanceled() && when {
-                res != null -> retryCode(res.code, again)
+                res != null -> retryCode(res.code, again) && !(res.code == 429 && sheetsRead(req))
                 else -> again && err is InterruptedIOException      // a timeout (SocketTimeoutException is one)
             }
             if (!retry) return res ?: throw err!!
@@ -44,6 +44,14 @@ class RetryInterceptor(
     companion object {
         /** Google busy (429, 503): nothing was done, always safe to ask again; other server faults only for repeatable requests. */
         fun retryCode(code: Int, repeatable: Boolean): Boolean = code == 429 || code == 503 || (repeatable && code in setOf(500, 502, 504))
+
+        /**
+         * v90: a Sheets read refused for the per-minute read limit (60 a minute for the account, shared with the desktop
+         * uploader) is not asked again within seconds: each try counts against the same minute and kept the limit used up.
+         * The caller decides by what it already has (the farm check by name, a load on the next refresh).
+         */
+        fun sheetsRead(r: Request): Boolean = r.url.host == "sheets.googleapis.com" &&
+            (r.method == "GET" || r.url.encodedPath.endsWith("/values:batchGet"))
 
         /** A request that does the same thing however often it runs: reads, cell writes and clears, renames. */
         fun canRepeat(r: Request): Boolean {

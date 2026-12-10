@@ -169,6 +169,10 @@ class SheetsSyncManager(
      * spreadsheets scope. Fast and correct on a fresh device because appDataFolder
      * syncs per-user (unlike files.list under drive.file).
      */
+    /** v90: farms read during this full sync (the index and the Drive search each pulled every farm: two reads of all) */
+    private val pulledThisSync = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun startFullSync() = pulledThisSync.clear()
+
     suspend fun syncFromIndex(): Result<Int> = withContext(Dispatchers.IO) {
         authManager.getAuthHeader() ?: return@withContext Result.failure(Exception("Not authenticated"))
         val index = loadIndex() ?: return@withContext Result.failure(Exception("Could not read FlockIt index"))
@@ -200,7 +204,7 @@ class SheetsSyncManager(
                     )
                     imported++
                 }
-                pullFarmData(f.spreadsheetId)
+                if (pulledThisSync.add(f.spreadsheetId)) pullFarmData(f.spreadsheetId)
             } catch (e: Exception) {
                 Log.w(TAG, "syncFromIndex: failed for ${f.spreadsheetId}: ${e.message}")
             }
@@ -930,11 +934,13 @@ class SheetsSyncManager(
         }
         // v87: with the read quota used up the name alone decides (no Sheets read); v85 waited and every stray stayed
         if (System.currentTimeMillis() - quotaHitAt < 60_000L) return byName()
+        // v90: any answer that is not a clear yes or no (timeout, refused, server fault) is decided by the name too;
+        // before, it kept the sheet listed forever
         val res = try { GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Meta", "A1:B20"))) }
-            catch (e: Exception) { return FarmVerdict.UNKNOWN }
+            catch (e: Exception) { return byName() }
         if (res.code() == 429) { quotaHitAt = System.currentTimeMillis(); return byName() }
         if (FarmCheck.notASheet(res.code())) return FarmVerdict.NOT_FARM
-        if (!res.isSuccessful) return FarmVerdict.UNKNOWN
+        if (!res.isSuccessful) return byName()
         val meta = res.body()?.valueRanges?.getOrNull(0)?.values.orEmpty().associate { it.s(0) to it.s(1) }
         val byMeta = FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, null)
         if (byMeta != FarmVerdict.UNKNOWN) return byMeta
@@ -945,7 +951,7 @@ class SheetsSyncManager(
                 r.takeIf { it.isSuccessful }?.body()?.sheets?.mapNotNull { it.properties.title }
             }
         } catch (e: Exception) { null }
-        return FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, tabs)
+        return FarmCheck.verdict(file?.mimeType, file?.appProperties, file?.name, meta, tabs).let { if (it == FarmVerdict.UNKNOWN) byName() else it }
     }
 
     /** v84: drop ids that are not farms from the phone and mark them gone in the index (Drive itself is not touched) */
@@ -1419,13 +1425,13 @@ class SheetsSyncManager(
                                 lastSyncedAt = System.currentTimeMillis()
                             )
                         )
-                        pullFarmData(file.id)
+                        if (pulledThisSync.add(file.id)) pullFarmData(file.id)
                         imported++
                     } else {
                         // the owner may have changed what this account may do
                         if (!isOwner && existing.role != role && shared != null) db.farmRegistryDao().insertOrUpdate(existing.copy(role = role))
-                        // Ensure farm data and flocks are pulled and refreshed
-                        pullFarmData(file.id)
+                        // Ensure farm data and flocks are pulled and refreshed (once a sync: the index may have just done it)
+                        if (pulledThisSync.add(file.id)) pullFarmData(file.id)
                     }
                 }
             }

@@ -264,6 +264,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun runFullSync(): Int {
         var imported = 0
+        syncManager.startFullSync()
         // Backup copies were once imported as farms (duplicates) — drop them before anything else.
         val removed = syncManager.cleanupBackupFarms()
         if (removed > 0) _userMessage.value = "Removed $removed item(s) that were not farms"
