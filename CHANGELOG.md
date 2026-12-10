@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v89 — 2026-12-10 · The farm's units everywhere: feet, ft², ft/min, cfm, inches (no metres, no pounds)
+- Walk to feed and to water, the walk limits and the walk drawings (scale bar 1 ft): **ft** (were m).
+- Stocking density, crowding density, the flock book column, the density alert, the floor plan and the house map:
+  **kg/ft²** (were kg/m²; Farm settings already took kg/ft²). The house map's heat layer: W/ft².
+- Air: the controller's air and the minimum air **cfm** (were m³/h); the air inlet **ft² open** and its air speed
+  **ft/min** (were m² and m/s).
+- Litter depth and bedding, and the litter drawing: **in** (were cm). The nipple drawing no longer shows cm under inches.
+- Feeder line height check: pan lip to the breast in **in**, raised each inch (was each 2 cm). Pan lip height in Farm
+  settings typed in **in** (kept in cm for the models, converted on save).
+- Sensor height in the batch settings and the heat-map table: **ft** (was m).
+- The explanations (ⓘ) in feet, inches, ft/min and kg/ft².
+- The models still work in SI inside; only what is shown and typed changed. The sheet keeps its columns as they are.
+
 ## v88 — 2026-12-10 · Feed trim as − / + / Save on the Feed card; probes set in their own small section
 - **Feed trim** (Feed card, under Bags to use): − and + move it 1 % at a time (−30 … +30), Save keeps it until it is
   changed again; the bags, the plan and the pans follow it. It left Farm settings (which keeps Growth trim and goals).

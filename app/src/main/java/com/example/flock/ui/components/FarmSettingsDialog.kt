@@ -100,7 +100,8 @@ fun FarmSettingsDialog(
     var manualFeeders by remember { mutableStateOf(farm.manualFeeders.toString()) }
     var manualDrinkers by remember { mutableStateOf(farm.manualDrinkers.toString()) }
     var nipplesPerLine by remember { mutableStateOf(farm.nipplesPerLine.toString()) }
-    var panLipCm by remember { mutableStateOf(farm.panLipCm.toString()) }
+    // v89: stored in cm (the models), typed in inches
+    var panLipCm by remember { mutableStateOf(String.format(java.util.Locale.US, "%.1f", farm.panLipCm * 0.393701)) }
     // how the cooling pads sit (v53)
     var padLayout by remember { mutableStateOf(farm.padLayout) }
     var malesIn10 by remember { mutableStateOf(farm.malesIn10.coerceIn(0, 10)) }
@@ -376,7 +377,7 @@ fun FarmSettingsDialog(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(nipplesPerLine, { nipplesPerLine = it }, label = { Text("Nipples/drinker line") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(panLipCm, { panLipCm = it }, label = { Text("Pan lip height (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            OutlinedTextField(panLipCm, { panLipCm = it }, label = { Text("Pan lip height (in)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         }
                         Text("First week", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -630,7 +631,7 @@ fun FarmSettingsDialog(
                                 manualFeeders = manualFeeders.toIntOrNull() ?: farm.manualFeeders,
                                 manualDrinkers = manualDrinkers.toIntOrNull() ?: farm.manualDrinkers,
                                 nipplesPerLine = nipplesPerLine.toIntOrNull() ?: farm.nipplesPerLine,
-                                panLipCm = panLipCm.toDoubleOrNull() ?: farm.panLipCm,
+                                panLipCm = panLipCm.replace(",", ".").toDoubleOrNull()?.let { it / 0.393701 } ?: farm.panLipCm,
                                 padLayout = padLayout,
                                 malesIn10 = malesIn10,
                                 weatherLat = lat, weatherLon = lon,

@@ -105,7 +105,7 @@ object Radar {
     )
 
     fun floor(i: Floor): List<Axis> = listOf(
-        Axis("density", "kg/m²", band(i.kgM2, 0.0, i.comfortKgM2, null, i.capKgM2)),
+        Axis("density", "Density", band(i.kgM2, 0.0, i.comfortKgM2, null, i.capKgM2)),
         Axis("room", "Room", band(i.roomRatio, 0.95, 99.0, 0.8, null)),
         Axis("depth", "Depth", band(i.depthCm, Litter.IDEAL_DEPTH_LO, Litter.IDEAL_DEPTH_HI, 3.0, 15.0)),
         Axis("moist", "Moisture", band(i.moisturePct, Litter.IDEAL_MOIST_LO, Litter.IDEAL_MOIST_HI, 15.0, Litter.MOIST_MAX)),

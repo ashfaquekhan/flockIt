@@ -82,9 +82,9 @@ fun WalkWaterDrawing(d: OutputData) {
 /** Under a walk drawing: what the circles are, and the spacing drawn. */
 @Composable
 private fun WalkCaption(lay: Layout, points: String, l: Travel.Limits) {
-    ColourKey(listOf(WalkNow to "walk now", WalkIdeal to "ideal ${Fmt.n(l.safeM, 1)} m", WalkMost to "most ${Fmt.n(l.maxM, 1)} m"))
+    ColourKey(listOf(WalkNow to "walk now", WalkIdeal to "ideal ${Fmt.n(com.example.flock.ui.U.ft(l.safeM), 1)} ft", WalkMost to "most ${Fmt.n(com.example.flock.ui.U.ft(l.maxM), 1)} ft"))
     ColourKey(listOf(WalkNow to "bird near", WalkFar to "far", WalkMost to "too far"))
-    Text(if (lay.grid) "$points one every ${Fmt.n(lay.gapM, 2)} m" else "lines ${Fmt.n(lay.gapM, 2)} m apart · $points ${Fmt.n(lay.alongM, 2)} m apart",
+    Text(if (lay.grid) "$points one every ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} ft" else "lines ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} ft apart · $points ${Fmt.n(com.example.flock.ui.U.ft(lay.alongM), 1)} ft apart",
         style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White.copy(alpha = 0.7f))
 }
 
@@ -151,16 +151,16 @@ private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String)
             drawLine(Color.White, Offset(f.x - k, f.y - k), Offset(f.x + k, f.y + k), 2.2f * px)
             drawLine(Color.White, Offset(f.x - k, f.y + k), Offset(f.x + k, f.y - k), 2.2f * px)
             val p = Paint().apply { isAntiAlias = true; textSize = 13f * px; typeface = com.example.ui.theme.AppFonts.mono; color = WalkNow.toArgb() }
-            val label = Fmt.n(walkM, 2) + " m"
+            val label = Fmt.n(com.example.flock.ui.U.ft(walkM), 1) + " ft"
             val tw = p.measureText(label)
             val lx = (f.x + 9f * px).coerceAtMost(size.width - tw - 8f * px); val ly = f.y - 8f * px
             drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(lx - 4f * px, ly - 14f * px), Size(tw + 8f * px, 19f * px), CornerRadius(4f * px))
             drawContext.canvas.nativeCanvas.drawText(label, lx, ly, p)
-            // a metre for scale
-            val bar = X(1.0)
+            // a foot for scale (in the drawing's metres)
+            val bar = X(1.0 / com.example.flock.ui.U.FT_PER_M)
             drawLine(Color.White.copy(alpha = 0.8f), Offset(size.width - bar - 8f * px, size.height - 8f * px), Offset(size.width - 8f * px, size.height - 8f * px), 2f * px)
             val p2 = Paint().apply { isAntiAlias = true; textSize = 9.5f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.8f).toArgb(); textAlign = Paint.Align.CENTER }
-            drawContext.canvas.nativeCanvas.drawText("1 m", size.width - bar / 2 - 8f * px, size.height - 12f * px, p2)
+            drawContext.canvas.nativeCanvas.drawText("1 ft", size.width - bar / 2 - 8f * px, size.height - 12f * px, p2)
         }
     }
 }

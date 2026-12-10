@@ -843,7 +843,7 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
 internal fun LayerKey(map: com.example.flock.models.HouseMap.Field, layer: com.example.flock.models.HouseMap.Layer) {
     val lim = map.limits(layer)
     val (lo, hi) = map.range(layer)
-    fun f(x: Double) = Fmt.n(x, layer.decimals)
+    fun f(x: Double) = Fmt.n(x * layer.show, layer.decimals)
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("${layer.label}, ${layer.unit} · ${f(lo)}–${f(hi)} on the birds' floor" +
             (if (map.i.measured) " · level measured, spread modelled" else " · projected"), style = MaterialTheme.typography.labelMedium, color = Color.White)

@@ -9,6 +9,22 @@ import java.util.Locale
  * with a fixed number of places (at least one), with thousands separators — never rounded to an
  * integer. Only head counts (birds) use [i].
  */
+/**
+ * v89: the farm's units on screen — feet, ft², ft/min, cfm, inches, litres, mL, grams, kg; never metres or pounds.
+ * The models work in SI; these turn their numbers into the farm's units where they are shown.
+ */
+object U {
+    const val FT_PER_M = 3.28084
+    const val FT2_PER_M2 = 10.7639
+    const val FPM_PER_MS = 196.850
+    const val CFM_PER_M3H = 0.588578
+    const val IN_PER_CM = 0.393701
+    fun ft(m: Double) = m * FT_PER_M
+    fun inch(cm: Double) = cm * IN_PER_CM
+    /** kg/m² → kg/ft² */
+    fun kgFt2(kgM2: Double) = kgM2 / FT2_PER_M2
+}
+
 object Fmt {
     private val sym = DecimalFormatSymbols(Locale.US)
     private val cache = HashMap<Int, DecimalFormat>()

@@ -183,9 +183,9 @@ object SpacePlan {
     private fun steps(o: Option, i: In): List<String> {
         val pen = o.penFt < i.houseLenFt - 0.5 || o.penStartFt > 0.5
         val floor = (if (o.penStartFt > 0.5) "Barricades at ${o.penStartFt.toInt()} and ${o.penFt.toInt()} ft"
-            else if (pen) "Barricade at ${o.penFt.toInt()} ft" else "Whole house") + " · ${n1(o.kgM2)} kg/m²"
+            else if (pen) "Barricade at ${o.penFt.toInt()} ft" else "Whole house") + " · ${String.format(java.util.Locale.US, "%.2f", o.kgM2 / 10.7639)} kg/ft²"
         val pans = "${o.series} · ${o.openPerLine} a line" + (if (pen) " · shut ${o.shutPastPen} outside" else "") +
-            " · ${n1(o.birdsPerPan)} birds a pan · walk ${n2(o.walkM)} m"
+            " · ${n1(o.birdsPerPan)} birds a pan · walk ${n1(o.walkM * 3.28084)} ft"
         val feed = if (i.dayBags <= 0) "nothing planned"
             else if (!o.feedReaches) "${n1(i.dayBags)} bags can't fill ${o.openPans} pans · shut more"
             else "${o.feedings} × ${n1(o.bagsPerFeeding)} bags · ${n2(o.bagsPerLine)} a line · ${n1(o.fillBags)} fill the pans"

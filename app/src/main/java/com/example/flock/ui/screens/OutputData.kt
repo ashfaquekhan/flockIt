@@ -940,7 +940,7 @@ class OutputData(
                 else if (dev > 5) add(TopicAlert(1, "FCR ${Fmt.n(f, 3)} is ${Fmt.n(dev, 1)}% worse than commercial"))
             }
             e.cv?.let { cv -> if (cv >= 12) add(TopicAlert(2, "CV ${Fmt.n(cv)}% · grade the flock", GIcon.CV, "CV", cv, 10.0, "ideal ≤", "%", act = "grade the flock")) else if (cv >= 10) add(TopicAlert(1, "Uniformity CV ${Fmt.n(cv)}% — uneven")) }
-            e.densityKgM2?.let { d -> if (d > farm.densityCapDefault) add(TopicAlert(2, "Density over the cap · open the barricade", GIcon.DENSITY, "Density", d, farm.densityCapDefault, "cap", "kg/m²", act = "open the barricade")) }
+            e.densityKgM2?.let { d -> if (d > farm.densityCapDefault) add(TopicAlert(2, "Density over the cap · open the barricade", GIcon.DENSITY, "Density", com.example.flock.ui.U.kgFt2(d), com.example.flock.ui.U.kgFt2(farm.densityCapDefault), "cap", "kg/ft²", dec = 2, act = "open the barricade")) }
             if (e.minFtPerBird > 0 && e.ftPerBird < e.minFtPerBird) add(TopicAlert(1, "Floor space ${Fmt.n(e.ftPerBird, 3)} ft²/bird below ${Fmt.n(e.minFtPerBird, 3)} — open the barricade"))
         })
         put(Topic.FEED, buildList {

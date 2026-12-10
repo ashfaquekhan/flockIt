@@ -174,7 +174,7 @@ fun FeedPlanChart(d: OutputData, pick: Int, onPick: (Int) -> Unit) {
             Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
             Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = col, maxLines = 1, softWrap = false)
         }
-        lim("Walk, age max", Fmt.n(d.walkMaxM, 1) + " m · lines " + Fmt.n(d.feederGapFt * 0.3048 / 2, 2) + " m", mx, "plan_walk")
+        lim("Walk, age max", Fmt.n(com.example.flock.ui.U.ft(d.walkMaxM), 1) + " ft · lines " + Fmt.n(d.feederGapFt / 2, 1) + " ft", mx, "plan_walk")
         lim("Birds a pan, max", Fmt.n(d.birdsPerPanMax, 0), mx, "plan_perpan")
         lim("Least to fill a line", Fmt.n(d.lineFillLeastBags, 2) + " bags · tube " + Fmt.n(d.bagsTubeLine, 2), pr, "plan_least_fill")
         lim("Least a feeding, a line", Fmt.n(d.feedingLeastBags, 2) + " bags", pr, "plan_least_feed")

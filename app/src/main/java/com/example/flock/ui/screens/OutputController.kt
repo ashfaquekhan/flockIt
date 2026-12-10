@@ -123,7 +123,7 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
             Triple("Fan cycle", if (r.onSec != null && r.cycleSec != null) "${r.onSec} s of ${r.cycleSec} s" else "—", "ctl_cycle"),
             Triple("Heaters", heat, "ctl_heat"),
             Triple("Exhaust fans", r.fans.ifBlank { "—" }.replace("-", "none").replace(" ", " · "), "ctl_fans"),
-            r.airM3h?.let { Triple("Air", Fmt.i(it.toInt()) + " m³/h", "ctl_air") },
+            r.airM3h?.let { Triple("Air", Fmt.i((it * com.example.flock.ui.U.CFM_PER_M3H).toInt()) + " cfm", "ctl_air") },
             Triple("Controller", if (r.running == 1) "stopped" else "running", "ctl_state"),
             Triple("Age", r.age?.let { "$it d" } ?: "—", "ctl_age"),
             Triple("Birds", listOfNotNull(r.birds?.let { Fmt.i(it) }, r.placed?.let { "of " + Fmt.i(it) + " placed" }).joinToString(" ").ifBlank { "—" }, "ctl_birds"),

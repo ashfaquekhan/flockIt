@@ -44,6 +44,7 @@ import com.example.flock.domain.Litter
 import com.example.flock.domain.SpacePlan
 import com.example.flock.engine.PhysiologicalEngine
 import com.example.flock.ui.Fmt
+import com.example.flock.ui.U
 import kotlin.math.abs
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
@@ -296,10 +297,10 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
                 Text(if (u.measured) "${u.n} birds weighed one by one" else "expected at this CV · weigh 10 one by one",
                     style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
             }),
-        PLine("Stocking density", v(kgM2Present, 1, P), "kg/m²", trendOf(kg1, s.targetKgM2, Better.LOWER, 5.0),
-            refs = listOf("ideal ≤ " + Fmt.n(s.targetKgM2, 1) to kindColor(I), "max " + Fmt.n(d.farm.densityCapDefault, 1) to kindColor(MX)),
-            projected = kgM2Now.takeIf { differs(kgM2Present, it, 0.05) }?.let { v(it, 1, PR) },
-            sub = ft2Present?.let { Fmt.n(it, 2) + " ft² per bird" }, subKind = P, actual = kg1, max = d.farm.densityCapDefault, band = 0.0 to s.targetKgM2)
+        PLine("Stocking density", v(kgM2Present?.let { U.kgFt2(it) }, 2, P), "kg/ft²", trendOf(kg1, s.targetKgM2, Better.LOWER, 5.0),
+            refs = listOf("ideal ≤ " + Fmt.n(U.kgFt2(s.targetKgM2), 2) to kindColor(I), "max " + Fmt.n(U.kgFt2(d.farm.densityCapDefault), 2) to kindColor(MX)),
+            projected = kgM2Now.takeIf { differs(kgM2Present, it, 0.05) }?.let { v(U.kgFt2(it), 2, PR) },
+            sub = ft2Present?.let { Fmt.n(it, 2) + " ft² per bird" }, subKind = P, actual = kg1?.let { U.kgFt2(it) }, max = U.kgFt2(d.farm.densityCapDefault), band = 0.0 to U.kgFt2(s.targetKgM2))
     )
     SectionCard(GIcon.BIRDS, "Birds", "glance", Modifier.testTag("glance"), trailing = {
         val sky = d.hourly.firstOrNull { it.date == d.e.date && it.hour == hour }
@@ -409,8 +410,8 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             min = SpacePlan.FEW_BIRDS_PER_PAN, max = d.birdsPerPanMax, band = SpacePlan.FEW_BIRDS_PER_PAN to SpacePlan.AIM_BIRDS_PER_PAN * 1.4, tag = "tile_pans"))
         add(PLine("Barricades", vt(barText, if (isSet) P else PR), if (barText == "none") "" else "ft", null,
             refs = listOf("ideal $idealText" to kindColor(I)), sub = if (pending != null) "not set yet" else if (isSet) "as set" else "brooding plan", tag = "tile_barricades"))
-        add(PLine("Walk to feed", v(walk, 2, PR), "m", rangeTrend(walk, null, lim.maxM),
-            refs = listOf("ideal ≤ " + Fmt.n(lim.safeM, 1) to kindColor(I), "max " + Fmt.n(lim.maxM, 1) to kindColor(MX)), actual = walk, max = lim.maxM, band = 0.0 to lim.safeM,
+        add(PLine("Walk to feed", v(U.ft(walk), 1, PR), "ft", rangeTrend(walk, null, lim.maxM),
+            refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(walk), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
             tag = "line_walk_feed", extra = { WalkFeedDrawing(d, pat) }))
         // follows the time on the rail (v59): what the birds have likely eaten of the day's feed by then
         if (view != null) add(PLine("Eaten so far", v(view.eatenBags, 1, PR), "bags", null, refs = listOf(pct(view.eatShare) + " % of the day" to kindColor(PR)),
@@ -514,9 +515,9 @@ fun LiftSection(d: OutputData, view: OutputData.NowView? = null, learnedCap: Dou
     val lines = buildList {
         // v74: crowding first — the floor's cap, the days before the flock reaches it, the birds to lift to stay under it
         crowd?.let { c ->
-            add(PLine("Density", v(c.nowKgM2, 1, d.vk), "kg/m²", rangeTrend(c.nowKgM2, null, c.capKgM2),
-                refs = listOf("cap " + Fmt.n(c.capKgM2, 1) to kindColor(MX)), actual = c.nowKgM2, max = c.capKgM2,
-                band = 0.0 to c.capKgM2 - com.example.flock.domain.Congestion.MARGIN, tag = "crowd_density"))
+            add(PLine("Density", v(U.kgFt2(c.nowKgM2), 2, d.vk), "kg/ft²", rangeTrend(c.nowKgM2, null, c.capKgM2),
+                refs = listOf("cap " + Fmt.n(U.kgFt2(c.capKgM2), 2) to kindColor(MX)), actual = U.kgFt2(c.nowKgM2), max = U.kgFt2(c.capKgM2),
+                band = 0.0 to U.kgFt2(c.capKgM2 - com.example.flock.domain.Congestion.MARGIN), dec = 2, tag = "crowd_density"))
             add(PLine("Days before crowding", vt(when (c.daysLeft) { null -> "14+"; 0 -> "now"; else -> c.daysLeft.toString() },
                 if (c.daysLeft != null && c.daysLeft <= 3) MX else PR), "", null, refs = emptyList(), tag = "crowd_days",
                 extra = { CrowdStrip(c) }))
@@ -682,7 +683,7 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             add(PLine("Minimum air", ctlAirCfm?.let { v(it / ctlLive, 3, P) } ?: vt("—", NE), "cfm per bird", rangeTrend(ctlAirCfm?.div(ctlLive), needCfm / ctlLive, null),
                 ideal = needCfm / ctlLive, actual = ctlAirCfm?.div(ctlLive), min = needCfm / ctlLive, dec = 3,
                 own = own { r -> r.airM3h?.let { it * VN.M3H_TO_CFM / ctlLive } },
-                sub = "house " + (ctl?.airM3h?.let { Fmt.i(it.roundToInt()) } ?: "—") + " m³/h · needs " + Fmt.i((needCfm / VN.M3H_TO_CFM).roundToInt()) + " m³/h",
+                sub = "house " + (ctl?.airM3h?.let { Fmt.i((it * VN.M3H_TO_CFM).roundToInt()) } ?: "—") + " cfm · needs " + Fmt.i(needCfm.roundToInt()) + " cfm",
                 subKind = if (ctl != null) P else I, tag = "min_air"))
             val burstFpm = capCfm?.let { it / d.plan.crossFt2 }
             add(PLine("Air speed (fans on)", burstFpm?.let { v(it, 0, P) } ?: vt("—", NE), "ft/min", rangeTrend(burstFpm, null, maxAir),
@@ -693,9 +694,9 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
                 val pa = e.measuredPressure?.takeIf { it > 0 } ?: 22.5
                 val vMs = VN.inletSpeedMs(pa)
                 val m2 = q / VN.M3H_TO_CFM / 3600.0 / vMs
-                add(PLine("Air inlet", v(m2, 2, PR), "m² open", null, refs = listOf(Fmt.n(m2 * 10.7639, 1) + " ft²" to kindColor(PR),
-                    "min air " + Fmt.n(needCfm / VN.M3H_TO_CFM / 3600.0 / vMs, 2) + " m²" to kindColor(I)),
-                    sub = Fmt.n(vMs, 1) + " m/s · " + Fmt.n(pa, 1) + " Pa", subKind = if (e.measuredPressure != null) P else I, tag = "air_inlet"))
+                add(PLine("Air inlet", v(m2 * U.FT2_PER_M2, 1, PR), "ft² open", null, refs = listOf(
+                    "min air " + Fmt.n(needCfm / VN.M3H_TO_CFM / 3600.0 / vMs * U.FT2_PER_M2, 1) + " ft²" to kindColor(I)),
+                    sub = Fmt.i((vMs * U.FPM_PER_MS).roundToInt()) + " ft/min · " + Fmt.n(pa, 1) + " Pa", subKind = if (e.measuredPressure != null) P else I, tag = "air_inlet"))
             }
             add(PLine("Chill", ctl?.chill?.let { v(it, 1, P) } ?: vt("—", NE), "°C", rangeTrend(ctl?.chill, null, maxChill),
                 ideal = planChill, actual = ctl?.chill, max = maxChill, own = own { it.chill }, tag = "chill"))
@@ -722,8 +723,8 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
                 max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0)))
             add(PLine("Ammonia", v(l.nh3Ppm, 1, PR), "ppm", rangeTrend(l.nh3Ppm, null, Litter.NH3_MAX), actual = l.nh3Ppm, max = Litter.NH3_MAX,
                 band = 0.0 to Litter.NH3_IDEAL, idealText = "≤ " + Fmt.n(Litter.NH3_IDEAL, 0), sensor = true))
-            add(PLine("Depth", v(l.depthCm, 1, PR), "cm", null, actual = l.depthCm, band = Litter.IDEAL_DEPTH_LO to Litter.IDEAL_DEPTH_HI,
-                idealText = Fmt.n(Litter.IDEAL_DEPTH_LO, 0) + "–" + Fmt.n(Litter.IDEAL_DEPTH_HI, 0), sub = "bedding " + Fmt.n(l.beddingCm, 1), subKind = I))
+            add(PLine("Depth", v(U.inch(l.depthCm), 1, PR), "in", null, actual = U.inch(l.depthCm), band = U.inch(Litter.IDEAL_DEPTH_LO) to U.inch(Litter.IDEAL_DEPTH_HI),
+                idealText = Fmt.n(U.inch(Litter.IDEAL_DEPTH_LO), 1) + "–" + Fmt.n(U.inch(Litter.IDEAL_DEPTH_HI), 1), sub = "bedding " + Fmt.n(U.inch(l.beddingCm), 1) + " in", subKind = I))
             add(PLine("Caked floor", v(l.cakedPct, 1, PR), "%", rangeTrend(l.cakedPct, null, 20.0), ideal = 0.0, actual = l.cakedPct, max = 20.0))
         }
         else -> buildList {
@@ -828,8 +829,8 @@ fun WaterSection(d: OutputData, needs: com.example.flock.domain.FlockNeeds.State
             d.waterIdealPerBird, 1, Better.CLOSER, actual = d.waterPerBird))
         add(PLine("Water per hour, lit", v(d.waterL / max(0.5, e.lightHours), 1, PR), "L", null,
             refs = listOf("ideal " + Fmt.n(e.drinkerFlowLHrLine.takeIf { it > 0 }, 1) + " L/h per line" to kindColor(I))))
-        add(PLine("Walk to water", v(d.waterWalkM, 2, PR), "m", rangeTrend(d.waterWalkM, null, lim.maxM),
-            refs = listOf("ideal ≤ " + Fmt.n(lim.safeM, 1) to kindColor(I), "max " + Fmt.n(lim.maxM, 1) to kindColor(MX)), actual = d.waterWalkM, max = lim.maxM, band = 0.0 to lim.safeM,
+        add(PLine("Walk to water", v(U.ft(d.waterWalkM), 1, PR), "ft", rangeTrend(d.waterWalkM, null, lim.maxM),
+            refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(d.waterWalkM), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
             tag = "line_walk_water", extra = { WalkWaterDrawing(d) }))
         add(PLine("Birds per nipple", v(d.birdsPerNipple, 1, PR), "", d.birdsPerNipple?.let { rangeTrend(it, null, d.birdsPerNippleMax) },
             refs = listOf("max " + Fmt.n(d.birdsPerNippleMax, 0) to kindColor(MX)), actual = d.birdsPerNipple, max = d.birdsPerNippleMax))

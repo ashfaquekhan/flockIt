@@ -129,11 +129,11 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
         val dayVals = remember(rs) { (1..Probes.COUNT).associateWith { k -> rs.mapNotNull { Probes.values(it.temps)[k] } } }
         Column(Modifier.fillMaxWidth().testTag("probe_table"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val dim = Color.White.copy(alpha = 0.55f)
-            Row { listOf("", "ft", "m", "now", "low", "high").forEachIndexed { i, s -> Text(s, style = MaterialTheme.typography.labelSmall, color = dim, modifier = Modifier.weight(if (i == 0) 0.8f else 1f)) } }
+            Row { listOf("", "ft", "high ft", "now", "low", "high").forEachIndexed { i, s -> Text(s, style = MaterialTheme.typography.labelSmall, color = dim, modifier = Modifier.weight(if (i == 0) 0.8f else 1f)) } }
             probes.filter { it.on }.forEach { p ->
                 val v = dayVals[p.k].orEmpty()
                 Row {
-                    listOf("T${p.k}", Fmt.i(p.lengthFt.roundToIntSafe()), Fmt.n(p.heightM, 1), now[p.k]?.let { Fmt.n(it, 1) } ?: "—",
+                    listOf("T${p.k}", Fmt.i(p.lengthFt.roundToIntSafe()), Fmt.n(p.heightM * 3.28084, 1), now[p.k]?.let { Fmt.n(it, 1) } ?: "—",
                         v.minOrNull()?.let { Fmt.n(it, 1) } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 1) } ?: "—").forEachIndexed { i, s ->
                         val c = if (i >= 3) s.toDoubleOrNull()?.let { heatColor(it, lo, hi) } ?: Color.White else Color.White
                         Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = c, modifier = Modifier.weight(if (i == 0) 0.8f else 1f))
@@ -146,7 +146,7 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
                 val v = if (h.n == 1) hum else emptyList()
                 val nowH = if (h.n == 1) r.humidity else null
                 Row(Modifier.testTag("hum_${h.n}")) {
-                    listOf(h.name, Fmt.i(h.lengthFt.roundToIntSafe()), Fmt.n(h.heightM, 1), nowH?.let { Fmt.n(it, 0) + " %" } ?: "—",
+                    listOf(h.name, Fmt.i(h.lengthFt.roundToIntSafe()), Fmt.n(h.heightM * 3.28084, 1), nowH?.let { Fmt.n(it, 0) + " %" } ?: "—",
                         v.minOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—").forEachIndexed { i, s ->
                         Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White,
                             modifier = Modifier.weight(if (i == 0) 0.8f else 1f))

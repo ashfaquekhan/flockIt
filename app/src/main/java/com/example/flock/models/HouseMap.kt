@@ -27,8 +27,9 @@ object HouseMap {
     const val VERSION = 1
     const val ID = "house_map"
 
-    enum class Layer(val label: String, val unit: String, val decimals: Int) {
-        LITTER("Litter", "% moisture", 1), HUMIDITY("Humidity", "% RH", 1), DENSITY("Density", "kg/m²", 1), HEAT("Heat", "W/m²", 0),
+    /** [show]: the factor from the model's number to the one shown (v89: per ft², not per m²) */
+    enum class Layer(val label: String, val unit: String, val decimals: Int, val show: Double = 1.0) {
+        LITTER("Litter", "% moisture", 1), HUMIDITY("Humidity", "% RH", 1), DENSITY("Density", "kg/ft²", 2, 1 / 10.7639), HEAT("Heat", "W/ft²", 1, 1 / 10.7639),
         /** v71: the litter's surface: the air at the floor plus the warmth of the litter working (the litter model) */
         FLOOR_C("Floor temp", "°C", 1)
     }

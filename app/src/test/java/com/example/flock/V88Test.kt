@@ -76,13 +76,13 @@ class V88Test {
         rule.onNodeWithTag("sensors_plus_H", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithTag("sensor_on_T3", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithTag("sensor_len_H1").performTextReplacement("140"); rule.mainClock.advanceTimeBy(300)
-        rule.onNodeWithTag("sensor_ht_H1").performTextReplacement("1.5"); rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("sensor_ht_H1").performTextReplacement("5"); rule.mainClock.advanceTimeBy(300)
         rule.onRoot().captureRoboImage("src/test/screenshots/v88_batch_settings.png")
         rule.onNodeWithTag("batch_settings_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
         val ss = com.example.flock.domain.Sensors.parse(saved!!)
         assertEquals(listOf("T1", "T3", "H1"), ss.map { it.name })
         assertTrue(!ss.first { it.name == "T3" }.on)
         assertEquals(140.0, ss.first { it.name == "H1" }.lengthFt, 0.0)
-        assertEquals(1.5, ss.first { it.name == "H1" }.heightM, 0.0)
+        assertEquals(5 / 3.28084, ss.first { it.name == "H1" }.heightM, 1e-3)   // typed in ft (v89), kept in m
     }
 }

@@ -74,7 +74,7 @@ object Sensors {
     }.distinctBy { it.name }.sortedWith(compareBy({ if (it.kind == 'T') 0 else 1 }, { it.n }))
 
     fun encode(ss: List<Sensor>): String = ss.joinToString(";") {
-        "${it.name},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.2f", it.heightM)}"
+        "${it.name},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.3f", it.heightM)}"
     }
 
     /**

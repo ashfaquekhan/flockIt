@@ -43,10 +43,10 @@ object FarmChecks {
         if (d.day >= 1 && stepped(d.pressureIn, d.pressureInY, 1.0))
             add(Check("nipple_pressure", "Nipple line pressure", When.AGE, 2, "water column " + f1(d.pressureIn) + " in", d.pressureIn, "in", 1,
                 d.pressureInY, "yesterday", "PRESSURE"))
-        // pans: the lip at the birds' breast once they are past it, raised every 2 cm
-        if (d.breastCm > d.panLipCm && stepped(d.breastCm, d.breastCmY, 2.0))
-            add(Check("feeder_height", "Feeder line height", When.AGE, 2, "pan lip to " + f1(d.breastCm) + " cm", d.breastCm, "cm", 1,
-                d.panLipCm, "pan lip", "PANS", unconfirmed = true))
+        // pans: the lip at the birds' breast once they are past it, raised every inch (v89: inches, not cm)
+        if (d.breastCm > d.panLipCm && stepped(d.breastCm * 0.393701, d.breastCmY * 0.393701, 1.0))
+            add(Check("feeder_height", "Feeder line height", When.AGE, 2, "pan lip to " + f1(d.breastCm * 0.393701) + " in", d.breastCm * 0.393701, "in", 1,
+                d.panLipCm * 0.393701, "pan lip", "PANS", unconfirmed = true))
         // the floor: the birds need more than they have (5 ft or more), and the house is not all theirs yet
         if (d.floorFt < d.houseFt - 0.5 && d.idealFloorFt - d.floorFt >= 5.0)
             add(Check("brooding_length", "Brooding length", When.AGE, 2, "open to " + kotlin.math.ceil(d.idealFloorFt).toInt() + " ft",

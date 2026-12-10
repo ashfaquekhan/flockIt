@@ -32,7 +32,7 @@ import com.example.flock.domain.Sensors
 
 /**
  * v88: the batch settings — the house's sensors: how many temperature and how many humidity sensors, and for each one
- * on / off, its length along the house (ft) and its height (m). Typed in; nothing changes until Save.
+ * on / off, its length along the house (ft) and its height (ft; kept in metres for the heat map). Typed in; nothing changes until Save.
  */
 @Composable
 fun BatchSettingsDialog(batchName: String, setup: String, houseFt: Double, onSave: (String) -> Unit, onDismiss: () -> Unit) {
@@ -42,7 +42,7 @@ fun BatchSettingsDialog(batchName: String, setup: String, houseFt: Double, onSav
     val htText = remember(setup) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     fun num(t: String?) = t?.replace(",", ".")?.toDoubleOrNull()
     fun withTyped() = list.map { s -> s.copy(lengthFt = num(lenText[s.name])?.coerceIn(0.0, houseFt) ?: s.lengthFt,
-        heightM = num(htText[s.name])?.coerceIn(0.0, 10.0) ?: s.heightM) }
+        heightM = num(htText[s.name])?.coerceIn(0.0, 30.0)?.let { it / 3.28084 } ?: s.heightM) }
 
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.material3.Surface(border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.GlassLine), shape = RoundedCornerShape(16.dp),
@@ -70,7 +70,7 @@ fun BatchSettingsDialog(batchName: String, setup: String, houseFt: Double, onSav
                                     .padding(horizontal = 10.dp, vertical = 4.dp).testTag("sensor_on_${s.name}"))
                             OutlinedTextField(lenText[s.name] ?: fmt(s.lengthFt, 0), { lenText[s.name] = it }, label = { Text("Length ft") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("sensor_len_${s.name}"))
-                            OutlinedTextField(htText[s.name] ?: fmt(s.heightM, 2), { htText[s.name] = it }, label = { Text("Height m") }, singleLine = true,
+                            OutlinedTextField(htText[s.name] ?: fmt(s.heightM * 3.28084, 1), { htText[s.name] = it }, label = { Text("Height ft") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("sensor_ht_${s.name}"))
                         }
                     }

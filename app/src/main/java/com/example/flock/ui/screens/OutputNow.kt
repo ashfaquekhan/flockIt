@@ -63,6 +63,7 @@ import com.example.flock.domain.Litter
 import com.example.flock.engine.CompanyStandard
 import com.example.flock.engine.PhysiologicalEngine
 import com.example.flock.ui.Fmt
+import com.example.flock.ui.U
 import com.example.ui.theme.GlassLine
 import kotlin.math.cbrt
 import kotlin.math.cos
@@ -138,15 +139,15 @@ fun LitterSideView(l: Litter.Out, idealC: Double) {
         listOf(Litter.IDEAL_DEPTH_LO, Litter.IDEAL_DEPTH_HI).forEach { cm ->
             drawLine(kindColor(I), Offset(padL, y(cm)), Offset(padL + w, y(cm)), 1.5f * px, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * px, 4f * px)))
         }
-        text("ideal ${Fmt.n(Litter.IDEAL_DEPTH_LO, 0)}–${Fmt.n(Litter.IDEAL_DEPTH_HI, 0)} cm", padL + w - 4f * px, y(Litter.IDEAL_DEPTH_LO) - 4f * px, kindColor(I), Paint.Align.RIGHT, bold = true)
+        text("ideal ${Fmt.n(U.inch(Litter.IDEAL_DEPTH_LO), 1)}–${Fmt.n(U.inch(Litter.IDEAL_DEPTH_HI), 1)} in", padL + w - 4f * px, y(Litter.IDEAL_DEPTH_LO) - 4f * px, kindColor(I), Paint.Align.RIGHT, bold = true)
         // the cm scale
         var cm = 0.0
         while (cm <= maxCm + 1e-6) {
             drawLine(Color.White.copy(alpha = 0.4f), Offset(padL - 4f * px, y(cm)), Offset(padL, y(cm)), 1f)
-            text(Fmt.n(cm, 0), padL - 6f * px, y(cm) + 3.5f * px, Color.White.copy(alpha = 0.55f), Paint.Align.RIGHT)
+            text(Fmt.n(U.inch(cm), 1), padL - 6f * px, y(cm) + 3.5f * px, Color.White.copy(alpha = 0.55f), Paint.Align.RIGHT)
             cm += 4.0
         }
-        text("cm", padL - 6f * px, 12f * px, Color.White.copy(alpha = 0.55f), Paint.Align.RIGHT)
+        text("in", padL - 6f * px, 12f * px, Color.White.copy(alpha = 0.55f), Paint.Align.RIGHT)
         // the drinker line and a drop falling onto the wet patch
         val lineY = top - 52f * px
         drawLine(kindColor(ValueKind.MIN), Offset(padL, lineY), Offset(dx + dw, lineY), 3f * px)
@@ -170,7 +171,7 @@ fun LitterSideView(l: Litter.Out, idealC: Double) {
             drawCircle(gasCol.copy(alpha = (1 - f) * 0.8f), (1.6f + 1.2f * gr.nextFloat()) * px, Offset(gx + sin(f * 6.28f + off * 9) * 3f * px, gy))
         }
         // the numbers on the picture
-        text("${Fmt.n(l.depthCm, 1)} cm", padL + w * 0.66f, top - 6f * px, kindColor(PR), bold = true)
+        text("${Fmt.n(U.inch(l.depthCm), 1)} in", padL + w * 0.66f, top - 6f * px, kindColor(PR), bold = true)
         text("${Fmt.n(l.moisturePct, 1)} % wet · ${Fmt.n(l.tempC, 1)} °C (ideal ${Fmt.n(idealC, 1)})", padL + 4f * px, floorTop - 4f * px, Color.White.copy(alpha = 0.9f))
         text("NH₃ ${Fmt.n(l.nh3Ppm, 1)} ppm", padL + w - 2f * px, 14f * px, gasCol, Paint.Align.RIGHT, bold = true)
         if (l.underDrinkersPct > Litter.MOIST_MAX) text("caked", dx - dw / 2 + 4f * px, top + 14f * px, Color.White.copy(alpha = 0.9f), bold = true)
@@ -250,7 +251,6 @@ fun NippleLineView(heightIn: Double, pressureIn: Double?) {
         drawLine(Color.White.copy(alpha = 0.8f), Offset(hx - 4f * px, litterTop), Offset(hx + 4f * px, litterTop), 1.2f * px)
         drawLine(Color.White.copy(alpha = 0.8f), Offset(hx - 4f * px, lineY), Offset(hx + 4f * px, lineY), 1.2f * px)
         text("${Fmt.n(heightIn, 1)} in", hx - 6f * px, (litterTop + lineY) / 2, kindColor(I), Paint.Align.RIGHT, bold = true)
-        text("${Fmt.n(heightIn * 2.54, 1)} cm", hx - 6f * px, (litterTop + lineY) / 2 + 12f * px, Color.White.copy(alpha = 0.6f), Paint.Align.RIGHT)
     }
 }
 
@@ -304,7 +304,7 @@ private fun bookCols(): List<BookCol> = listOf(
     BookCol("g/bird", 56) { d, r -> d.eatenGOn(r.dayNumber)?.let { v(it, 1, P) } ?: blank },
     BookCol("Tot g/bird", 74) { d, r -> if (d.bagsUsedOnDay(r.dayNumber) != null) d.cumFeedByDay[r.dayNumber + 1]?.takeIf { it > 0 }?.let { v(it, 1, P) } ?: blank else blank },
     BookCol("CV %", 48) { _, r -> r.cv?.let { v(it, 1, P) } ?: blank },
-    BookCol("kg/m²", 56) { _, r -> if (weightKnown(r)) v(r.densityKgM2, 1, P) else blank },
+    BookCol("kg/ft²", 56) { _, r -> if (weightKnown(r)) v(r.densityKgM2?.let { U.kgFt2(it) }, 2, P) else blank },
     BookCol("Made kg", 78) { d, r -> if (weightKnown(r)) v(d.massByDay[r.dayNumber]?.producedKg, 0, P) else blank },
     BookCol("Livab %", 60) { _, r -> v(r.livability, 2, P) }
 )

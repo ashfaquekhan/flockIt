@@ -243,7 +243,7 @@ fun FarmSettingsDialog(
     var weatherLat by remember { mutableStateOf(farm.weatherLat.toString()) }
     var weatherLon by remember { mutableStateOf(farm.weatherLon.toString()) }
     var weatherName by remember { mutableStateOf(farm.weatherName) }
-    var densityCap by remember { mutableStateOf(farm.densityCapDefault.toString()) }
+    var densityCap by remember { mutableStateOf(String.format(java.util.Locale.US, "%.2f", farm.densityCapDefault / 10.7639)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -320,7 +320,7 @@ fun FarmSettingsDialog(
                 OutlinedTextField(
                     value = densityCap,
                     onValueChange = { densityCap = it },
-                    label = { Text("Base Density Cap (kg/m²)") },
+                    label = { Text("Base Density Cap (kg/ft²)") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -375,7 +375,7 @@ fun FarmSettingsDialog(
                             fanRatedCfm = fanRatedCfm.toDoubleOrNull() ?: farm.fanRatedCfm,
                             drinkTankL = drinkTankL.toDoubleOrNull() ?: farm.drinkTankL,
                             feedBagKg = feedBagKg.toDoubleOrNull() ?: farm.feedBagKg,
-                            densityCapDefault = densityCap.toDoubleOrNull() ?: farm.densityCapDefault,
+                            densityCapDefault = densityCap.toDoubleOrNull()?.let { it * 10.7639 } ?: farm.densityCapDefault,
                             season = season,
                             weatherName = weatherName,
                             weatherLat = weatherLat.toDoubleOrNull() ?: farm.weatherLat,

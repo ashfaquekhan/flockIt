@@ -45,8 +45,8 @@ class V86Test {
         assertTrue("nipple_height" in ids(day(9, nip = 6.1, nipY = 5.8)))
         assertFalse("nipple_height" in ids(day(9, nip = 5.8, nipY = 5.5)))
         assertTrue("nipple_pressure" in ids(day(9, pr = 7.1, prY = 6.9)))
-        // the pans: once the breast is past the lip, every 2 cm
-        assertTrue("feeder_height" in ids(day(12, br = 8.1, brY = 7.9)))
+        // the pans: once the breast is past the lip, every inch (v89)
+        assertTrue("feeder_height" in ids(day(12, br = 8.0, brY = 7.4)))
         assertFalse("feeder_height" in ids(day(2, br = 5.5, brY = 5.0)))
         // the floor: 5 ft or more short
         assertTrue("brooding_length" in ids(day(6, floor = 150.0, ideal = 160.0)))
