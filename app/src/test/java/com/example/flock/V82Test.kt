@@ -85,8 +85,7 @@ class V82Test {
             com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1800)
-        rule.onNodeWithTag("feed_plan_chart", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("plan_least_fill", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("feed_plan_chart", useUnmergedTree = true).assertDoesNotExist()   // v94: taken off
         rule.onNodeWithTag(if (d.manualFeeding) "feed_manual" else "feed_auto", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }

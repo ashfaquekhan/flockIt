@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v94 — 2026-12-11 · "Feedings and pans" card taken off
+- The Feed card no longer shows the "Feedings and pans" chart and its limit lines (max feedings, walk, birds a pan,
+  least to fill a line, least a feeding, a feeding a line). The feedings chips (★ the plan's pick), the pans strip, the
+  pour table and the Pans / Walk to feed lines stay. FeedPlanChart deleted; V82Test checks it is gone.
+- No DB bump.
+
 ## v93 — 2026-12-11 · Feeding check (loaded / empty), water, and a feed plan that cannot confirm itself
 - **Feeding check** on the Feed card, once a day, for the first feeding: two buttons, **Loaded** and **Empty**. Each opens a
   time picker set to now; any time (earlier or later) can be saved; Empty also has **Not empty** (still feed in the pans at

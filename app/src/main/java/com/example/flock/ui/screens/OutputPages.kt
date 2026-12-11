@@ -526,7 +526,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             }
         }
         FeedPourTable(d, o, pat)
-        if (d.space.young) FeedPlanChart(d, pick, onPick)
+        // v94: the "Feedings and pans" chart was taken off (the user asked)
         LineList(lines)
     }
 }
