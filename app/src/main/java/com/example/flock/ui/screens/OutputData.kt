@@ -505,10 +505,10 @@ class OutputData(
     /** Bags that fill [openPerLine] pans on every line (the tubes already full). */
     fun bagsToFill(openPerLine: Int): Double = feederLines * (openPerLine / pansPerBag)
     /**
-     * Birds one pan can serve: Ross gives 45–80 for grown birds; feeder space needed grows with body size
-     * (≈ weight^⅓), so small birds can share a pan with more birds.
+     * Birds one pan can serve ([com.example.flock.domain.PanSpace]): 65 to 2 kg, 45 from 3.5 kg. v95: before, the figure was
+     * scaled up for small birds, to 160 chicks a pan — no breeder gives that (O139).
      */
-    val birdsPerPanMax = if (bw > 3500) 45.0 else min(160.0, 80.0 * Math.cbrt(2000.0 / max(bw, 100.0)).coerceAtLeast(1.0))
+    val birdsPerPanMax = com.example.flock.domain.PanSpace.maxBirds(bw)
     val birdsPerPanMin = 45.0
 
     /**
@@ -558,7 +558,7 @@ class OutputData(
     }
     /** v82: the furthest a bird of this age may walk to feed (1.5 m to day 3, 2.5 m to day 10, 3 m after; [com.example.flock.domain.Travel]) */
     val walkMaxM: Double get() = com.example.flock.domain.Travel.limits(day).maxM
-    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= walkMaxM && p.birdsPerPan <= birdsPerPanMax
+    private fun safe(p: PanPattern) = p.openPerLine > 0 && p.travelM <= walkMaxM && !com.example.flock.domain.PanSpace.crowded(p.birdsPerPan, bw)
 
     /** The plan in whole bags — never more than that (15.27 needed → 16). */
     val chartBags: Double = if (giveBags > 0) ceil(giveBags - 1e-6) else 0.0
@@ -610,7 +610,7 @@ class OutputData(
     val weightNextG: Double get() = bw * com.example.flock.domain.FeedReference.rossWeight(day + 1.0) / com.example.flock.domain.FeedReference.rossWeight(day.toDouble()).coerceAtLeast(1.0)
     val feedPlan: com.example.flock.domain.FeedDecision.Plan by lazy {
         com.example.flock.domain.FeedDecision.plan(day, (live - mortToday / 2.0).coerceAtLeast(0.0), weightNextG, appetite, houseHeatC, lastPourKg,
-            (day - 3 until day).map { checkOf(byDay[it]) }, checkFeedings, bagKg, trim = feedTrimF, forWeight = feedForWeight)
+            (day - 3 until day).map { checkOf(byDay[it]) }, checkFeedings, bagKg, trim = feedTrimF)
     }
     /** v93: today's pour — the feed decision; the age's span (Ross × 0.85–1.6) stays the outer bound */
     val needBags: Double by lazy {
@@ -618,9 +618,11 @@ class OutputData(
     }
     /** v93: feed poured to date against what birds eat to reach today's weight (1.00 = as the breeds) */
     val feedForWeight: Double? by lazy {
-        val poured = rows.filter { it.dayNumber in 1..day }.sumOf { usedKg(it) }
-        val birds = (live + mortToday / 2.0).takeIf { it > 0 } ?: return@lazy null
-        com.example.flock.domain.FeedDecision.forWeight(poured * 1000 / birds, bw)
+        // v95: up to the last day whose feed is entered, at that day's weight (a day not entered yet is not a day without feed)
+        val last = rows.filter { it.dayNumber in 1..day && usedKg(it) > 0 }.maxByOrNull { it.dayNumber } ?: return@lazy null
+        val poured = rows.filter { it.dayNumber in 1..last.dayNumber }.sumOf { usedKg(it) }
+        val birds = (last.inHouse + last.mortality / 2.0).takeIf { it > 0 } ?: return@lazy null
+        com.example.flock.domain.FeedDecision.forWeight(poured * 1000 / birds, if (last.dayNumber == day) bw else weightOf(last))
     }
     /** v93: yesterday's water to feed, and whether it fell below the flock's own recent ratio */
     // (both entered with the next day's entry, like the feed: a row's water and feed are the day before's)
@@ -667,10 +669,12 @@ class OutputData(
         penStartFt = penStartFt, bagsShutLine = bagsTubeLine, even = feedChoice.even))
     /**
      * The ideal floor today, ft of house (v59): the brooding plan's while the chicks are small (a part of the house growing
-     * to all of it by day 11), then the floor that holds the birds at the comfortable density.
+     * to all of it by day 11), then the whole house, and once birds are lifted the floor that holds those left at the comfortable
+     * density (v95: before, that floor from day 11 on — 60 ft for a whole flock of 400 g birds).
      */
     val idealFloorFt: Double = (if (day <= 10) PhysiologicalEngine.computeAreaAndDensity(live, bwNow / 1000.0, farm.usableLengthFt, farm.usableWidthFt,
-            farm.broodDensity, farm.densityCapDefault, day, null).occupiedFt2 else space.needFt2 * live)   // needFt2 is the floor one bird needs
+            farm.broodDensity, farm.densityCapDefault, day, null).occupiedFt2
+            else if (liftTD <= 0) farm.usableLengthFt * max(1.0, widthInUseFt) else space.needFt2 * live)   // needFt2 is the floor one bird needs
         .let { it / max(1.0, widthInUseFt) }.coerceIn(10.0, max(10.0, farm.usableLengthFt))
     /** The way the floor is set once the birds are grown or lifted (null: a young flock, the feed plan below decides). */
     val floorPlan: com.example.flock.domain.SpacePlan.Option? = if (space.young) null else space.options[space.best]
@@ -733,13 +737,16 @@ class OutputData(
             FeedOption(n, dayBags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine * 0.97, false)
         }
     } else {
-        // v78: by hand, the most pans a pour of [n] a day fills (no tube to fill): the widest series that many reach, else one
-        // in every few over the floor — never all shut, never all on
+        // v78: by hand, the most pans a pour of [n] a day serves (no tube to fill), else one in every few — never all shut
         fun byHand(n: Int): FeedOption {
             val perLine = dayBags / (feederLines * n)
-            val hand = perLine * pansPerBag
-            val k = max(1, kotlin.math.floor(hand * 1.03).toInt())
-            val q = patterns.filter { it.off > 0 && it.openPerLine in 1..k }.maxByOrNull { it.openPerLine } ?: spreadOf(k)
+            // v95: shared by the trays on the floor and the pans, at least [PanSpace.LEAST_KG] in each: the most pans it reaches,
+            // so the fewest birds to a feeder (before: only pans filled to their level, as few and as crowded as the lines')
+            val trays = ceil(farm.manualFeeders * trayKeepFrac).toInt()
+            val hand = max(1.0, (perLine * feederLines * bagKg / com.example.flock.domain.PanSpace.LEAST_KG - trays) / feederLines)
+            val k = kotlin.math.floor(hand).toInt()
+            val p = patterns.filter { it.openPerLine in 1..k }.maxByOrNull { it.openPerLine } ?: spreadOf(k)
+            val q = p.copy(birdsPerPan = panBirds.toDouble() / (feederLines * p.openPerLine + trays))
             return FeedOption(n, dayBags / n, perLine, perLine * bagKg, hand, q, false, false, manual = true)
         }
         // v82: the auto feeder 2, 3 and 4 times, each with the most safe pans its pour reaches (or, when none is safe, the
@@ -761,16 +768,27 @@ class OutputData(
     /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand (v82: the plan's pick) */
     val manualFeeding: Boolean get() = floorPlan == null && chosen.manual
     /** v82: why an auto option is not safe: the walk even with every pan on, or the bags too few for the pans the birds need */
-    fun autoWhyNot(o: FeedOption): String? = if (o.safe || o.manual) null
-        else if (patterns.none { safe(it) }) "too far" else "too few bags"
+    fun autoWhyNot(o: FeedOption): String? = if (o.safe) null
+        else if (o.manual) (if (com.example.flock.domain.PanSpace.crowded(o.pattern.birdsPerPan, bw)) Fmt.i(o.pattern.birdsPerPan.roundToInt()) + " a pan" else null)
+        else if (!linesReachAll) "too far"
+        else if (com.example.flock.domain.PanSpace.crowded(o.pattern.birdsPerPan, bw)) Fmt.i(o.pattern.birdsPerPan.roundToInt()) + " a pan" else "too few bags"
+    /**
+     * v95: the lines can't feed these birds well however often they run (2, 3 or 4 times): too far to walk, or the bags fill so
+     * few pans that more than the limit + 5 % share one. Or the farm picked an auto feeding that does.
+     */
+    val handBetter: Boolean get() = floorPlan == null && (feedOptions.none { it.safe && !it.manual } || (!chosen.manual && !chosen.safe))
+    fun handBetter(o: FeedOption): Boolean = floorPlan == null && (feedOptions.none { it.safe && !it.manual } || (!o.manual && !o.safe))
     /**
      * The plan's own pick (★, v83), used until the farm picks: the safe auto option with the most pans open (fewer feedings
-     * on a tie); no safe auto option, by hand as often as the age wants (2–4). v82 took as many feedings as the age wanted
+     * on a tie); no safe auto option, by hand, as often as the age wants without crowding a feeder (2–4). v82 took as many feedings as the age wanted
      * first, which gave 4 × on day 5 with 3 of 7 pans on where 2 × kept 7 on · 1 off.
      */
     val recommendedOption: Int = if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
         else if (feedOptions.none { it.safe && !it.manual })
-            feedOptions.indexOfFirst { it.manual && it.feedings == feedingsWanted.coerceIn(2, 4) }.coerceAtLeast(feedOptions.indexOfFirst { it.manual }).coerceAtLeast(0)
+            // v95: as often as the age wants, as long as no feeder is crowded; if every one is, the least crowded
+            feedOptions.indices.filter { feedOptions[it].manual }.let { h ->
+                h.filter { feedOptions[it].feedings <= feedingsWanted && !com.example.flock.domain.PanSpace.crowded(feedOptions[it].pattern.birdsPerPan, bw) }
+                    .maxByOrNull { feedOptions[it].feedings } ?: h.minByOrNull { feedOptions[it].pattern.birdsPerPan } ?: 0 }
         else feedOptions.indices.filter { feedOptions[it].safe && !feedOptions[it].manual }.sortedWith(compareBy<Int>(
         { -feedOptions[it].pattern.openPerLine },
         { feedOptions[it].feedings }
@@ -796,7 +814,7 @@ class OutputData(
      * [bestFeedings] = the most feedings the bags carry with the pans still safe.
      */
     val planBudget: Double get() = pansFilledBy(dayBags / max(1, feederLines))
-    val minPansPerPan: Int get() = ceil(panBirds / (max(1, feederLines) * birdsPerPanMax)).toInt()
+    val minPansPerPan: Int get() = ceil(panBirds / (max(1, feederLines) * birdsPerPanMax * (1 + com.example.flock.domain.PanSpace.OVER)) - 1e-9).toInt()
     val minPansWalk: Int get() = patterns.filter { it.openPerLine > 0 && it.travelM <= walkMaxM }.minOfOrNull { it.openPerLine } ?: Int.MAX_VALUE
     /** the walk can be kept with the lines at all (false in the first days: the lines' gap alone is past the age's limit) */
     val linesReachAll: Boolean get() = minPansWalk != Int.MAX_VALUE

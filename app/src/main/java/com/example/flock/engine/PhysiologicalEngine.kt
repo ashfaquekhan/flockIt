@@ -33,58 +33,60 @@ object PhysiologicalEngine {
     /** The oldest a broiler flock is kept (heavy roasters); the curves run this far. */
     const val MAX_FLOCK_DAY = 70
 
-    // Ross 308 AP 2022 (as-hatched; checked row by row against Aviagen's 2022 booklet, v43) & Cobb 500, day 0 - 49
+    // Ross 308 AP 2022 (as-hatched; checked row by row against Aviagen's 2022 booklet, v43, v95) and Cobb500 2022 (as-hatched,
+    // day by day from Cobb's supplement, v95; before, an older Cobb's weekly points joined by straight lines, 7 % light at day 42).
+    // Cobb gives days 1–7 feed only as a total (180 g): split in Ross's day shape.
     private val TABLE = listOf(
         StandardPoint(0, 44.0, 42.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-        StandardPoint(1, 62.0, 64.0, 12.0, 12.4, 12.0, 12.0, 0.194, 0.188),
-        StandardPoint(2, 80.0, 86.0, 16.0, 17.2, 28.0, 29.0, 0.348, 0.337),
-        StandardPoint(3, 101.0, 108.0, 20.0, 21.4, 48.0, 50.0, 0.472, 0.463),
-        StandardPoint(4, 125.0, 130.0, 24.0, 25.0, 71.0, 75.0, 0.571, 0.577),
-        StandardPoint(5, 151.0, 152.0, 27.0, 27.2, 98.0, 102.0, 0.652, 0.671),
-        StandardPoint(6, 181.0, 174.0, 31.0, 29.8, 130.0, 132.0, 0.717, 0.759),
-        StandardPoint(7, 214.0, 196.0, 35.0, 32.1, 165.0, 164.0, 0.772, 0.837),
-        StandardPoint(8, 250.0, 241.0, 39.0, 37.6, 204.0, 202.0, 0.818, 0.838),
-        StandardPoint(9, 289.0, 286.0, 44.0, 43.5, 248.0, 246.0, 0.857, 0.860),
-        StandardPoint(10, 333.0, 331.0, 48.0, 47.7, 296.0, 294.0, 0.891, 0.888),
-        StandardPoint(11, 379.0, 376.0, 53.0, 52.6, 349.0, 347.0, 0.921, 0.923),
-        StandardPoint(12, 429.0, 421.0, 58.0, 56.9, 407.0, 404.0, 0.948, 0.960),
-        StandardPoint(13, 483.0, 466.0, 63.0, 60.8, 469.0, 465.0, 0.972, 0.998),
-        StandardPoint(14, 540.0, 511.0, 68.0, 64.3, 537.0, 529.0, 0.995, 1.035),
-        StandardPoint(15, 601.0, 582.0, 73.0, 70.7, 610.0, 600.0, 1.016, 1.031),
-        StandardPoint(16, 665.0, 652.0, 79.0, 77.5, 689.0, 678.0, 1.036, 1.040),
-        StandardPoint(17, 732.0, 723.0, 84.0, 83.0, 773.0, 761.0, 1.056, 1.053),
-        StandardPoint(18, 803.0, 793.0, 90.0, 88.9, 863.0, 850.0, 1.075, 1.072),
-        StandardPoint(19, 876.0, 864.0, 96.0, 94.7, 959.0, 945.0, 1.094, 1.094),
-        StandardPoint(20, 953.0, 934.0, 101.0, 99.0, 1060.0, 1044.0, 1.112, 1.118),
-        StandardPoint(21, 1033.0, 1005.0, 107.0, 104.1, 1167.0, 1148.0, 1.130, 1.142),
-        StandardPoint(22, 1115.0, 1098.0, 113.0, 111.3, 1280.0, 1259.0, 1.148, 1.147),
-        StandardPoint(23, 1200.0, 1191.0, 119.0, 118.1, 1400.0, 1377.0, 1.166, 1.156),
-        StandardPoint(24, 1287.0, 1284.0, 125.0, 124.7, 1525.0, 1502.0, 1.185, 1.170),
-        StandardPoint(25, 1377.0, 1376.0, 131.0, 130.9, 1655.0, 1633.0, 1.203, 1.187),
-        StandardPoint(26, 1468.0, 1469.0, 137.0, 137.1, 1792.0, 1770.0, 1.221, 1.205),
-        StandardPoint(27, 1562.0, 1562.0, 142.0, 142.0, 1935.0, 1912.0, 1.239, 1.224),
-        StandardPoint(28, 1657.0, 1655.0, 148.0, 147.8, 2083.0, 2060.0, 1.257, 1.245),
-        StandardPoint(29, 1754.0, 1756.0, 154.0, 154.2, 2236.0, 2214.0, 1.275, 1.261),
-        StandardPoint(30, 1853.0, 1856.0, 159.0, 159.3, 2396.0, 2373.0, 1.293, 1.279),
-        StandardPoint(31, 1952.0, 1957.0, 164.0, 164.4, 2560.0, 2537.0, 1.312, 1.296),
-        StandardPoint(32, 2053.0, 2058.0, 170.0, 170.4, 2730.0, 2707.0, 1.330, 1.315),
-        StandardPoint(33, 2154.0, 2159.0, 175.0, 175.4, 2904.0, 2882.0, 1.349, 1.335),
-        StandardPoint(34, 2257.0, 2259.0, 180.0, 180.2, 3084.0, 3062.0, 1.367, 1.355),
-        StandardPoint(35, 2360.0, 2360.0, 184.0, 184.0, 3268.0, 3246.0, 1.386, 1.375),
-        StandardPoint(36, 2463.0, 2458.0, 189.0, 188.6, 3457.0, 3435.0, 1.404, 1.397),
-        StandardPoint(37, 2567.0, 2556.0, 193.0, 192.2, 3650.0, 3627.0, 1.423, 1.419),
-        StandardPoint(38, 2671.0, 2654.0, 197.0, 195.7, 3848.0, 3823.0, 1.441, 1.440),
-        StandardPoint(39, 2775.0, 2751.0, 201.0, 199.3, 4049.0, 4022.0, 1.460, 1.462),
-        StandardPoint(40, 2879.0, 2849.0, 205.0, 202.9, 4254.0, 4225.0, 1.479, 1.483),
-        StandardPoint(41, 2982.0, 2947.0, 209.0, 206.5, 4463.0, 4432.0, 1.497, 1.504),
-        StandardPoint(42, 3086.0, 3045.0, 212.0, 209.2, 4674.0, 4641.0, 1.516, 1.524),
-        StandardPoint(43, 3189.0, 3143.0, 215.0, 211.9, 4890.0, 4853.0, 1.535, 1.544),
-        StandardPoint(44, 3291.0, 3241.0, 218.0, 214.7, 5108.0, 5068.0, 1.553, 1.564),
-        StandardPoint(45, 3393.0, 3339.0, 221.0, 217.5, 5328.0, 5286.0, 1.572, 1.583),
-        StandardPoint(46, 3493.0, 3436.0, 223.0, 219.4, 5552.0, 5505.0, 1.591, 1.602),
-        StandardPoint(47, 3594.0, 3534.0, 226.0, 222.2, 5778.0, 5727.0, 1.609, 1.621),
-        StandardPoint(48, 3693.0, 3632.0, 228.0, 224.2, 6005.0, 5951.0, 1.628, 1.638),
-        StandardPoint(49, 3791.0, 3730.0, 230.0, 226.3, 6235.0, 6177.0, 1.646, 1.656)
+        StandardPoint(1, 62.0, 55.0, 12.0, 13.1, 12.0, 13.0, 0.194, 0.236),
+        StandardPoint(2, 80.0, 71.0, 16.0, 17.5, 28.0, 31.0, 0.348, 0.437),
+        StandardPoint(3, 101.0, 90.0, 20.0, 21.8, 48.0, 52.0, 0.472, 0.578),
+        StandardPoint(4, 125.0, 112.0, 24.0, 26.2, 71.0, 79.0, 0.571, 0.705),
+        StandardPoint(5, 151.0, 138.0, 27.0, 29.5, 98.0, 108.0, 0.652, 0.783),
+        StandardPoint(6, 181.0, 168.0, 31.0, 33.8, 130.0, 142.0, 0.717, 0.845),
+        StandardPoint(7, 214.0, 202.0, 35.0, 38.2, 165.0, 180.0, 0.772, 0.891),
+        StandardPoint(8, 250.0, 240.0, 39.0, 40.0, 204.0, 220.0, 0.818, 0.917),
+        StandardPoint(9, 289.0, 283.0, 44.0, 44.0, 248.0, 264.0, 0.857, 0.933),
+        StandardPoint(10, 333.0, 330.0, 48.0, 50.0, 296.0, 314.0, 0.891, 0.952),
+        StandardPoint(11, 379.0, 382.0, 53.0, 57.0, 349.0, 371.0, 0.921, 0.971),
+        StandardPoint(12, 429.0, 440.0, 58.0, 64.0, 407.0, 435.0, 0.948, 0.991),
+        StandardPoint(13, 483.0, 503.0, 63.0, 73.0, 469.0, 508.0, 0.972, 1.012),
+        StandardPoint(14, 540.0, 570.0, 68.0, 80.0, 537.0, 588.0, 0.995, 1.029),
+        StandardPoint(15, 601.0, 639.0, 73.0, 84.0, 610.0, 672.0, 1.016, 1.05),
+        StandardPoint(16, 665.0, 711.0, 79.0, 91.0, 689.0, 763.0, 1.036, 1.072),
+        StandardPoint(17, 732.0, 786.0, 84.0, 98.0, 773.0, 861.0, 1.056, 1.094),
+        StandardPoint(18, 803.0, 864.0, 90.0, 105.0, 863.0, 966.0, 1.075, 1.116),
+        StandardPoint(19, 876.0, 945.0, 96.0, 111.0, 959.0, 1077.0, 1.094, 1.138),
+        StandardPoint(20, 953.0, 1029.0, 101.0, 118.0, 1060.0, 1195.0, 1.112, 1.16),
+        StandardPoint(21, 1033.0, 1116.0, 107.0, 125.0, 1167.0, 1320.0, 1.130, 1.182),
+        StandardPoint(22, 1115.0, 1205.0, 113.0, 131.0, 1280.0, 1451.0, 1.148, 1.203),
+        StandardPoint(23, 1200.0, 1296.0, 119.0, 137.0, 1400.0, 1588.0, 1.166, 1.224),
+        StandardPoint(24, 1287.0, 1390.0, 125.0, 143.0, 1525.0, 1731.0, 1.185, 1.245),
+        StandardPoint(25, 1377.0, 1486.0, 131.0, 149.0, 1655.0, 1880.0, 1.203, 1.265),
+        StandardPoint(26, 1468.0, 1583.0, 137.0, 154.0, 1792.0, 2034.0, 1.221, 1.284),
+        StandardPoint(27, 1562.0, 1682.0, 142.0, 160.0, 1935.0, 2194.0, 1.239, 1.303),
+        StandardPoint(28, 1657.0, 1783.0, 148.0, 165.0, 2083.0, 2359.0, 1.257, 1.322),
+        StandardPoint(29, 1754.0, 1886.0, 154.0, 169.0, 2236.0, 2528.0, 1.275, 1.34),
+        StandardPoint(30, 1853.0, 1989.0, 159.0, 174.0, 2396.0, 2702.0, 1.293, 1.358),
+        StandardPoint(31, 1952.0, 2094.0, 164.0, 178.0, 2560.0, 2880.0, 1.312, 1.375),
+        StandardPoint(32, 2053.0, 2200.0, 170.0, 183.0, 2730.0, 3063.0, 1.330, 1.392),
+        StandardPoint(33, 2154.0, 2306.0, 175.0, 187.0, 2904.0, 3250.0, 1.349, 1.409),
+        StandardPoint(34, 2257.0, 2413.0, 180.0, 191.0, 3084.0, 3441.0, 1.367, 1.425),
+        StandardPoint(35, 2360.0, 2521.0, 184.0, 194.0, 3268.0, 3635.0, 1.386, 1.441),
+        StandardPoint(36, 2463.0, 2629.0, 189.0, 198.0, 3457.0, 3833.0, 1.404, 1.457),
+        StandardPoint(37, 2567.0, 2738.0, 193.0, 202.0, 3650.0, 4035.0, 1.423, 1.474),
+        StandardPoint(38, 2671.0, 2846.0, 197.0, 206.0, 3848.0, 4241.0, 1.441, 1.49),
+        StandardPoint(39, 2775.0, 2954.0, 201.0, 209.0, 4049.0, 4450.0, 1.460, 1.506),
+        StandardPoint(40, 2879.0, 3062.0, 205.0, 213.0, 4254.0, 4663.0, 1.479, 1.522),
+        StandardPoint(41, 2982.0, 3170.0, 209.0, 217.0, 4463.0, 4880.0, 1.497, 1.539),
+        StandardPoint(42, 3086.0, 3278.0, 212.0, 220.0, 4674.0, 5100.0, 1.516, 1.555),
+        StandardPoint(43, 3189.0, 3384.0, 215.0, 224.0, 4890.0, 5324.0, 1.535, 1.573),
+        StandardPoint(44, 3291.0, 3490.0, 218.0, 228.0, 5108.0, 5552.0, 1.553, 1.59),
+        StandardPoint(45, 3393.0, 3595.0, 221.0, 232.0, 5328.0, 5784.0, 1.572, 1.608),
+        StandardPoint(46, 3493.0, 3699.0, 223.0, 236.0, 5552.0, 6020.0, 1.591, 1.627),
+        StandardPoint(47, 3594.0, 3801.0, 226.0, 239.0, 5778.0, 6259.0, 1.609, 1.646),
+        StandardPoint(48, 3693.0, 3902.0, 228.0, 243.0, 6005.0, 6502.0, 1.628, 1.666),
+        StandardPoint(49, 3791.0, 4001.0, 230.0, 247.0, 6235.0, 6749.0, 1.646, 1.686)
     )
 
     /**
@@ -143,7 +145,17 @@ object PhysiologicalEngine {
             cumRoss += f
             Triple(w, f, cumRoss)
         }
-        val c = extend({ it.bwCobb }, { it.dFeedCobb }, { it.cumFeedCobb })
+        // Cobb500 2022 publishes days 50–56 too (v95)
+        val pubC = listOf(4099.0 to 250.0, 4195.0 to 253.0, 4289.0 to 256.0, 4380.0 to 258.0, 4470.0 to 260.0, 4557.0 to 261.0, 4641.0 to 262.0)
+        val modelC = extend({ it.bwCobb }, { it.dFeedCobb }, { it.cumFeedCobb })
+        val wC = pubC.last().first / modelC[pubC.size - 1].first
+        val fC = pubC.last().second / modelC[pubC.size - 1].second
+        var cumCobb = last.cumFeedCobb
+        val c = modelC.mapIndexed { i, m ->
+            val (w, f) = if (i < pubC.size) pubC[i] else (m.first * wC) to (m.second * fC)
+            cumCobb += f
+            Triple(w, f, cumCobb)
+        }
         TABLE + r.indices.map { i ->
             StandardPoint(last.day + 1 + i, r[i].first, c[i].first, r[i].second, c[i].second, r[i].third, c[i].third,
                 r[i].third / r[i].first, c[i].third / c[i].first)
@@ -155,9 +167,11 @@ object PhysiologicalEngine {
     // the dry (~50 % RH) air a heated house actually has: ~33 °C for a 42 g chick, easing to 20 °C at
     // market weight. Lighter chicks sit higher on the curve, so a small delivery (weighed on day 0)
     // is automatically brooded warmer. Humidity compensation lowers it when the air is humid.
+    // v95: the points are the table's own 50 % RH column (days 0, 3 … 27: 33.2, 31.2, 29.9, 28.6, 27.8, 26.8, 25.5, 24.7, 23.5,
+    // 22.7 °C); before, days 12–27 ran 0.3–0.8 °C under it.
     val CURVE_TEMP_BY_BW = listOf(
-        34.0 to 34.6, 42.0 to 33.0, 100.0 to 31.0, 180.0 to 30.0, 290.0 to 29.0, 425.0 to 27.5,
-        590.0 to 26.0, 790.0 to 25.0, 1015.0 to 24.0, 1260.0 to 23.0, 1530.0 to 22.0, 1900.0 to 21.0,
+        34.0 to 34.6, 44.0 to 33.2, 101.0 to 31.2, 181.0 to 29.9, 289.0 to 28.6, 429.0 to 27.8,
+        601.0 to 26.8, 803.0 to 25.5, 1033.0 to 24.7, 1287.0 to 23.5, 1562.0 to 22.7, 1952.0 to 21.3,
         2400.0 to 20.0, 9999.0 to 20.0
     )
 
@@ -189,7 +203,7 @@ object PhysiologicalEngine {
     )
 
     val CURVE_LIGHT_BY_AGE = listOf(
-        0.0 to 23.0, 2.0 to 23.0, 7.0 to 18.0, 21.0 to 18.0, 35.0 to 18.0,
+        0.0 to 24.0, 1.0 to 23.0, 5.0 to 23.0, 6.0 to 18.0, 35.0 to 18.0,
         39.0 to 23.0, 42.0 to 23.0
     )
 
@@ -199,11 +213,12 @@ object PhysiologicalEngine {
     )
 
     /**
-     * Hours of light: 23 h for the first two days, down to 18 h by day 7, 18 h through the grow-out, then
+     * Hours of light: 24 h on the first day, 23 h until the chicks reach 130–180 g (day 5), then 18 h in one step (Cobb 2021:
+     * 6 h dark from 130–180 g; v95, before: sliding down from day 2), 18 h through the grow-out, then
      * back up to 23 h over the last week so the birds are calm and fed at catching ([harvestAge] − 3).
      */
     fun lightHours(day: Int, harvestAge: Int): Double {
-        if (day <= 7) return interpolate(listOf(0.0 to 23.0, 2.0 to 23.0, 7.0 to 18.0), day.toDouble())
+        if (day <= 7) return interpolate(listOf(0.0 to 24.0, 1.0 to 23.0, 5.0 to 23.0, 6.0 to 18.0), day.toDouble())
         if (harvestAge <= 0) return 18.0
         val h = max(harvestAge, 21).toDouble()
         return interpolate(listOf(7.0 to 18.0, h - 7 to 18.0, h - 3 to 23.0), day.toDouble())

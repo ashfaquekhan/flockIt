@@ -9,41 +9,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * v93: what birds eat at a body weight, from the breeders' own tables (as-hatched): Ross 308 (Aviagen 2022) and Cobb500
- * (Cobb-Vantress 2022). Intake follows weight far more closely than age, and at the same weight the fast strains differ
- * by a few percent only, so the plan uses the midpoint of the two at the flock's weight and their spread as its error.
- * Cobb gives days 0–7 only as a total (180 g); it is split in Ross's day shape.
+ * v93: what birds eat at a body weight, from the breeders' own tables (as-hatched): Ross 308 AP and Cobb500, both 2022.
+ * Intake follows weight far more closely than age, and at the same weight the fast strains differ by a few percent only, so
+ * the plan uses the midpoint of the two at the flock's weight and their spread as its error. v95: the tables are the
+ * engine's ([com.example.flock.engine.PhysiologicalEngine.STANDARDS]) — one copy for the ideal lines and the plan.
  */
 object FeedReference {
     /** day → (weight g, intake that day g/bird) */
-    private val ROSS: List<Triple<Int, Double, Double>> = listOf(
-        0 to (44.0 to 0.0), 1 to (62.0 to 12.0), 2 to (81.0 to 16.0), 3 to (102.0 to 20.0), 4 to (125.0 to 24.0), 5 to (151.0 to 27.0),
-        6 to (181.0 to 31.0), 7 to (213.0 to 35.0), 8 to (249.0 to 39.0), 9 to (288.0 to 44.0), 10 to (330.0 to 48.0),
-        11 to (376.0 to 52.0), 12 to (425.0 to 57.0), 13 to (477.0 to 62.0), 14 to (533.0 to 67.0), 15 to (592.0 to 72.0),
-        16 to (655.0 to 77.0), 17 to (720.0 to 83.0), 18 to (789.0 to 88.0), 19 to (860.0 to 94.0), 20 to (935.0 to 100.0),
-        21 to (1012.0 to 105.0), 22 to (1092.0 to 111.0), 23 to (1174.0 to 117.0), 24 to (1258.0 to 122.0), 25 to (1345.0 to 128.0),
-        26 to (1434.0 to 134.0), 27 to (1524.0 to 139.0), 28 to (1616.0 to 145.0), 29 to (1710.0 to 150.0), 30 to (1805.0 to 156.0),
-        31 to (1901.0 to 161.0), 32 to (1999.0 to 166.0), 33 to (2097.0 to 171.0), 34 to (2196.0 to 176.0), 35 to (2296.0 to 180.0),
-        36 to (2396.0 to 185.0), 37 to (2496.0 to 189.0), 38 to (2597.0 to 193.0), 39 to (2697.0 to 197.0), 40 to (2798.0 to 201.0),
-        41 to (2898.0 to 204.0), 42 to (2998.0 to 207.0), 49 to (3681.0 to 225.0)
-    ).map { (d, p) -> Triple(d, p.first, p.second) }
-
-    private val COBB: List<Triple<Int, Double, Double>> = run {
-        val rossWeek = ROSS.filter { it.first in 1..7 }.sumOf { it.third }
-        val week = listOf(0 to 42.0, 1 to 55.0, 2 to 71.0, 3 to 90.0, 4 to 112.0, 5 to 138.0, 6 to 168.0, 7 to 202.0).map { (d, w) ->
-            Triple(d, w, if (d == 0) 0.0 else ROSS[d].third * 180.0 / rossWeek)
-        }
-        week + listOf(
-            8 to (240.0 to 40.0), 9 to (283.0 to 44.0), 10 to (330.0 to 50.0), 11 to (382.0 to 57.0), 12 to (440.0 to 64.0),
-            13 to (503.0 to 73.0), 14 to (570.0 to 80.0), 15 to (639.0 to 84.0), 16 to (711.0 to 91.0), 17 to (786.0 to 98.0),
-            18 to (864.0 to 105.0), 19 to (945.0 to 111.0), 20 to (1029.0 to 118.0), 21 to (1116.0 to 125.0), 22 to (1205.0 to 131.0),
-            23 to (1296.0 to 137.0), 24 to (1390.0 to 143.0), 25 to (1486.0 to 149.0), 26 to (1583.0 to 154.0), 27 to (1682.0 to 160.0),
-            28 to (1783.0 to 165.0), 29 to (1886.0 to 169.0), 30 to (1989.0 to 174.0), 31 to (2094.0 to 178.0), 32 to (2200.0 to 183.0),
-            33 to (2306.0 to 187.0), 34 to (2413.0 to 191.0), 35 to (2521.0 to 194.0), 36 to (2629.0 to 198.0), 37 to (2738.0 to 202.0),
-            38 to (2846.0 to 206.0), 39 to (2954.0 to 209.0), 40 to (3062.0 to 213.0), 41 to (3170.0 to 217.0), 42 to (3278.0 to 220.0),
-            49 to (4001.0 to 247.0)
-        ).map { (d, p) -> Triple(d, p.first, p.second) }
-    }
+    private val ROSS: List<Triple<Int, Double, Double>> = com.example.flock.engine.PhysiologicalEngine.STANDARDS.map { Triple(it.day, it.bwRoss, it.dFeedRoss) }
+    private val COBB: List<Triple<Int, Double, Double>> = com.example.flock.engine.PhysiologicalEngine.STANDARDS.map { Triple(it.day, it.bwCobb, it.dFeedCobb) }
 
     /** the day (fractional) a table reaches weight [w] g */
     private fun dayAt(t: List<Triple<Int, Double, Double>>, w: Double): Double {
@@ -81,7 +55,7 @@ object FeedReference {
     fun at(weightG: Double): Ref = Ref(intakeAt(ROSS, weightG), intakeAt(COBB, weightG))
     /** feed a bird has eaten by the time it weighs [weightG] (g), midpoint of the two strains */
     fun cumMid(weightG: Double): Double = (cumAt(ROSS, weightG) + cumAt(COBB, weightG)) / 2
-    /** Ross 308 weight at a day (g), for the growth from one day to the next */
+    /** Ross weight at a day (g), for the growth from one day to the next */
     fun rossWeight(day: Double): Double = at(ROSS, day) { it.second }
 }
 
@@ -91,11 +65,11 @@ object FeedReference {
  *  - need = the birds × what birds of the flock's weight eat (Ross–Cobb midpoint) × the flock's own appetite × the heat;
  *  - the appetite is learned ONLY from days with a feeding check (first feeding loaded at / its pans empty at): bags poured
  *    alone never teach it, so pouring more cannot make the plan ask for more;
- *  - a little above the need (75th percentile of its error): running short costs growth, a little extra costs spill;
+ *  - a little above the need (75th percentile of its error, 5 % at most): running short costs growth, a little extra costs spill;
  *  - pans empty more than 2 h before the next feeding: +5 % the next day, more than 4 h: +10 % and a warning;
  *  - the pour falls below the last one only after the pans were still not empty on 3 days running, by 5 % a day at most;
- *    it rises by 15 % a day at most (not when the pans stood empty more than 4 h), and not at all while the feed poured to
- *    date is already more than 5 % above what birds eat to reach the flock's weight, unless a check shows the pans empty early;
+ *    it rises by 15 % a day at most (not when the pans stood empty more than 4 h);
+ *    feed given in past days never holds it (v95: it is eaten or spilt, the birds are as hungry as their weight — v93 did);
  *  - whole bags, the part of a bag left over carried to the next day (rounding never piles up).
  * The thresholds (2 h / 4 h, +5 / +10 %, 3 days, 5 %, 15 %, the error sizes) are engineering choices from that report, to
  * be tuned on the farm's own batches.
@@ -106,6 +80,8 @@ object FeedDecision {
     const val CUT_DAYS = 3
     const val CUT_MAX = 0.05
     const val RISE_MAX = 0.15
+    /** v95: the most poured over the need without a check asking for more */
+    const val MARGIN_MAX = 0.05
     /** the heat's effect from day 21: intake falls 1.4 % a °C the house runs above its target (Andretta et al. 2021) */
     const val HEAT_PER_C = 0.014
     const val HEAT_FROM_DAY = 21
@@ -216,8 +192,7 @@ object FeedDecision {
      * yesterday's whole bags left over (+) or took ahead (−). [trim]: the farm's own feed trim (1.0 = none).
      */
     fun plan(day: Int, birds: Double, weightNextG: Double, appetite: Appetite, heatExcessC: Double?, lastPourKg: Double?,
-             checks: List<Check?>, feedings: Int, bagKg: Double, carryBags: Double = 0.0, trim: Double = 1.0,
-             forWeight: Double? = null): Plan {
+             checks: List<Check?>, feedings: Int, bagKg: Double, carryBags: Double = 0.0, trim: Double = 1.0): Plan {
         val ref = FeedReference.at(weightNextG)
         val heatF = if (day >= HEAT_FROM_DAY && heatExcessC != null) (1 - HEAT_PER_C * heatExcessC).coerceIn(0.7, 1.0) else 1.0
         val needKg = birds * ref.midG * appetite.k * heatF * trim / 1000.0
@@ -226,7 +201,7 @@ object FeedDecision {
         val lastFull = checks.lastOrNull()?.stillFull == true
         val alarm = !lastFull && gap != null && gap > ALARM_GAP_H
         val raise = when { lastFull || gap == null -> 0.0; gap > ALARM_GAP_H -> 0.10; gap > LOWER_GAP_H -> 0.05; else -> 0.0 }
-        val want = needKg * (1 + 0.67 * sd) * (1 + raise)
+        val want = needKg * (1 + min(MARGIN_MAX, 0.67 * sd)) * (1 + raise)
         var pour = want; var limit: String? = null
         if (lastPourKg != null && lastPourKg > 0) {
             val kinds = checks.map { kindOf(it, feedings) }
@@ -234,10 +209,6 @@ object FeedDecision {
             if (pour < lastPourKg) {
                 if (cutOk) { val floor = lastPourKg * (1 - CUT_MAX); if (pour < floor) { pour = floor; limit = "cut" } }
                 else { pour = lastPourKg; limit = "hold" }
-            } else if (pour > lastPourKg && (forWeight ?: 0.0) > AMBER && raise == 0.0) {
-                // already fed more than its weight needs (feed for weight above 1.05) and no check says the pans ran empty
-                // early: a shortfall is unlikely, so no rise until a check shows one
-                pour = lastPourKg; limit = "hold"
             } else if (pour > lastPourKg * (1 + RISE_MAX) && !alarm) { pour = lastPourKg * (1 + RISE_MAX); limit = "rise" }
         }
         val exact = if (bagKg > 0) pour / bagKg else 0.0

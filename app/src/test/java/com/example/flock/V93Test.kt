@@ -25,7 +25,7 @@ class V93Test {
         assertTrue(FeedReference.at(1500.0).midG > FeedReference.at(800.0).midG)
         // cumulative at 2998 g (Ross day 42) is near the table's 4586 g
         assertTrue(FeedReference.cumMid(2998.0) in 4300.0..4800.0)
-        assertEquals(213.0, FeedReference.rossWeight(7.0), 0.01)
+        assertEquals(214.0, FeedReference.rossWeight(7.0), 0.01)   // v95: Ross 308 AP, the engine's table
     }
 
     @Test fun checkTimes() {
@@ -97,11 +97,9 @@ class V93Test {
         // rise capped at 15 % without the alarm
         val rise = FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, ok), 3, 60.0)
         assertEquals("rise", rise.limit); assertEquals(need * 0.5 * 1.15, rise.pourKg, 1e-6)
-        // fed 9 % over its weight already, no early-empty check: no rise; with pans empty early it rises
-        val over = FeedDecision.plan(9, birds, w, A0, null, need * 0.9, listOf(ok, ok, ok), 3, 60.0, forWeight = 1.09)
-        assertEquals("hold", over.limit); assertEquals(need * 0.9, over.pourKg, 1e-6)
-        val overEarly = FeedDecision.plan(9, birds, w, A0, null, need * 0.9, listOf(ok, ok, Check.of("07:00", "12:00")), 3, 60.0, forWeight = 1.09)
-        assertTrue(overEarly.pourKg > need * 0.9)
+        // v95: yesterday under the need: today it rises to the need (feed given in past days never holds it)
+        val up = FeedDecision.plan(9, birds, w, A0, null, need * 0.95, listOf(ok, ok, ok), 3, 60.0)
+        assertNull(up.limit); assertTrue(up.pourKg >= need && up.pourKg <= need * 1.05 + 1e-6)
         // whole bags with the carry
         assertEquals(Math.round(rise.pourKg / 60.0 + 0.4).toInt(), FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, ok), 3, 60.0, carryBags = 0.4).bags)
     }

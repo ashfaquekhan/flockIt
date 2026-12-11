@@ -42,7 +42,7 @@ class V78Test {
         assertTrue(d2.feedOptions.filter { !it.manual }.none { it.safe })
         d2.feedOptions.forEach {
             assertTrue(it.pattern.openPerLine >= 1)
-            assertNotEquals("All on", it.pattern.label)
+            if (!it.manual) assertNotEquals("All on", it.pattern.label)   // v95: by hand the trays share the pour, every pan may be on
             assertTrue(it.pattern.openPerLine <= Math.max(1.0, it.canFill * 1.03))
         }
         assertEquals(d2.feedingsWanted.coerceIn(2, 4), d2.chosen.feedings)
@@ -78,7 +78,7 @@ class V78Test {
             com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1800)
-        rule.onNodeWithTag("feed_manual", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("feed_sign_manual", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_conclusion", useUnmergedTree = true).assertExists()
         // v83: auto and by hand are both chips; by hand is the one picked
         assertTrue(d.chosen.manual)

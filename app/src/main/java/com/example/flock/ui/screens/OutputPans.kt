@@ -138,7 +138,7 @@ fun FeedingCounter(dayBags: Double, feedings: Int, feederLines: Int, modifier: M
 /** v82: by hand or by the auto feeder, its sign and its name */
 @Composable
 fun FeedMode(manual: Boolean) {
-    Row(Modifier.fillMaxWidth().testTag(if (manual) "feed_manual" else "feed_auto"), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().testTag(if (manual) "feed_sign_manual" else "feed_sign_auto"), verticalAlignment = Alignment.CenterVertically) {
         GameIcon(if (manual) GIcon.HAND else GIcon.AUTOFEED, 34.dp)
         Spacer(Modifier.width(10.dp))
         Text(if (manual) "Manual feeding preferred" else "Auto feeder", style = MaterialTheme.typography.titleMedium,

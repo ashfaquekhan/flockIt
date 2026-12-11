@@ -103,11 +103,12 @@ object Unconfirmed {
     val NAMES = setOf(
         "Walk to feed",          // the walk limits by age (O138)
         "Appetite",              // v93: the check's 2 h / 4 h, +5 / +10 %, 3 days, 5 % are engineering choices (O153)
-        "Pans",                  // birds a pan for chicks scaled from the grown figure (O139)
+        "Pans",                  // v95: the limit is the breeders'; the least feed a hand pour gives a pan is not published (O139)
         "Feed for the heat",     // the feed effect of the house air is a model
         "Air inlet",             // inlet speed from the pressure with a set discharge coefficient
         "Feeder trays",          // trays kept by age: a rule of thumb
         "Feed paper",            // ≥ 70 % of the brooding floor (2025 guide), not this farm's
+        "Nipple height",         // v95: no published height by age found, only "chick eye level, then 45°"
         "Foot temperature",      // no official target (O9)
         "Breast height"          // an estimate from weight (O10)
     )
@@ -406,7 +407,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             d.gainYesterdayCom, d.gainYesterdayIdeal, 1, actual = d.gainYesterday))
         add(PLine("Gain today, curve", v(d.gainToday, 1, PR), "g", null, d.gainTodayCom, d.gainTodayIdeal, 1, actual = d.gainToday))
         add(PLine("Pans", vt(pat.label.lowercase(), PR), "", null,
-            refs = listOf((if (pat.birdsPerPan < 1e6) Fmt.n(pat.birdsPerPan, 1) else "—") + " per pan" to kindColor(PR),
+            refs = listOf((if (pat.birdsPerPan < 1e6) Fmt.n(pat.birdsPerPan, 1) else "—") + (if (o.manual && d.traysOnFloor > 0) " per pan or tray" else " per pan") to kindColor(PR),
                 "ideal " + SpacePlan.AIM_BIRDS_PER_PAN.roundToInt() to kindColor(I), "max " + d.birdsPerPanMax.roundToInt() to kindColor(MX)),
             sub = "${pat.openPerLine} open per line", subKind = PR, actual = pat.birdsPerPan.takeIf { it < 1e6 },
             min = SpacePlan.FEW_BIRDS_PER_PAN, max = d.birdsPerPanMax, band = SpacePlan.FEW_BIRDS_PER_PAN to SpacePlan.AIM_BIRDS_PER_PAN * 1.4, tag = "tile_pans"))
@@ -477,6 +478,8 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
                 (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
                 (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else ""),
             subKind = PR, actual = d.dayBags, min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+        // v95: the sign is back (lost in v83): the lines can't feed these birds without crowding the pans — by hand
+        if (d.handBetter(o)) FeedMode(true)
         // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
         if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, nowHHmm = {
             java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })

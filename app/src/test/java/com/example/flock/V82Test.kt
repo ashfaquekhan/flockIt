@@ -53,12 +53,13 @@ class V82Test {
         assertFalse(d2.linesReachAll)          // half the 9.75 ft line gap is 1.49 m already
         assertTrue(d2.manualFeeding)
         assertTrue(d2.feedOptions.filter { !it.manual }.all { d2.autoWhyNot(it) == "too far" })
-        val d4 = at(4)
-        assertEquals(2.5, d4.walkMaxM, 0.0)
+        assertEquals(2.5, at(4).walkMaxM, 0.0)
+        assertTrue(at(4).manualFeeding)          // v95: the lines' few full pans would be crowded
+        val d4 = at((5..20).first { !at(it).manualFeeding })
         assertFalse(d4.manualFeeding)
         // v83: the plan's own pick is the safe auto option with the most pans (no longer as many feedings as the age wants)
         assertEquals(d4.feedOptions.filter { it.safe && !it.manual }.maxOf { it.pattern.openPerLine }, d4.chosen.pattern.openPerLine)
-        assertTrue(d4.chosen.safe && d4.chosen.pattern.travelM <= 2.5)
+        assertTrue(d4.chosen.safe && d4.chosen.pattern.travelM <= d4.walkMaxM)
         assertTrue(d4.feedOptions.any { it.manual } && d4.feedOptions.any { !it.manual })
     }
 
@@ -86,7 +87,7 @@ class V82Test {
         } } }
         rule.mainClock.advanceTimeBy(1800)
         rule.onNodeWithTag("feed_plan_chart", useUnmergedTree = true).assertDoesNotExist()   // v94: taken off
-        rule.onNodeWithTag(if (d.manualFeeding) "feed_manual" else "feed_auto", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("feed_sign_manual", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 }

@@ -8,6 +8,27 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v95 — 2026-12-12 · The bags rise with the birds, ideal curves on the breeders' tables, no crowded pan, the by-hand sign · no DB change · no sheet change
+- **Bags stuck at 14 (the running batch, day 11; the birds needed about 15.5):** the v93 rule "no rise while the feed to
+  date is over 1.05 × the weight's" is gone. Feed given in past days never holds today's; "Feed for weight" only warns, and
+  a day not entered yet is no longer counted as a day without feed. At most 5 % is poured over the need (was up to about
+  8 %) unless a check shows the pans empty early. The same batch, day 11: 16.1.
+- **Ideal curves:**
+  - Cobb: Cobb500 2022, day by day to day 56 (an older Cobb's weekly points before; 7 % light at day 42).
+  - Ross: one table (Ross 308 AP 2022) for the ideal lines and the feed plan; the plan had its own Ross 308 copy.
+  - House temperature: Aviagen's 50 % RH column; days 12–27 were 0.3–0.8 °C under it. The controller's SET and HEAT follow.
+  - Light: 24 h the first day, 23 h to day 5, then 18 h in one step at 130–180 g (Cobb). Before, it slid down from day 2.
+  - Barricades: the ideal from day 11 is the whole house until birds are lifted. It was the floor at the most density, 60 ft
+    for the whole flock on day 12.
+  - Checked and left: humidity, air speed, 7-day deaths, water to feed. Not confirmed: O159. Nipple height has the ⚠.
+- **No crowded pan:** 65 birds a pan at most (45 from 3.5 kg), 5 % over taken; it was up to 160 for chicks. An auto feeding
+  over it is not safe and its chip says so ("97 a pan").
+- **By hand:** the pour is shared by the trays on the floor and the pans, at least 0.3 kg in each; ★ is as often as the age
+  wants with no feeder crowded. The running batch: days 1–7 by hand 4 ×, 40–60 chicks a pan or tray; from day 8 the lines
+  2 ×, 35–67.
+- **"Manual feeding preferred"** is back under the bags line, whenever no auto feeding (2, 3 or 4 ×) is safe, or the farm
+  picked one that is not.
+
 ## v94 — 2026-12-11 · "Feedings and pans" card taken off
 - The Feed card no longer shows the "Feedings and pans" chart and its limit lines (max feedings, walk, birds a pan,
   least to fill a line, least a feeding, a feeding a line). The feedings chips (★ the plan's pick), the pans strip, the

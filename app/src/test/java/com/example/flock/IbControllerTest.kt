@@ -30,8 +30,8 @@ class IbControllerTest {
 
     @Test
     fun broodingIsWarm() {
-        // Standard chick ~33 °C; a small 34 g chick is brooded warmer.
-        assertEquals(33.0, PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_TEMP_BY_BW, 42.0), 0.01)
+        // v95: Aviagen's 50 % RH column: 33.2 °C for a 44 g chick; a small 34 g chick is brooded warmer.
+        assertEquals(33.2, PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_TEMP_BY_BW, 44.0), 0.01)
         assertTrue(PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_TEMP_BY_BW, 34.0) > 34.0)
         assertEquals(20.0, PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_TEMP_BY_BW, 2600.0), 0.01)
     }
@@ -44,9 +44,9 @@ class IbControllerTest {
         println("d1 MIN ${d1.minLevel} MAX ${d1.maxLevel} SET ${d1.set} HEAT ${d1.heat}")
         println("d7 MIN ${d7.minLevel} MAX ${d7.maxLevel} SET ${d7.set} HEAT ${d7.heat}")
         println("d35 MIN ${d35.minLevel} MAX ${d35.maxLevel} SET ${d35.set} HEAT ${d35.heat}")
-        assertEquals(1, d1.minLevel); assertEquals(14, d1.maxLevel); assertEquals(32.5, d1.set, 0.2)
+        assertEquals(1, d1.minLevel); assertEquals(14, d1.maxLevel); assertEquals(32.7, d1.set, 0.2)
         assertEquals(d1.minLevel, d1.safeLevel)
-        assertEquals(4, d7.minLevel); assertEquals(14, d7.maxLevel); assertEquals(29.6, d7.set, 0.2)
+        assertEquals(4, d7.minLevel); assertEquals(14, d7.maxLevel); assertEquals(29.4, d7.set, 0.2)
         assertEquals(10, d35.minLevel); assertEquals(20, d35.maxLevel); assertEquals(19.7, d35.set, 0.2)
     }
 
