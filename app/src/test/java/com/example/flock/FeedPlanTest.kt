@@ -20,11 +20,15 @@ class FeedPlanTest {
     /** The example shed: 112 feed pans + 2 sensor pans a line, 2.5 ft apart, lines 9.75 ft apart, 3.3 bags fill a line. */
     private val shed = farm.copy(pansPerFeederLine = 112, sensorPansPerLine = 2, lineFillBags = 3.3, feederLineBags = 3, panSpacingFt = 2.5, feederLineGapFt = 9.75)
 
-    private fun plan(day: Int, bags: Double, bw: Double, live: Int, f: FarmEntity = farm): OutputData {
+    /**
+     * v93: the day's bags come from the feed decision: [bags] is yesterday's pour, and the farm's feed trim (−30 %) puts the
+     * need below it, so with no feeding check to cut on the plan holds the pour — the pans are then laid out for [bags].
+     */
+    private fun plan(day: Int, bags: Double, bw: Double, live: Int, f: FarmEntity = farm, trim: Double = -30.0): OutputData {
         val e = DailyDataEntity(spreadsheetId = "t", flockId = "f", dayNumber = day, date = "2026-09-30", liveBirds = live,
             avgWeight = bw, sampleEntered = true, weightAge = day.toDouble(), totalFeedKg = bags * 50.0, feedPerBird = bags * 50_000.0 / live,
-            occupiedFt2 = 299.0 * 39.0, lightHours = 18.0, tempIdeal = 28.0, rhIdeal = 60.0)
-        return OutputData(flock, f, e, listOf(e), emptyList(), null, emptyList(), false)
+            feedBagsUsed = bags, occupiedFt2 = 299.0 * 39.0, lightHours = 18.0, tempIdeal = 28.0, rhIdeal = 60.0)
+        return OutputData(flock, f.copy(feedTrimPct = trim), e, listOf(e), emptyList(), null, emptyList(), false)
     }
 
     @Test fun day11FifteenBagsFarmPlan() {
@@ -60,7 +64,7 @@ class FeedPlanTest {
 
     @Test fun exampleShedSixteenBags() {
         // 16 bags, 4 lines; v82: 3 feedings (what day 11 wants) of 5.33 → 1.33 bags a line, the most safe pans that reaches
-        val d = plan(11, 16.0, 360.0, 15300, shed)
+        val d = plan(11, 16.0, 360.0, 15300, shed, trim = -20.0)   // the trim moves the age's limits too: −30 % would cap 16 bags
         assertEquals(16.0, d.dayBags, 1e-9)
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
         assertEquals(2, d.feedings)   // v83: the plan's pick opens the most pans

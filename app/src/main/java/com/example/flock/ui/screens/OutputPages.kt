@@ -102,6 +102,7 @@ class PLine(
 object Unconfirmed {
     val NAMES = setOf(
         "Walk to feed",          // the walk limits by age (O138)
+        "Appetite",              // v93: the check's 2 h / 4 h, +5 / +10 %, 3 days, 5 % are engineering choices (O153)
         "Pans",                  // birds a pan for chicks scaled from the grown figure (O139)
         "Feed for the heat",     // the feed effect of the house air is a model
         "Air inlet",             // inlet speed from the pressure with a set discharge coefficient
@@ -351,7 +352,7 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     val e2 = d.e.copy(penStartFt = fromFt, broodingLength = if (toFt >= L - 0.5) 0.0 else toFt,
         penSideStartFt = sideFromFt, penSideEndFt = if (sideToFt >= W - 0.5) 0.0 else sideToFt,
         occupiedFt2 = (toFt - fromFt).coerceAtLeast(10.0) * (sideToFt - sideFromFt).coerceAtLeast(4.0))
-    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice)
+    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC)
 }
 
 /**
@@ -362,7 +363,8 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
 @Composable
 fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
-                onEven: ((Boolean) -> Unit)? = null, onFeedTrim: ((Double) -> Unit)? = null) {
+                onEven: ((Boolean) -> Unit)? = null, onFeedTrim: ((Double) -> Unit)? = null,
+                onFeedCheck: ((String?, String?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -413,6 +415,25 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         add(PLine("Walk to feed", v(U.ft(walk), 1, PR), "ft", rangeTrend(walk, null, lim.maxM),
             refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(walk), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
             tag = "line_walk_feed", extra = { WalkFeedDrawing(d, pat) }))
+        // v93: the need at the flock's weight (Ross and Cobb), the flock's own appetite from the checked days, feed for weight, water
+        val fp = d.feedPlan
+        add(PLine("Need per bird", v(fp.needPerBirdG, 1, PR), "g", null, refs = listOf("Ross " + Fmt.n(fp.ref.rossG, 1) to kindColor(I),
+            "Cobb " + Fmt.n(fp.ref.cobbG, 1) to kindColor(I)), sub = Fmt.i(d.weightNextG.roundToInt()) + " g by tonight", subKind = PR, tag = "line_need"))
+        add(PLine("Appetite", vt("×" + Fmt.n(fp.appetite.k, 2), if (fp.appetite.used > 0) P else PR), "", null,
+            refs = listOf("${fp.appetite.used} checked days" to kindColor(PR)) + fp.recentChecks.mapIndexed { i, k ->
+                (when (k) { com.example.flock.domain.FeedDecision.Kind.UPPER -> "full"; com.example.flock.domain.FeedDecision.Kind.LOWER -> "empty early"
+                    com.example.flock.domain.FeedDecision.Kind.EXACT -> "on time"; null -> "—" }) to (if (k == com.example.flock.domain.FeedDecision.Kind.LOWER)
+                    kindColor(MX) else kindColor(PR)) }, tag = "line_appetite"))
+        d.feedForWeight?.let { r ->
+            val col = when { r <= 1.05 -> Color(0xFF66BB6A); r <= 1.10 -> Color(0xFFFFB74D); else -> Color(0xFFEF5350) }
+            add(PLine("Feed for weight", vt("×" + Fmt.n(r, 2), P), "", null, refs = listOf((when { r <= 1.05 -> "ok"; r <= 1.10 -> "check pans"; else -> "waste?" }) to col,
+                "≤ 1.05" to Color(0xFF66BB6A), "1.10" to Color(0xFFEF5350)),
+                sub = Fmt.i(d.bw.roundToInt()) + " g", subKind = P, tag = "line_feed_for_weight"))
+        }
+        d.waterRatioY?.let { w ->
+            add(PLine("Water : feed", v(w, 2, P), "L/kg", null, refs = listOfNotNull("1.6–2.2" to kindColor(I),
+                if (d.waterLowY) "low" to Color(0xFFEF5350) else null), sub = "yesterday", subKind = P, tag = "line_water_feed"))
+        }
         // follows the time on the rail (v59): what the birds have likely eaten of the day's feed by then
         if (view != null) add(PLine("Eaten so far", v(view.eatenBags, 1, PR), "bags", null, refs = listOf(pct(view.eatShare) + " % of the day" to kindColor(PR)),
             sub = "by " + view.hhmm, tag = "tile_eaten_now"))
@@ -445,12 +466,21 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
         if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
             { onEven(it == "even") }, "pans_style")
         // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
+        // v93: the pour from the feed decision — the need at the flock's weight, the whole bags, why it holds
+        val fp = d.feedPlan
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
-            refs = listOfNotNull("com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
+            refs = listOfNotNull("need " + Fmt.n(fp.needKg / d.bagKg, 1) to kindColor(PR),
+                "com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
                 "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX),
                 d.farm.feedTrimPct.takeIf { it != 0.0 }?.let { "trim " + Fmt.signed(it, 1) + " %" to GOAL_COLOR }),
-            sub = Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg", subKind = PR, actual = d.dayBags,
-            min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg" +
+                (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
+                (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else ""),
+            subKind = PR, actual = d.dayBags, min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+        // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
+        if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, nowHHmm = {
+            java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })
+                .let { String.format("%02d:%02d", it.hour, it.minute) } })
         // v88: the feed trim: − / + a percent at a time, kept until changed
         if (onFeedTrim != null) FeedTrimRow(d.farm.feedTrimPct, onFeedTrim)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below

@@ -182,6 +182,7 @@ fun EntriesScreen(
         noteItems.add(v); newNote = ""; noteMsg = null
     }
     var dieselCansUsed by remember { mutableStateOf("") }
+    var waterL by remember { mutableStateOf("") }   // v93: yesterday's water, L (with the feed used yesterday)
 
     val context = LocalContext.current
     val saved = entry?.savedGroups() ?: emptySet()
@@ -193,7 +194,7 @@ fun EntriesScreen(
         "lift" to birdsLifted, "liftKg" to weightLifted, "lame" to lameSeparated, "penBack" to penFt, "penFront" to penFrontFt,
         "rec1" to feedRecB1, "rt1" to feedTypeB1, "rec2" to feedRecB2, "rt2" to feedTypeB2,
         "rec3" to feedRecB3, "rt3" to feedTypeB3, "notes" to noteItems.joinToString("\n"), "noteNew" to newNote,
-        "diesel" to dieselCansUsed
+        "diesel" to dieselCansUsed, "water" to waterL
     )
 
     // Load the saved day, overlay any unsaved draft typed earlier, then keep the draft updated.
@@ -238,6 +239,7 @@ fun EntriesScreen(
 
         setNotes(entry?.notes ?: ""); newNote = ""; noteMsg = null
         dieselCansUsed = entry?.dieselCansUsed?.let { if (it > 0) it.toString() else "" } ?: ""
+        waterL = entry?.waterMeterL?.let { if (it > 0) it.fmt() else "" } ?: ""
 
         // what is saved, before any draft: a draft keeps only what was typed over it, so a newer value loaded from
         // the sheet (another phone's) is never put back to an old one by a stale draft
@@ -260,7 +262,7 @@ fun EntriesScreen(
         d["rec1"]?.let { feedRecB1 = it }; d["rt1"]?.let { feedTypeB1 = it }
         d["rec2"]?.let { feedRecB2 = it }; d["rt2"]?.let { feedTypeB2 = it }
         d["rec3"]?.let { feedRecB3 = it }; d["rt3"]?.let { feedTypeB3 = it }
-        d["notes"]?.let { setNotes(it) }; d["noteNew"]?.let { newNote = it }; d["diesel"]?.let { dieselCansUsed = it }
+        d["notes"]?.let { setNotes(it) }; d["noteNew"]?.let { newNote = it }; d["diesel"]?.let { dieselCansUsed = it }; d["water"]?.let { waterL = it }
 
         snapshotFlow { currentValues() }.drop(1).collectLatest { values ->
             delay(300)
@@ -376,6 +378,7 @@ fun EntriesScreen(
                     if (entry != null && items == parseNoteItems(entry.notes)) entry.notes else items.joinToString("\n") { "- $it" }
                 },
                 dieselCansUsed = dieselCansUsed.toNum() ?: 0.0,
+                waterMeterL = waterL.toNum()?.takeIf { it > 0 },
                 entered = buildSet {
                     if (mortEnabled && mortality.trim().toCount() != null) add("M")
                     if (feedEnabled && feedUse.any { it.bags.trim().toNum() != null }) add("F")
@@ -572,6 +575,15 @@ fun EntriesScreen(
                         }
                     }
                 }
+                OutlinedTextField(
+                    colors = entryFieldColors(),
+                    value = waterL, onValueChange = { waterL = it },
+                    label = { Text("Water (L)") },
+                    placeholder = { Text("used on $yesterdayDate") },
+                    singleLine = true, enabled = feedEnabled,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().testTag("water_used")
+                )
                 if (feedEnabled) {
                     OutlinedButton(
                         onClick = { feedUse.add(FeedUseRow(feedUse.lastOrNull()?.type ?: startType, "")) },

@@ -40,7 +40,7 @@ enum class EventKind(val key: String, val label: String, val changes: List<Strin
             c.startsWith("feedrecb") || c.startsWith("feedtypeb") -> FEED_RECEIVED
             c == "birdslifted" || c == "weightlifted" || c == "liftedat" || c == "liftlaps" -> LIFTING
             c == "penstartft" || c == "broodinglength" || c == "pensidestartft" || c == "pensideendft" -> BARRICADES
-            c == "feedings" -> FEEDING
+            c == "feedings" || c == "feedloadedat" || c == "pansemptyat" -> FEEDING
             c == "notes" -> NOTES
             c == "dieselcansused" -> DIESEL
             c.startsWith("outtemp") || c.startsWith("outrh") -> WEATHER
@@ -48,7 +48,7 @@ enum class EventKind(val key: String, val label: String, val changes: List<Strin
             else -> null
         }
 
-        private val READINGS = setOf("watertempc", "waterph", "feedmoisturepct", "measuredco2", "measurednh3", "measuredo2",
+        private val READINGS = setOf("waterl", "watertempc", "waterph", "feedmoisturepct", "measuredco2", "measurednh3", "measuredo2",
             "measuredpressure", "measuredairspeed", "padwetmin", "paddrymin", "luxperft2", "actualfans", "actualfantime")
     }
 }

@@ -128,6 +128,8 @@ fun OutputScreen(
     modifier: Modifier = Modifier,
     /** a feeding poured: bags, at (epoch ms) — kept on the sheet with the day */
     onLogFeeding: (Double, Long) -> Unit = { _, _ -> },
+    /** v93: the day's feeding check (loaded at, empty at); null: not on this phone (closed batch) */
+    onFeedCheck: ((String?, String?) -> Unit)? = null,
     onUndoFeeding: () -> Unit = {},
     /** the weather at the farm acts on the house and the birds */
     weatherOn: Boolean = false,
@@ -178,11 +180,16 @@ fun OutputScreen(
     val feedKey = flock?.flockId ?: "none"
     var feedChoice by remember(feedKey) { mutableStateOf(com.example.flock.network.ViewPrefs.feedChoice(ctxFeed, feedKey)) }
     fun setFeedChoice(c: FeedChoice) { feedChoice = c; com.example.flock.network.ViewPrefs.setFeedChoice(ctxFeed, feedKey, c) }
-    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice) {
+    // v93: how far above its target the house ran on the day (the controller's own readings of this batch)
+    val houseHeat = remember(sensors, flock?.flockId) {
+        com.example.flock.domain.FeedDecision.heatExcessC(readingsOfBatch(sensors, flock?.flockId).first
+            .mapNotNull { r -> r.avgTemp?.let { t -> Triple(r.epoch, t, r.humidity) } }) { ep -> sensors.firstOrNull { it.epoch == ep }?.targetTemp }
+    }
+    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat) {
         // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
         if (value != null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
-            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice).warm()
+            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat).warm()
         }
     }
     val wantDay = entry.dayNumber
@@ -324,7 +331,7 @@ fun OutputScreen(
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
             onEven = { setFeedChoice(feedChoice.copy(even = it)) },
-            onFeedTrim = onFarmChange?.let { f -> { p: Double -> f(dv.farm.copy(feedTrimPct = p)) } }) } }
+            onFeedTrim = onFarmChange?.let { f -> { p: Double -> f(dv.farm.copy(feedTrimPct = p)) } }, onFeedCheck = onFeedCheck) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house

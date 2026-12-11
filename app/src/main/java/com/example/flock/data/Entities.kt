@@ -331,6 +331,11 @@ data class DailyDataEntity(
     // (0: at the wall) and where it ends (0: at the far wall). null: not set that day (the last day's holds).
     val penSideStartFt: Double? = null,
     val penSideEndFt: Double? = null,
+    // v93: the day's feeding check — the first feeding of the day loaded at, and its pans seen empty at ("HH:mm";
+    // "none": still feed in the pans at the next feeding; "": not checked), and the water meter's litres for the day
+    val feedLoadedAt: String = "",
+    val pansEmptyAt: String = "",
+    val waterMeterL: Double? = null,
     // The day's outside weather at the farm — lowest, average and highest °C and % RH — kept once the day is over, for the
     // house and bird models (v53)
     val outTempMin: Double? = null, val outTempAvg: Double? = null, val outTempMax: Double? = null,

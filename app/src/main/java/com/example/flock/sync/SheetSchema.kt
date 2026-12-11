@@ -56,7 +56,8 @@ object SheetSchema {
         "MeasuredPressure", "MeasuredAirspeed", "PadWetMin", "PadDryMin", "LuxPerFt2", "DieselCansUsed",
         "UpdatedAt", "UpdatedBy", "Committed", "FeedUsedBreakdown", "SavedFields", "IndividualWeights", "Locations", "WeighedAt",
         "LiftedAt", "Feedings", "PenStartFt",
-        "OutTempMin", "OutTempAvg", "OutTempMax", "OutRhMin", "OutRhAvg", "OutRhMax", "LiftLaps", "PenSideStartFt", "PenSideEndFt"
+        "OutTempMin", "OutTempAvg", "OutTempMax", "OutRhMin", "OutRhAvg", "OutRhMax", "LiftLaps", "PenSideStartFt", "PenSideEndFt",
+        "FeedLoadedAt", "PansEmptyAt", "WaterL"
     )
     /**
      * The Events tab (v58): one row per event, appended, never rewritten — the event log beside the day rows. It is not
@@ -123,7 +124,7 @@ object SheetSchema {
     private val LAYOUT_A = listOf("FlockId", "Day", "Date", "Locked", "SampleEntered", "Locations",
         "W1", "N1", "W2", "N2", "W3", "N3", "W4", "N4", "W5", "N5")
     private val LAYOUT_B = listOf("IndividualWeights", "Mortality", "BirdsLifted", "WeightLifted", "LiftedAt", "LiftLaps", "LameSeparated", "FeedBagsUsed")
-    private val LAYOUT_C = listOf("FeedUsedType", "FeedUsedBreakdown", "Feedings",
+    private val LAYOUT_C = listOf("FeedUsedType", "FeedUsedBreakdown", "Feedings", "FeedLoadedAt", "PansEmptyAt", "WaterL",
         "FeedRecB1", "FeedTypeB1", "FeedRecB2", "FeedTypeB2", "FeedRecB3", "FeedTypeB3", "DieselCansUsed", "Notes",
         "PenStartFt", "BroodingLength", "PenSideStartFt", "PenSideEndFt", "ActualFans", "ActualFanTime", "OutTemp", "OutRH",
         "OutTempMin", "OutTempAvg", "OutTempMax", "OutRhMin", "OutRhAvg", "OutRhMax",
@@ -297,7 +298,8 @@ object SheetSchema {
             liftedAt = r.l("LiftedAt") ?: 0L, feedings = r.s("Feedings"), penStartFt = r.d("PenStartFt"),
             outTempMin = r.d("OutTempMin"), outTempAvg = r.d("OutTempAvg"), outTempMax = r.d("OutTempMax"),
             outRhMin = r.d("OutRhMin"), outRhAvg = r.d("OutRhAvg"), outRhMax = r.d("OutRhMax"), liftLaps = r.s("LiftLaps"),
-            penSideStartFt = r.d("PenSideStartFt"), penSideEndFt = r.d("PenSideEndFt")
+            penSideStartFt = r.d("PenSideStartFt"), penSideEndFt = r.d("PenSideEndFt"),
+            feedLoadedAt = clock(r.s("FeedLoadedAt")), pansEmptyAt = clock(r.s("PansEmptyAt")), waterMeterL = r.d("WaterL")
         )
         // The per-variety columns are the bags record when the sheet has them: they set the split and the total.
         val perType = r.usedByCode().filterValues { it > 0 }
@@ -333,7 +335,8 @@ object SheetSchema {
         if (d.locCount > 0) d.locCount else "",
         if (d.weighedAt > 0) d.weighedAt else "",
         if (d.liftedAt > 0) d.liftedAt else "", d.feedings, n(d.penStartFt),
-        n(d.outTempMin), n(d.outTempAvg), n(d.outTempMax), n(d.outRhMin), n(d.outRhAvg), n(d.outRhMax), d.liftLaps, n(d.penSideStartFt), n(d.penSideEndFt)
+        n(d.outTempMin), n(d.outTempAvg), n(d.outTempMax), n(d.outRhMin), n(d.outRhAvg), n(d.outRhMax), d.liftLaps, n(d.penSideStartFt), n(d.penSideEndFt),
+        d.feedLoadedAt, d.pansEmptyAt, n(d.waterMeterL)
     )
     /** Sample locations 6 and up as column name → value. */
     fun sampleColumns(d: DailyDataEntity): Map<String, Any> = buildMap {
@@ -353,6 +356,19 @@ object SheetSchema {
             sampleColumns(d).mapKeys { norm(it.key) }
     /** A day row laid out for [header] (a column the row has no value for is left blank). */
     fun dayCells(d: DailyDataEntity, header: List<String>): List<Any> = dayValues(d).let { v -> header.map { v[norm(it)] ?: "" } }
+    /**
+     * v93: a feeding-check time as kept ("HH:mm", "none" or ""): a time typed into the sheet by hand reaches the phone as a
+     * day fraction (0.3125 = 07:30) and is turned back into "HH:mm".
+     */
+    fun clock(v: String): String {
+        val t = v.trim()
+        if (t.isEmpty() || t.equals("none", true)) return t.lowercase()
+        Regex("^([0-9]{1,2}):([0-9]{2})").find(t)?.let { m -> return String.format(java.util.Locale.US, "%02d:%s", m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2]) }
+        val f = t.toDoubleOrNull() ?: return ""
+        if (f < 0 || f >= 1) return ""
+        val min = Math.round(f * 1440).toInt().coerceIn(0, 1439)
+        return String.format(java.util.Locale.US, "%02d:%02d", min / 60, min % 60)
+    }
     fun dayKey(d: DailyDataEntity) = d.flockId + "|" + d.dayNumber
 
     /** A column of the day's weighing (a location's weight or count, the birds weighed one by one). */

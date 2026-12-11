@@ -457,6 +457,7 @@ class FlockRepository(
                 measuredCo2 = null, measuredNh3 = null, measuredO2 = null, measuredPressure = null,
                 measuredAirspeed = null, padWetMin = null, padDryMin = null, luxPerFt2 = null,
                 dieselCansUsed = 0.0, weighedAt = 0L, liftedAt = 0L, feedings = "", liftLaps = "",
+                feedLoadedAt = "", pansEmptyAt = "", waterMeterL = null,
                 sampleEntered = false, committed = false, savedFields = "",
                 updatedAt = System.currentTimeMillis(), updatedBy = userEmail
             )
@@ -684,6 +685,34 @@ class FlockRepository(
                 eventDao.insertAll(com.example.flock.graph.FlockEvents.fromSave(existing, row, cols, userEmail, now))
                 saveAndPushDay("Lifting", spreadsheetId, row.copy(dirtyFields = mergeDirtyFields(existing.dirty, existing.dirtyFields, cols),
                     dirtyBase = SheetSchema.addBase(existing, cols)))
+                sendEvents(spreadsheetId)
+                Result.success(Unit)
+            }
+        }
+
+    /**
+     * v93: the day's feeding check — the first feeding loaded at [loadedAt], its pans seen empty at [emptyAt] ("HH:mm",
+     * "none" or "") — and the water meter's litres [waterL] (null: leave as it is). Sent to the sheet like any entry.
+     */
+    suspend fun setFeedCheck(spreadsheetId: String, flockId: String, dayNumber: Int, loadedAt: String?, emptyAt: String?,
+                             waterL: Double?, clearWater: Boolean, userEmail: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            ioLock.withLock {
+                val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
+                    ?: return@withLock Result.failure(Exception("Day entry not found"))
+                val row0 = existing.copy(feedLoadedAt = loadedAt ?: existing.feedLoadedAt, pansEmptyAt = emptyAt ?: existing.pansEmptyAt,
+                    waterMeterL = if (clearWater) null else waterL ?: existing.waterMeterL)
+                val cols = buildSet {
+                    if (row0.feedLoadedAt != existing.feedLoadedAt) add("feedloadedat")
+                    if (row0.pansEmptyAt != existing.pansEmptyAt) add("pansemptyat")
+                    if (row0.waterMeterL != existing.waterMeterL) add("waterl")
+                }
+                if (cols.isEmpty()) return@withLock Result.success(Unit)
+                val now = System.currentTimeMillis()
+                val row = row0.copy(updatedAt = now, updatedBy = userEmail)
+                eventDao.insertAll(com.example.flock.graph.FlockEvents.fromSave(existing, row, cols, userEmail, now))
+                saveAndPushDay(if (cols == setOf("waterl")) "Water" else "Feeding check", spreadsheetId,
+                    row.copy(dirtyFields = mergeDirtyFields(existing.dirty, existing.dirtyFields, cols), dirtyBase = SheetSchema.addBase(existing, cols)))
                 sendEvents(spreadsheetId)
                 Result.success(Unit)
             }

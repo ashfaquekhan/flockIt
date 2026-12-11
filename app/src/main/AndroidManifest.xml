@@ -38,6 +38,10 @@
         <receiver
             android:name="com.example.flock.notify.TaskAlarmReceiver"
             android:exported="false" />
+        <!-- v93: "Pans empty?" a few hours after the first feeding was loaded -->
+        <receiver
+            android:name="com.example.flock.notify.FeedCheckReceiver"
+            android:exported="false" />
         <!-- v69: controller alarms: Attended / Snooze, the watch restarted after a reboot or an update -->
         <receiver
             android:name="com.example.flock.notify.FarmAlarmReceiver"

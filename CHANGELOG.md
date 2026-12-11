@@ -8,6 +8,31 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v93 — 2026-12-11 · Feeding check (loaded / empty), water, and a feed plan that cannot confirm itself
+- **Feeding check** on the Feed card, once a day, for the first feeding: two buttons, **Loaded** and **Empty**. Each opens a
+  time picker set to now; any time (earlier or later) can be saved; Empty also has **Not empty** (still feed in the pans at
+  the next feeding) and Clear. The time it took shows beside them. Saving Loaded sets a "Pans empty?" reminder 3 h later
+  (Snooze 30 min); saving Empty takes it away.
+- **Water (L)** in the day entry, under the feed used yesterday (same rule: the entry holds yesterday's water).
+- **The feed plan (domain/FeedDecision, from the research report "Robust feed decisions under error")** replaces the old one
+  (company chart corrected by the bags entered, which could only confirm whatever was poured — O149):
+  - need = birds (mid-day) × what birds of the flock's weight eat by tonight (midpoint of Ross 308 and Cobb500 2022 tables,
+    domain FeedReference) × the flock's own appetite × heat × the farm's trim; a margin of 0.67 of its error on top;
+  - the appetite is learned ONLY from days with a feeding check: eaten on time (≤ 2 h empty before the next feeding) = a
+    reading; empty earlier = "would eat more"; Not empty = "ate less"; wild entries (> 5 SD) left out;
+  - pans empty 2–4 h early → +5 % next day; > 4 h → +10 % and no rise cap;
+  - the pour falls below the last one only after 3 days running of Not empty, 5 % a day at most; otherwise it holds;
+  - it rises 15 % a day at most, and not at all while feed poured to date is > 5 % above what birds eat to reach the
+    flock's weight, unless a check shows pans empty early;
+  - heat: from day 21 only, −1.4 % a °C the house ran above its target (controller readings, T + 0.15 × (RH − 60)).
+  - The age's span (ideal × 0.85–1.25) stays the outer bound; company and ideal stay as references.
+- Feed card: Bags to use shows need, pour (whole bags), held / −5 % / +15 % max / +% pans empty; new lines Need per bird
+  (Ross, Cobb, weight by tonight), Appetite (checked days, last 3 checks), Feed for weight (×, ok / check pans / waste?),
+  Water : feed (yesterday, low when under 0.85 of the flock's recent ratio).
+- DailyData gets three columns: FeedLoadedAt, PansEmptyAt, WaterL (one tidy rewrite of the tab on the next sync, no snapshot).
+  A time typed into the sheet by hand (a day fraction) is read back as HH:mm.
+- **DB bump 29 → 30 by migration**: the three columns are added in place; nothing is cleared or re-pulled.
+
 ## v92 — 2026-12-11 · The v91 check now really catches the 29 sheets
 - v91 looked for "upgraded from 0" as the text "0", but the phone reads the sheet's number 0 as "0.0", so on the phone
   the check never matched and the sheets stayed (some even re-listed). Now compared as a number (FarmCheck.upgradedFromZero),

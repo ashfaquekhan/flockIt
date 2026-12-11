@@ -72,6 +72,8 @@ data class DailyInputs(
     val measuredPressure: Double? = null, val measuredAirspeed: Double? = null,
     val padWetMin: Double? = null, val padDryMin: Double? = null, val luxPerFt2: Double? = null,
     val dieselCansUsed: Double = 0.0,
+    /** v93: yesterday's water (L), entered with the feed used yesterday; null: none */
+    val waterMeterL: Double? = null,
     // Important groups the user actually filled in this time: "W" weights, "M" mortality, "F" feed used.
     val entered: Set<String> = emptySet(),
     /** when what was entered happened (epoch ms) — the weighing, the lifting; null = now */
@@ -690,6 +692,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                     padDryMin = inputs.padDryMin,
                     luxPerFt2 = inputs.luxPerFt2,
                     dieselCansUsed = inputs.dieselCansUsed,
+                    waterMeterL = if (day == 0) existing.waterMeterL else inputs.waterMeterL,
                     penStartFt = inputs.penStartFt ?: existing.penStartFt
                 )
             }
@@ -749,6 +752,40 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         busy("Setting the barricades") {
             repository.setBarricades(_selectedSpreadsheetId.value, flock.flockId, day, startFt, endFt, _farm.value.usableLengthFt, authState.value.email,
                 sideStartFt, sideEndFt, _farm.value.usableWidthFt)
+        }
+    }
+
+    /**
+     * v93: the day's feeding check on the day shown — the first feeding [loaded] at / its pans [empty] at ("HH:mm", "none",
+     * "" clears; null leaves it). A loading time sets the "Pans empty?" reminder a few hours on; an empty time takes it away.
+     */
+    fun setFeedCheck(loaded: String?, empty: String?) {
+        val flock = _activeFlock.value ?: return
+        val day = _selectedDay.value
+        busy("Saving the feeding check") {
+            repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, loaded, empty, null, false, authState.value.email)
+                .onSuccess {
+                    val ctx = getApplication<android.app.Application>()
+                    if (empty != null && empty.isNotBlank()) com.example.flock.notify.FeedCheckNotify.cancel(ctx)
+                    else if (loaded != null) {
+                        val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }
+                        val at = com.example.flock.domain.FeedDecision.Check.minutes(loaded)?.let { m ->
+                            try { LocalDate.parse(flock.startDate).plusDays(day.toLong()).atStartOfDay(zone).plusMinutes(m.toLong()).toInstant().toEpochMilli() }
+                            catch (e: Exception) { null } }
+                        if (at != null) com.example.flock.notify.FeedCheckNotify.schedule(ctx, day, at) else com.example.flock.notify.FeedCheckNotify.cancel(ctx)
+                    }
+                }
+                .onFailure { _userMessage.value = it.message ?: "Could not save the feeding check" }
+        }
+    }
+
+    /** v93: the water meter's litres for the day shown (null clears) */
+    fun setWater(litres: Double?) {
+        val flock = _activeFlock.value ?: return
+        val day = _selectedDay.value
+        busy("Saving the water") {
+            repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, null, null, litres, litres == null, authState.value.email)
+                .onFailure { _userMessage.value = it.message ?: "Could not save the water" }
         }
     }
 
