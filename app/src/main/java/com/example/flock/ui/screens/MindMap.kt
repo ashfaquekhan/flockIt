@@ -531,7 +531,7 @@ internal fun nodeValue(key: String, d: OutputData, view: OutputData.NowView? = n
         "houseTemp" -> n(d.envAt(hour)?.air?.tempC, 1, PR, "°C")
         "houseRh" -> n(d.envAt(hour)?.air?.rhPct, 0, PR, "%")
         "minVent" -> n(d.minVentCfmBird * d.live, 0, PR, "cfm")
-        "lightHours" -> n(d.e.lightHours, 1, PR, "h")
+        "lightHours" -> n(d.lightH, 1, P, "h")
         "sensors" -> NodeValue("none yet", null)
         "water" -> n(d.waterL, 0, PR, "L")
         "waterPerBird" -> n(d.waterL * 1000 / d.liveSafe, 0, PR, "mL")

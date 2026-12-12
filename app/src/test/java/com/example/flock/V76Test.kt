@@ -75,7 +75,7 @@ class V76Test {
             com.example.flock.ui.screens.FeedSection(d, d.recommendedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         settle(1500)
-        listOf("feed_pour", "feed_conclusion", "feed_each", "feed_line", "feed_pans", "feed_times", "feeder_anim")
+        listOf("feed_pour", "feed_conclusion", "feed_line", "feed_pans", "feed_times", "feeder_anim")
             .forEach { rule.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText(d.modelFeedTimes(d.chosen.feedings).first()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "tile_hungry")).fetchSemanticsNodes().isEmpty())

@@ -100,8 +100,8 @@ class V98Test {
     }
 
     @Test fun feedingsFollowTheBirdsNotTheClock() {
-        // 2 feedings: half the day's feed is eaten by mid-light; they were at 05:15 and 20:30
-        assertEquals(listOf("05:15", "14:15"), at(11).modelFeedTimes(2))
+        // v102: lights never off: 12 h apart
+        assertEquals(listOf("06:00", "18:00"), at(11).modelFeedTimes(2))
         val three = at(11).modelFeedTimes(3); assertEquals(3, three.size)
         println("3x $three 4x ${at(11).modelFeedTimes(4)}")
         // day 12 at 29.5 °C: no hour is closed to feeding; a 2 kg bird would pant in it
@@ -111,9 +111,9 @@ class V98Test {
         assertTrue(HouseDay.hotHours(20, 2000.0, air).isEmpty())
         assertTrue(HouseDay.hotHours(30, 2000.0, air).contains(14))
         println("2 kg hot: " + HouseDay.hotHours(30, 2000.0, air) + " 1.2 kg: " + HouseDay.hotHours(24, 1200.0, air))
-        // pans eaten on time (9 h for 2 feedings in 18 h of light) are not "empty early"
-        assertEquals(0.5, FeedDecision.gapH(Check.of("05:15", "13:45"), 2, 12)!!, 1e-9)
-        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("05:15", "13:45"), 2, 12))
+        // pans eaten on time (12 h for 2 feedings) are not "empty early"
+        assertEquals(0.5, FeedDecision.gapH(Check.of("06:00", "17:30"), 2, 12)!!, 1e-9)
+        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("06:00", "17:30"), 2, 12))
     }
 
     @Config(qualifiers = "w360dp-h1100dp-xhdpi") @Test fun theDayPlanDrawn() {

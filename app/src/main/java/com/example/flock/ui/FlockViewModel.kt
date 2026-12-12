@@ -12,6 +12,7 @@ import com.example.flock.data.FeedTypeEntity
 import com.example.flock.data.FlockDatabase
 import com.example.flock.data.FlockEntity
 import com.example.flock.data.FlockRepository
+import com.example.flock.data.feedingsWith
 import com.example.flock.data.TaskEntity
 import com.example.flock.network.ForecastResult
 import com.example.flock.data.savedGroups
@@ -781,6 +782,17 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { _userMessage.value = it.message ?: "Could not save the feeding check" }
+        }
+    }
+
+    /** v102: a feeding after the first on the day shown: set at [new] with [bags], the one at [old] changed, or taken out ([new] null) */
+    fun setLaterFeeding(old: String?, new: String?, bags: Double?) {
+        val flock = _activeFlock.value ?: return
+        val day = _selectedDay.value
+        val row = _dailyRows.value.firstOrNull { it.dayNumber == day } ?: return
+        busy("Saving the feeding") {
+            repository.setFeedings(_selectedSpreadsheetId.value, flock.flockId, day, row.feedingsWith(old, new, bags), authState.value.email)
+                .onFailure { _userMessage.value = it.message ?: "Could not save the feeding" }
         }
     }
 

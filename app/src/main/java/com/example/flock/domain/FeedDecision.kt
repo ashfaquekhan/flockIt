@@ -119,11 +119,11 @@ object FeedDecision {
     }
     /**
      * hours the pans stood empty before the next feeding; null: not known. v98: the feedings share the hours of light of the day
-     * ([DaySchedule]: 18 h → 9 h apart for 2, 6 h for 3); before, 24 h, which called pans eaten on time "empty early".
+     * ([DaySchedule]); v102: the farm's lights are never off, so 24 h: 12 h apart for 2, 8 h for 3.
      */
     fun gapH(c: Check?, feedings: Int, day: Int): Double? =
         c?.tookH?.let { took -> (if (c.nextMin != null && c.loadedMin != null) ((c.nextMin - c.loadedMin + 1440) % 1440) / 60.0
-            else com.example.flock.engine.PhysiologicalEngine.lightHours(day, 0) / feedings.coerceIn(1, 8)) - took }
+            else DaySchedule.LIGHT_H / feedings.coerceIn(1, 8)) - took }
 
     enum class Kind { EXACT, LOWER, UPPER }
     /** [day]: the day the check was made */

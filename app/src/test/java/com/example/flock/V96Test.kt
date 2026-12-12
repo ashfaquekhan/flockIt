@@ -87,8 +87,8 @@ class V96Test {
         assertTrue(FeedDecision.feltC(28.0, 40.0) - 28.0 in -0.7..-0.3)
         for (h in listOf(35, 42)) for (d in 6 until h - 3) assertEquals("day $d of $h", 18.0, PhysiologicalEngine.lightHours(d, h), 0.0)
         assertEquals(listOf(18.0, 23.0, 23.0), listOf(38, 39, 42).map { PhysiologicalEngine.lightHours(it, 42) })
-        // 3 feedings 6 h apart, eaten in 3.5 h: 2.5 h empty — early on day 13, on time on day 14; 3.5 h empty is early on both
-        val a = Check.of("07:00", "10:30"); val b = Check.of("07:00", "09:30")
+        // 3 feedings 8 h apart (v102), eaten in 5.5 h: 2.5 h empty — early on day 13, on time on day 14; 3.5 h empty is early on both
+        val a = Check.of("07:00", "12:30"); val b = Check.of("07:00", "11:30")
         assertEquals(listOf(Kind.LOWER, Kind.EXACT), listOf(13, 14).map { FeedDecision.kindOf(a, 3, it) })
         assertEquals(listOf(Kind.LOWER, Kind.LOWER), listOf(13, 14).map { FeedDecision.kindOf(b, 3, it) })
         val A0 = FeedDecision.Appetite(0.0, 0.0025, 3)

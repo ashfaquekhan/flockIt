@@ -8,8 +8,8 @@ package com.example.flock.domain
  * heat change from day to day. Checked on the running batch (6–11 Dec 2026): the day's peak within about 1 °C.
  */
 object HouseDay {
-    data class Reading(val epoch: Long, val houseC: Double, val rh: Double?, val outC: Double?)
-    data class Hour(val hour: Int, val houseC: Double, val rh: Double, val outC: Double?, val measured: Boolean)
+    data class Reading(val epoch: Long, val houseC: Double, val rh: Double?, val outC: Double?, /** v102: the controller's target */ val targetC: Double? = null)
+    data class Hour(val hour: Int, val houseC: Double, val rh: Double, val outC: Double?, val measured: Boolean, val targetC: Double? = null)
     const val DAYS_BACK = 3
     private const val LIVE_H = 3
     private const val FADE_H = 6.0
@@ -39,9 +39,14 @@ object HouseDay {
         val last = today.keys.maxOrNull()
         val off = if (last == null) 0.0 else (last downTo maxOf(0, last - LIVE_H + 1)).mapNotNull { h -> today[h]?.let { t -> expected(h)?.let { t.houseC - it.houseC } } }
             .takeIf { it.isNotEmpty() }?.average() ?: 0.0
+        // the target: each measured hour's own, else the last one read
+        val target = readings.filter { it.targetC != null }
+        fun targetAt(h: Int): Double? = target.filter { r -> java.time.Instant.ofEpochSecond(r.epoch).atZone(zone).let { it.toLocalDate() == date && it.hour == h } }
+            .takeIf { it.isNotEmpty() }?.map { it.targetC!! }?.average() ?: target.maxByOrNull { it.epoch }?.targetC
         return (0 until 24).map { h ->
-            today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true) }
-                ?: expected(h)?.let { x -> if (last != null && h > last) x.copy(houseC = x.houseC + off * (1 - (h - last) / FADE_H).coerceAtLeast(0.0)) else x }
+            val tg = targetAt(h)
+            today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true, tg) }
+                ?: expected(h)?.copy(targetC = tg)?.let { x -> if (last != null && h > last) x.copy(houseC = x.houseC + off * (1 - (h - last) / FADE_H).coerceAtLeast(0.0)) else x }
                 ?: return null
         }
     }

@@ -94,7 +94,7 @@ class V99Test {
     @Test fun ownTimesAreKept() {
         val own = FeedChoice(times = 2, at = listOf(6.0, 13.5))
         val d = at(11, c = own)
-        assertEquals(listOf("06:00", "13:30"), d.modelFeedTimes(2)); assertEquals(listOf("05:15", "14:15"), d.daySchedule(2, own = false).feeds.map { String.format("%02d:%02d", it.toInt(), (it % 1 * 60).toInt()) })
+        assertEquals(listOf("06:00", "13:30"), d.modelFeedTimes(2)); assertEquals(listOf("06:00", "18:00"), d.daySchedule(2, own = false).feeds.map { String.format("%02d:%02d", it.toInt(), (it % 1 * 60).toInt()) })
         // another number of feedings: the plan's times, and the pins go when it is picked
         assertEquals(3, d.modelFeedTimes(3).size); assertNull(d.choiceOf(1).at); assertEquals(own.at, d.choiceOf(0).at)
         assertEquals(own, ViewPrefs.decodeFeedChoice(ViewPrefs.encodeFeedChoice(own)))
@@ -115,11 +115,11 @@ class V99Test {
         assertTrue(pans > 0); rule.onNodeWithTag("pans_on", useUnmergedTree = true).assertTextEquals("$pans pans on")
         rule.onNodeWithText("★ $pans pans", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertDoesNotExist()
-        // the second pin from 14:15 to the evening
-        rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { val x0 = 26f * density; val w = width - x0 - 6f * density
-            swipe(androidx.compose.ui.geometry.Offset(x0 + w * 14.25f / 24, 20f), androidx.compose.ui.geometry.Offset(x0 + w * 19.5f / 24, 20f), 600) }
+        // the second pin from 18:00 to 22:00 (the bar starts at 5)
+        rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { val x0 = 14f * density; val w = width - 2 * x0
+            swipe(androidx.compose.ui.geometry.Offset(x0 + w * 13f / 24, 40f), androidx.compose.ui.geometry.Offset(x0 + w * 17f / 24, 40f), 600) }
         rule.mainClock.advanceTimeBy(500)
-        assertEquals(5.25, set!![0], 0.0); assertEquals(19.5, set!![1], 0.26)
+        assertEquals(6.0, set!![0], 0.0); assertEquals(22.0, set!![1], 0.26)
         rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/v99_pin_late.png")
         rule.onNodeWithTag("feed_times_plan", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)

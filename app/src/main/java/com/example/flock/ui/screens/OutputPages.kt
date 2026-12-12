@@ -370,7 +370,9 @@ fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.fa
 fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
                 onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
-                onFeedCheck: ((String?, String?, Double?) -> Unit)? = null) {
+                onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
+                /** v102: a feeding after the first (old time, new time, bags); [nowH]: the hour it is, on the day itself */
+                onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null, nowH: Double? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -460,6 +462,22 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         }
     }
     SectionCard(GIcon.BAGS, "Feed", "plan") {
+        // v102: what comes next, every feeding of the day with its Loaded, the times to slide; then the bags, then how they are given
+        NextFeeding(d, o, nowH)
+        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding)
+        FeedTimeline(d, o, nowH, onTimes)
+        CardRule()
+        // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
+        // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
+        val fp = d.feedPlan; val picked = d.bagsPicked != null
+        ParamLine(PLine("Bags to use", v(d.dayBags, 1, if (picked) P else PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
+            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird" +
+                (if (picked) "" else (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
+                    (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else "")),
+            subKind = if (picked) P else PR, tag = "feed_conclusion"))
+        if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
+            onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
+        CardRule()
         // v83: the farm picks — auto or by hand, 2, 3 or 4 times, spread or even pans — and the plan follows it (★ the plan's own)
         val rec = d.feedOptions[d.recommendedOption]
         if (d.feedOptions.any { it.manual }) {
@@ -476,28 +494,13 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 (d.autoWhyNot(opt) ?: ((if (opt.manual) "max " else "") + opt.pansOn(d.feederLines) + " pans"))) })
         if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
             { onEven(it == "even") }, "pans_style")
-        // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
-        // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
-        val fp = d.feedPlan; val picked = d.bagsPicked != null
-        ParamLine(PLine("Bags to use", v(d.dayBags, 1, if (picked) P else PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
-            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird" +
-                (if (picked) "" else (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
-                    (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else "")),
-            subKind = if (picked) P else PR, tag = "feed_conclusion"))
-        if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
-            onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
-        // v95: the sign is back (lost in v83): the lines can't feed these birds without crowding the pans — by hand
+        // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
-        FeedPourTable(d, o, pat, onTimes)
-        // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
-        if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, bags = d0.e.loadedBags(), planBags = o.bagsPerFeeding, nowHHmm = {
-            java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })
-                .let { String.format("%02d:%02d", it.hour, it.minute) } })
+        FeedPourTable(d, o, pat)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
         FarmIso(iso.copy(fillReach = o.canFill, byHand = o.manual, dayBags = d.dayBags, feedings = o.feedings), IsoView.FEED, Modifier.testTag("feeder_anim"))
-        FeedingCounter(d.dayBags, o.feedings, d.feederLines)
         KeyLine(kindColor(PR) to "pan on", Color.White.copy(alpha = 0.55f) to "off", Color.White to "barricade", kindColor(I) to "ideal")
         // the first and last barricade: drag them along the house (5 ft steps), then set them from this day on
         if (onBarricades != null) {
@@ -535,8 +538,13 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 }
             }
         }
-        // v94: the "Feedings and pans" chart was taken off (the user asked)
-        LineList(lines)
+        // v102: the four that go with the floor; the rest opens on a tap
+        val main = setOf("Feed per bird", "Pans", "Barricades", "Walk to feed")
+        LineList(lines.filter { it.name in main })
+        var all by rememberSaveable { mutableStateOf(false) }
+        Text(if (all) "Less" else "More numbers · " + lines.count { it.name !in main }, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).clickable { all = !all }.padding(vertical = 10.dp).testTag("feed_more"))
+        if (all) LineList(lines.filter { it.name !in main })
     }
 }
 
@@ -798,8 +806,8 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             add(PLine("Body temp", v(h?.r?.bodyTempC, 1, PR), "°C", h?.r?.bodyTempC?.let { rangeTrend(it, d.bodyTemp.first, d.bodyTemp.third) },
                 ideal = d.bodyTemp.second, actual = h?.r?.bodyTempC, min = d.bodyTemp.first, max = d.bodyTemp.third))
             add(PLine("Panting now", vt(pct(needs.panting), PR), "%", null, refs = emptyList(), sub = "likelihood"))
-            add(PLine("Light", v(e.lightHours, 1, I), "h", null,
-                refs = listOf("ideal " + Fmt.n(d.lightLux.first, 0) + "–" + Fmt.n(d.lightLux.second, 0) + " lux" to kindColor(I)), sub = "dark " + Fmt.n(24 - e.lightHours, 1) + " h", subKind = I, sensor = true))
+            add(PLine("Light", v(d.lightH, 1, P), "h", null,
+                refs = listOf("ideal " + Fmt.n(e.lightHours, 1) + " h · " + Fmt.n(d.lightLux.first, 0) + "–" + Fmt.n(d.lightLux.second, 0) + " lux" to kindColor(I)), sub = "dark " + Fmt.n(24 - d.lightH, 1) + " h", subKind = P, sensor = true))
             if (d.envOn && d.env != null) add(PLine("Weather on the day", vt(Fmt.signed((d.envFeedF - 1) * 100, 1), PR), "% feed", null,
                 refs = listOf("water " + Fmt.signed((d.envWaterF - 1) * 100, 1) + " %" to kindColor(PR), "growth " + Fmt.signed((d.envGainF - 1) * 100, 1) + " %" to kindColor(PR))))
         }
@@ -866,7 +874,7 @@ fun WaterSection(d: OutputData, needs: com.example.flock.domain.FlockNeeds.State
             sub = "${d.waterRefills} " + (if (d.waterRefills == 1) "refill" else "refills") + " of " + d.tankL.roundToInt() + " L", subKind = PR, actual = d.waterL, tag = "tile_water"))
         add(PLine("Water per bird", v(d.waterPerBird, 1, PR), "mL", trendOf(d.waterPerBird, d.waterIdealPerBird, Better.CLOSER), null,
             d.waterIdealPerBird, 1, Better.CLOSER, actual = d.waterPerBird))
-        add(PLine("Water per hour, lit", v(d.waterL / max(0.5, e.lightHours), 1, PR), "L", null,
+        add(PLine("Water per hour, lit", v(d.waterL / d.lightH, 1, PR), "L", null,
             refs = listOf("ideal " + Fmt.n(e.drinkerFlowLHrLine.takeIf { it > 0 }, 1) + " L/h per line" to kindColor(I))))
         add(PLine("Walk to water", v(U.ft(d.waterWalkM), 1, PR), "ft", rangeTrend(d.waterWalkM, null, lim.maxM),
             refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(d.waterWalkM), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
@@ -1016,11 +1024,10 @@ fun ThinRangeSlider(from: Float, to: Float, max: Float, onChange: (Float, Float)
 }
 
 /**
- * v76: the day's feed in one table — bags and kg by hand, the auto feeder (the same each day; its tubes take a first fill
- * once), a feeding, and one line at a feeding; then the pans and the times.
+ * v76: one line at the next feeding, bags and kg; then the pans. (v102: the feedings themselves are the rows on top of the card.)
  */
 @Composable
-fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern, onTimes: ((List<Double>?) -> Unit)? = null) {
+fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern) {
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val name = MaterialTheme.typography.labelLarge
     val small = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
@@ -1042,16 +1049,10 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("bags", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
-        // v101: the first one poured: what is left for each of the others
-        val after = d.loadedBags != null && o.feedings > 1; val each = if (after) d.bagsOf(1, o.feedings) else o.bagsPerFeeding
-        row(if (after) "Next feeding" else "Each feeding", each, "× ${if (after) o.feedings - 1 else o.feedings}", "feed_each")
-        row("Each line", if (after) each / max(1, d.feederLines) else o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
+        row("Each line", d.bagsOf(if (d.poured.size < o.feedings) d.poured.size else 0, o.feedings) / max(1, d.feederLines), "× ${d.feederLines} lines", "feed_line", 2)
         // v79: the pans as a short drawing of one line, the pattern in words over it
         Spacer(Modifier.height(10.dp))
         PanStrip(d, o, pat)
-        Spacer(Modifier.height(14.dp))
-        // v98: the day: the house measured and expected, the dark, the hot hours, and each feeding with its time and bags
-        DayPlanChart(d, o, onTimes)
     }
 }
 

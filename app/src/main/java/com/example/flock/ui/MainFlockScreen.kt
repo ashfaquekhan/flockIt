@@ -117,7 +117,7 @@ fun MainFlockScreen(
         val date = try { java.time.LocalDate.parse(activeFlock?.startDate ?: "").plusDays(selectedDay.toLong()) } catch (e: Exception) { null }
         val zone = try { java.time.ZoneId.of(farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() }
         date?.let { dt -> com.example.flock.domain.HouseDay.of(com.example.flock.ui.screens.readingsOfBatch(pastSensors + daySensors, activeFlock?.flockId).first.mapNotNull { r ->
-            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp) } },
+            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp, r.targetTemp) } },
             dt, zone, hourly.filter { it.date == dt.toString() }.associate { it.hour to it.tempC }) }
     }
     val spreadsheetId by viewModel.selectedSpreadsheetId.collectAsState()
@@ -282,6 +282,7 @@ fun MainFlockScreen(
                     onFarmChange = if (closedBatch) null else { f -> viewModel.updateFarm(f) },
                     onLogFeeding = { bags, at -> if (!closedBatch) viewModel.logFeeding(bags, at) },
                     onFeedCheck = if (closedBatch) null else { l, e, b -> viewModel.setFeedCheck(l, e, b) },
+                    onLaterFeeding = if (closedBatch) null else { o, n, b -> viewModel.setLaterFeeding(o, n, b) },
                     onUndoFeeding = { if (!closedBatch) viewModel.undoLastFeeding() },
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,

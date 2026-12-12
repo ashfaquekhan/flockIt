@@ -500,6 +500,17 @@ fun DailyDataEntity.feedingsWithLoaded(loadedAt: String, bags: Double?): String 
     return if (list.sortedBy { it.first } == parseFeedings(feedings)) feedings else formatFeedings(list)
 }
 
+/**
+ * v102: the day's feedings with one of them changed: the one at [old] (null: a new one) set to [new] and [bags]; [new] null
+ * takes it out. The others stay.
+ */
+fun DailyDataEntity.feedingsWith(old: String?, new: String?, bags: Double?): String {
+    fun t(s: String) = s.trim().padStart(5, '0')
+    val was = parseFeedings(feedings); val keep = bags ?: old?.let { o -> was.firstOrNull { it.first == t(o) }?.second }
+    val rest = was.filter { (old == null || it.first != t(old)) && (new == null || it.first != t(new)) }
+    return formatFeedings(if (new == null || keep == null || keep <= 0) rest else rest + (t(new) to keep))
+}
+
 /** Sheet columns to send for a row not yet on the sheet: null = all of them (a row saved before v47), empty = only its bookkeeping. */
 fun DailyDataEntity.dirtyColumns(): Set<String>? = when {
     dirtyFields.isBlank() -> null

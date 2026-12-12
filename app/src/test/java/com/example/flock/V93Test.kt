@@ -36,9 +36,9 @@ class V93Test {
         // empty after midnight
         assertEquals(3.0, Check.of("22:00", "01:00")!!.tookH!!, 1e-9)
         assertTrue(Check.of("07:00", "none")!!.stillFull)
-        // v98: 3 feedings share 18 h of light → 6 h apart: eaten in 3.5 h leaves 2.5 h empty (lower bound); in 5 h, 1 h (exact)
-        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "10:30"), 3, 9))
-        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "12:00"), 3, 9))
+        // v102: 3 feedings in 24 h → 8 h apart: eaten in 5.5 h leaves 2.5 h empty (lower bound); in 7 h, 1 h (exact)
+        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "12:30"), 3, 9))
+        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "14:00"), 3, 9))
         assertEquals(Kind.UPPER, FeedDecision.kindOf(Check.of("07:00", "none"), 3, 9))
     }
 

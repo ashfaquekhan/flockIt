@@ -105,12 +105,12 @@ fun FarmDayClock(plan: DaySchedule.Plan, zone: java.time.ZoneId, modifier: Modif
 private fun Totals(plan: DaySchedule.Plan, kinds: List<Kind>, a: DayAmounts) {
     data class Cell(val emoji: String, val name: String, val value: String, val sub: String, val col: Color)
     val dark = fwd(plan.darkStart, plan.darkEnd)
-    val cells = listOf(
+    val cells = listOfNotNull(
         Cell(kinds[0].emoji, "Feed", "${plan.feeds.size}×", a.bagsOfFeed?.joinToString(" · ") { Fmt.n(it, 1) } ?: a.bagsEachFeed?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted),
         Cell(kinds[1].emoji, "Water", "${plan.refills.size}×", a.litresEachRefill?.let { Fmt.n(it, 1) + " L" } ?: "", ValueMin),
         Cell(kinds[2].emoji, "Walk", "${plan.walks.size}×", "", WalkColor),
-        Cell(SUN, "Light", Fmt.n(24 - dark, 1) + " h", "${hhmmOf(plan.darkEnd)}–${hhmmOf(plan.darkStart)}", LightFill),
-        Cell(SLEEP, "Sleep", Fmt.n(dark, 1) + " h", "${hhmmOf(plan.darkStart)}–${hhmmOf(plan.darkEnd)}", SleepColor),
+        Cell(SUN, "Light", Fmt.n(24 - dark, 1) + " h", if (dark < 0.01) "" else "${hhmmOf(plan.darkEnd)}–${hhmmOf(plan.darkStart)}", LightFill),
+        if (dark < 0.01) null else Cell(SLEEP, "Sleep", Fmt.n(dark, 1) + " h", "${hhmmOf(plan.darkStart)}–${hhmmOf(plan.darkEnd)}", SleepColor),
         Cell(FIRE, "Hot", Fmt.n(fwd(plan.hotFrom, plan.hotTo), 1) + " h", "${hhmmOf(plan.hotFrom)}–${hhmmOf(plan.hotTo)}", HotColor)
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -141,8 +141,8 @@ private fun Totals(plan: DaySchedule.Plan, kinds: List<Kind>, a: DayAmounts) {
 @Composable
 private fun NextUp(kinds: List<Kind>, plan: DaySchedule.Plan, nowH: Double) {
     data class Ev(val h: Double, val emoji: String, val what: String, val col: Color)
-    val evs = kinds.flatMap { k -> k.times.map { Ev(it, k.emoji, k.name, k.color) } } +
-        Ev(plan.darkStart, SLEEP, "Lights off", SleepColor) + Ev(plan.darkEnd, SUN, "Lights on", LightFill)
+    val evs = kinds.flatMap { k -> k.times.map { Ev(it, k.emoji, k.name, k.color) } } + (if (fwd(plan.darkStart, plan.darkEnd) < 0.01) emptyList() else
+        listOf(Ev(plan.darkStart, SLEEP, "Lights off", SleepColor), Ev(plan.darkEnd, SUN, "Lights on", LightFill)))
     val e = evs.minByOrNull { fwd(nowH, it.h) } ?: return
     FlowRow(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp).testTag("clockNext"),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -165,9 +165,10 @@ private fun Agenda(plan: DaySchedule.Plan, kinds: List<Kind>, a: DayAmounts, now
         plan.refills.sorted().forEachIndexed { i, t -> add(Item(t, kinds[1].emoji, "Refill tank ${i + 1}/${plan.refills.size}", a.litresEachRefill?.let { Fmt.n(it, 1) + " L" } ?: "", ValueMin)) }
         plan.feeds.forEachIndexed { i, t -> add(Item(t, kinds[0].emoji, "Load feeders ${i + 1}/${plan.feeds.size}", (a.bagsOfFeed?.getOrNull(i) ?: a.bagsEachFeed)?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted)) }
         plan.walks.sorted().forEachIndexed { i, t -> add(Item(t, kinds[2].emoji, "Walk house ${i + 1}/${plan.walks.size}", "", WalkColor)) }
-        add(Item(plan.darkEnd, SUN, "Lights on", Fmt.n(24 - fwd(plan.darkStart, plan.darkEnd), 1) + " h", LightFill))
+        val hasDark = fwd(plan.darkStart, plan.darkEnd) >= 0.01
+        if (hasDark) add(Item(plan.darkEnd, SUN, "Lights on", Fmt.n(24 - fwd(plan.darkStart, plan.darkEnd), 1) + " h", LightFill))
         add(Item(plan.hotFrom, FIRE, "Hot hours start", "to " + hhmmOf(plan.hotTo), HotColor))
-        add(Item(plan.darkStart, SLEEP, "Lights off", Fmt.n(fwd(plan.darkStart, plan.darkEnd), 1) + " h", SleepColor))
+        if (hasDark) add(Item(plan.darkStart, SLEEP, "Lights off", Fmt.n(fwd(plan.darkStart, plan.darkEnd), 1) + " h", SleepColor))
     }.sortedBy { fwd(plan.darkEnd - 1.0, it.h) }          // the farm's day starts an hour before the lights come on
     val next = items.minByOrNull { fwd(nowH, it.h) }
     // how far through the farm's day it is now, to dim what has gone by
@@ -218,14 +219,15 @@ private fun DrawScope.drawDay(plan: DaySchedule.Plan, kinds: List<Kind>, nowH: D
 
     // the day in sections: sleep, light, hot — cut apart at their edges
     arc(plan.darkEnd, plan.darkStart, rDay, ringW, LightFill.copy(alpha = 0.30f))
-    arc(plan.darkStart, plan.darkEnd, rDay, ringW, SleepFill)
+    val hasDark = fwd(plan.darkStart, plan.darkEnd) >= 0.01
+    if (hasDark) arc(plan.darkStart, plan.darkEnd, rDay, ringW, SleepFill)
     arc(plan.hotFrom, plan.hotTo, rDay, ringW, HotColor.copy(alpha = 0.75f))
-    listOf(plan.darkStart, plan.darkEnd, plan.hotFrom, plan.hotTo).forEach { h ->
+    (if (hasDark) listOf(plan.darkStart, plan.darkEnd, plan.hotFrom, plan.hotTo) else listOf(plan.hotFrom, plan.hotTo)).forEach { h ->
         drawLine(Color.Black, at(h, rDay - ringW / 2 - 1f * px), at(h, rDay + ringW / 2 + 1f * px), 3.5f * px)
     }
     drawCircle(Color.White.copy(alpha = 0.4f), rDay + ringW / 2, c, style = Stroke(1f * px))
     drawCircle(Color.White.copy(alpha = 0.4f), rDay - ringW / 2, c, style = Stroke(1f * px))
-    pic(SLEEP, at(plan.darkStart + fwd(plan.darkStart, plan.darkEnd) / 2, rDay), 13f)
+    if (hasDark) pic(SLEEP, at(plan.darkStart + fwd(plan.darkStart, plan.darkEnd) / 2, rDay), 13f)
     pic(FIRE, at(plan.hotFrom + fwd(plan.hotFrom, plan.hotTo) / 2, rDay), 13f)
     // the sun in the longer light stretch (before or after the hot hours)
     val before = fwd(plan.darkEnd, plan.hotFrom); val after = fwd(plan.hotTo, plan.darkStart)

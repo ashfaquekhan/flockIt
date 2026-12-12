@@ -130,6 +130,8 @@ fun OutputScreen(
     onLogFeeding: (Double, Long) -> Unit = { _, _ -> },
     /** v93: the day's feeding check (loaded at, empty at); null: not on this phone (closed batch) */
     onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
+    /** v102: a feeding after the first: its old time (null: new), its time (null: take it out), its bags */
+    onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null,
     onUndoFeeding: () -> Unit = {},
     /** the weather at the farm acts on the house and the birds */
     weatherOn: Boolean = false,
@@ -212,20 +214,24 @@ fun OutputScreen(
     val zone = remember(farm.timeZone) { try { java.time.ZoneId.of(farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() } }
     val localEvents = remember(flockKey) { FeedLog.load(ctx, flockKey) }
     // feedings: those on the sheet, and on a day with none the model's own (the farm window feeds the birds at them)
-    val events = remember(dailyRows, localEvents, zone, d) {
+    val due = if (isToday) now / 300_000 else 0L
+    val events = remember(dailyRows, localEvents, zone, d, due) {
         val logged = feedEvents(dailyRows, localEvents, zone)
         val date = try { java.time.LocalDate.parse(entry.date) } catch (e: Exception) { null }
-        val onDay = logged.any { date != null && java.time.Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() == date }
+        val onDay = d.poured.isNotEmpty() || logged.any { date != null && java.time.Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() == date }
         // v101: a day with its first feeding entered is fed the rest of its bags at the plan's later times
         if (date == null) logged else if (onDay) {
             val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
             val of = logged.filter { java.time.Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() == date }
-            (logged + restOfDay(of.map { (it.t - start) / 3600_000.0 to it.bags }, d.daySchedule(d.feedings).feeds, d.dayBags)
+            // v102: the first feeding counts with the plan's bags when its own were not entered; a feeding that is due and not entered is still to come
+            val fed = if (d.poured.isEmpty()) of.map { (it.t - start) / 3600_000.0 to it.bags } else d.poured.mapIndexed { k, (h, _) -> h to d.bagsOf(k, maxOf(d.feedings, d.poured.size)) }
+            val nowH = if (isToday) (now - start) / 3600_000.0 else 0.0
+            ((logged - of.toSet()) + (fed + restOfDay(fed, d.daySchedule(d.feedings).feeds, d.dayBags).map { (h, b) -> maxOf(h, nowH + 0.1) to b })
                 .map { (h, b) -> FeedEvent(start + (h * 3600_000).toLong(), b) }).sortedBy { it.t }
         } else logged + d.daySchedule(d.feedings).feeds.map { h ->
             FeedEvent(date.atStartOfDay(zone).toInstant().toEpochMilli() + (h * 3600_000).toLong(), d.bagsPerFeeding) }.sortedBy { it.t }
     }
-    val light = LightProgram(entry.lightHours)
+    val light = LightProgram(d.lightH)
     // the time the page shows: today the clock (until the time slider is moved), another day midday
     val nowZ = remember(now, zone) { java.time.Instant.ofEpochMilli(now).atZone(zone) }
     var pinned by remember(d.day) { mutableStateOf<Int?>(null) }
@@ -340,7 +346,8 @@ fun OutputScreen(
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
             onEven = { setFeedChoice(feedChoice.copy(even = it)) },
             onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
-            onTimes = { t -> setFeedChoice(feedChoice.copy(at = t)) }, onFeedCheck = onFeedCheck) } }
+            onTimes = { t -> setFeedChoice(feedChoice.copy(at = t, atDay = if (t == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck, onLaterFeeding = onLaterFeeding,
+            nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
@@ -411,7 +418,7 @@ fun DayClockSection(
     OutputCard(title = "Day clock", info = "clock") {
         FarmDayClock(d.daySchedule(opt?.feedings ?: d.feedings), farmZone(d.farm),
             amounts = DayAmounts(opt?.bagsPerFeeding, opt?.bagsPerLine, d.waterL / d.waterRefills,
-                if (d.loadedBags != null) (opt?.feedings ?: d.feedings).let { n -> List(n) { d.bagsOf(it, n) } } else null))
+                if (d.poured.isNotEmpty()) (opt?.feedings ?: d.feedings).let { n -> List(n) { d.bagsOf(it, n) } } else null))
     }
 }
 
@@ -768,7 +775,7 @@ fun dayRecord(d: OutputData, flockId: String, atMs: Long): com.example.flock.mod
     return com.example.flock.models.ModelRecord("day", 1, 0, flockId, d.day, atMs,
         inputs = mapOf("date" to e.date, "liveBirds" to d.live, "mortality" to e.mortality, "avgWeightG" to e.avgWeight, "cv" to e.cv,
             "feedBagsUsed" to e.feedBagsUsed, "birdsLifted" to e.birdsLifted, "weightLiftedKg" to e.weightLifted,
-            "penStartFt" to d.penStartFt, "penEndFt" to d.barricadeFtNow, "lightHours" to e.lightHours,
+            "penStartFt" to d.penStartFt, "penEndFt" to d.barricadeFtNow, "lightHours" to d.lightH,
             "outsideHours" to d.outsideHours.map { listOf(it.first, it.second, it.third) }, "weatherSource" to d.outsideSource.name,
             "sensors" to emptyList<Any>()),
         outputs = mapOf("ownBwTomorrowG" to d.own.weight.at(d.day + 1), "ownFeedTomorrowG" to d.own.feed.at(d.day + 1), "ownMortTomorrowPct" to d.own.mort.at(d.day + 1),

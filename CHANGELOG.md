@@ -8,6 +8,24 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v102 — 2026-12-12 · The Feed card opens with the next feeding; lights never off; every feeding entered · no DB change · no sheet change
+- **Next feeding first:** the time (or "Now"), its bags and kg, on top of the Feed card. Under it a row for each feeding with its own
+  Loaded button, and Empty on the first. A later feeding is kept with its bags in the day's Feedings; tap a green row to correct it.
+- **One bar for the day** with the times to slide: feed in the pans (green seen, yellow expected), pans empty (red), hot hours, now. The
+  temperature lines are off it (they are in Air). Then the bags, then how they are given, then the pans and the barricades. The feed
+  numbers that do not go with the floor open with "More numbers". The running bag counter under the house drawing is gone.
+- **Lights never off** (the farm, 12 Dec): feedings are spread over 24 h from the farm's usual first feeding (the middle of the last 3
+  days' loadings, else 06:00), the last by 23:00. The eating, the hunger, the clock and the feeding check count 24 h: 2 feedings are 12 h
+  apart (they were 9 h), so pans eaten in 7:20 h now count as empty early. Air shows 24 h beside the programme's ideal.
+- **Feeding times by the target temperature:** a feeding moves to the hour nearby with the house (measured, or expected from the last 3
+  days and the outside to come) nearest the controller's target over the 3 h it is digested in: up to 2 h earlier, or later. The hours at target are
+  marked blue under the bar; the house and its target stand in the Next feeding box. The bags do not change.
+- **Pans empty, clamped:** no planned feeding waits more than 2 h (3 h from day 14) after the pans run empty, for a cooler hour either. Tomorrow's first
+  feeding moves earlier (not before 04:00) when tonight's feed runs out long before it. A pin stops sliding where the pans would be empty over 4 h.
+- **A time that can't be is not taken:** 03:50 was saved for 15:50 (the dial had 24 h only). The dial follows the phone (am/pm or 24 h),
+  shows the time and how long the feed lasted, and does not save a time after now. One already saved is marked ⚠, not used, and opens on the right one.
+- **Pans seen empty before the farm's own slid time:** the next feeding is due then; a time slid on the same day stays.
+
 ## v101 — 2026-12-12 · Bags with Loaded and Empty, their pins on the day plan, the day runs from the real loading · no DB change · no sheet change
 - **Bags poured:** Loaded and Empty also ask about how many bags the first feeding took (− / + half bags from the plan's number, or
   typed). Left alone, nothing is saved. Empty asks once a loading time is set. Kept in the day's Feedings ("05:40=8.5"), already in the sheet.
