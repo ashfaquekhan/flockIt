@@ -108,6 +108,7 @@ data class FarmEntity(
     // v86: the house's temperature probes T1–T8: "k,on,lengthFt,heightM;…" (a probe not listed: on when it reads, spread
     // along the house at 0.5 m); the feed and growth trims (%) for the breed or the farm; goals by day "day,weightG,cfcr;…"
     val sensorSetup: String = "",
+    /** not used since v96 (the bags are set on the slider, for one day); kept so the database and the sheet keep their shape */
     val feedTrimPct: Double = 0.0,
     val growthTrimPct: Double = 0.0,
     val goals: String = ""

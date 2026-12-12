@@ -203,7 +203,7 @@ object PhysiologicalEngine {
     )
 
     val CURVE_LIGHT_BY_AGE = listOf(
-        0.0 to 24.0, 1.0 to 23.0, 5.0 to 23.0, 6.0 to 18.0, 35.0 to 18.0,
+        0.0 to 24.0, 1.0 to 23.0, 5.0 to 23.0, 6.0 to 18.0, 38.0 to 18.0,
         39.0 to 23.0, 42.0 to 23.0
     )
 
@@ -214,14 +214,14 @@ object PhysiologicalEngine {
 
     /**
      * Hours of light: 24 h on the first day, 23 h until the chicks reach 130–180 g (day 5), then 18 h in one step (Cobb 2021:
-     * 6 h dark from 130–180 g; v95, before: sliding down from day 2), 18 h through the grow-out, then
-     * back up to 23 h over the last week so the birds are calm and fed at catching ([harvestAge] − 3).
+     * 6 h dark from 130–180 g; v95, before: sliding down from day 2), 18 h until 3 days before
+     * lifting ([harvestAge] − 3), then 23 h for catching. v96: before, it rose over the last week; deaths go up with every hour of
+     * light past 14 h and the feed is used no better (Lewis 2009, Schwean-Lardner 2012).
      */
     fun lightHours(day: Int, harvestAge: Int): Double {
         if (day <= 7) return interpolate(listOf(0.0 to 24.0, 1.0 to 23.0, 5.0 to 23.0, 6.0 to 18.0), day.toDouble())
         if (harvestAge <= 0) return 18.0
-        val h = max(harvestAge, 21).toDouble()
-        return interpolate(listOf(7.0 to 18.0, h - 7 to 18.0, h - 3 to 23.0), day.toDouble())
+        return if (day >= max(harvestAge, 21) - 3) 23.0 else 18.0
     }
 
     val CURVE_WATERLINE_BY_AGE = listOf(

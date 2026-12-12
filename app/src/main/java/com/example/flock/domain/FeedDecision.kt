@@ -66,16 +66,20 @@ object FeedReference {
  *  - the appetite is learned ONLY from days with a feeding check (first feeding loaded at / its pans empty at): bags poured
  *    alone never teach it, so pouring more cannot make the plan ask for more;
  *  - a little above the need (75th percentile of its error, 5 % at most): running short costs growth, a little extra costs spill;
- *  - pans empty more than 2 h before the next feeding: +5 % the next day, more than 4 h: +10 % and a warning;
+ *  - pans empty more than 2 h (3 h from day 14) before the next feeding: +5 % the next day, more than 4 h: +10 % and a warning;
  *  - the pour falls below the last one only after the pans were still not empty on 3 days running, by 5 % a day at most;
  *    it rises by 15 % a day at most (not when the pans stood empty more than 4 h);
  *    feed given in past days never holds it (v95: it is eaten or spilt, the birds are as hungry as their weight — v93 did);
  *  - whole bags, the part of a bag left over carried to the next day (rounding never piles up).
- * The thresholds (2 h / 4 h, +5 / +10 %, 3 days, 5 %, 15 %, the error sizes) are engineering choices from that report, to
+ * The thresholds (2–3 h / 4 h, +5 / +10 %, 3 days, 5 %, 15 %, the error sizes) are engineering choices from that report, to
  * be tuned on the farm's own batches.
  */
 object FeedDecision {
+    /** pans empty longer than this before the next feeding: the birds wanted more. v96: 3 h from day 14, when the crop holds feed for 3–4 h (Svihus 2010, Sacranie 2017) */
     const val LOWER_GAP_H = 2.0
+    const val LOWER_GAP_GROWN_H = 3.0
+    const val GROWN_DAY = 14
+    fun lowerGapH(day: Int): Double = if (day >= GROWN_DAY) LOWER_GAP_GROWN_H else LOWER_GAP_H
     const val ALARM_GAP_H = 4.0
     const val CUT_DAYS = 3
     const val CUT_MAX = 0.05
@@ -107,10 +111,11 @@ object FeedDecision {
     fun gapH(c: Check?, feedings: Int): Double? = c?.tookH?.let { 24.0 / feedings.coerceIn(1, 8) - it }
 
     enum class Kind { EXACT, LOWER, UPPER }
-    fun kindOf(c: Check?, feedings: Int): Kind? = when {
+    /** [day]: the day the check was made */
+    fun kindOf(c: Check?, feedings: Int, day: Int): Kind? = when {
         c == null -> null
         c.stillFull -> Kind.UPPER
-        else -> gapH(c, feedings)?.let { if (it > LOWER_GAP_H) Kind.LOWER else Kind.EXACT }
+        else -> gapH(c, feedings)?.let { if (it > lowerGapH(day)) Kind.LOWER else Kind.EXACT }
     }
 
     /** a past day: feed poured during it (kg), the birds that ate (mid-day), their weight at its end (g), its check */
@@ -121,7 +126,7 @@ object FeedDecision {
 
     /**
      * One scalar filter over the checked days (prior: as the breeds, SD 0.10; it may drift 1 % a day). A day the pans
-     * stood empty more than 2 h early only says the birds would have eaten more (a lower bound), a day still full only
+     * stood empty too long ([lowerGapH]) only says the birds would have eaten more (a lower bound), a day still full only
      * that they ate less (an upper bound): those move it in that direction only. An entry far off (more than 5 of its SDs)
      * is left out, one 3–5 SDs off counts less.
      */
@@ -129,7 +134,7 @@ object FeedDecision {
         var a = 0.0; var p = 0.10 * 0.10; var used = 0; var last: Int? = null
         for (d in days.sortedBy { it.day }) {
             last?.let { p += 0.0001 * (d.day - it) }; last = d.day
-            val kind = kindOf(d.check, feedings) ?: continue
+            val kind = kindOf(d.check, feedings, d.day) ?: continue
             if (d.pouredKg <= 0 || d.birds <= 0 || d.weightG <= 0) continue
             val ref = FeedReference.at(d.weightG).midG
             if (ref <= 0) continue
@@ -145,7 +150,15 @@ object FeedDecision {
         return Appetite(a, p, used)
     }
 
-    /** the mean °C the house ran above its target over the readings (T + 0.15 × (RH − 60), weighted by the time each covers) */
+    /**
+     * v96: the temperature a broiler in heat takes the air for (°C): the broiler index is 0.85 × dry + 0.15 × wet bulb (Tao and
+     * Xin 2003; De Baets et al. 2026 on 4,314 readings), counted from the same air at 60 % RH. 20 % more humidity is about
+     * 0.5 °C (v93 took 3 °C, the brooding table's, which cut about 4 % of the feed for it).
+     */
+    fun feltC(tC: Double, rhPct: Double?): Double =
+        if (rhPct == null) tC else tC + 0.15 * (Ventilation.wetBulbC(tC, rhPct) - Ventilation.wetBulbC(tC, 60.0))
+
+    /** the mean °C the house ran above its target over the readings ([feltC], weighted by the time each covers) */
     fun heatExcessC(readings: List<Triple<Long, Double, Double?>>, target: (Long) -> Double?): Double? {
         val r = readings.sortedBy { it.first }
         if (r.size < 2) return null
@@ -153,7 +166,7 @@ object FeedDecision {
         for (i in 0 until r.size - 1) {
             val dt = (r[i + 1].first - r[i].first).coerceIn(0, 1800).toDouble()
             val tg = target(r[i].first) ?: continue
-            val eff = r[i].second + 0.15 * ((r[i].third ?: 60.0) - 60.0)
+            val eff = feltC(r[i].second, r[i].third)
             sum += max(0.0, eff - tg) * dt; span += dt
         }
         return if (span >= 3600) sum / span else null
@@ -189,22 +202,22 @@ object FeedDecision {
     /**
      * Today's pour for [birds] (mid-day) growing to [weightNextG] g by the end of the day. [lastPourKg]: the last day's
      * pour entered (null: none yet). [checks]: the last days' checks, oldest first, yesterday last. [carryBags]: what
-     * yesterday's whole bags left over (+) or took ahead (−). [trim]: the farm's own feed trim (1.0 = none).
+     * yesterday's whole bags left over (+) or took ahead (−).
      */
     fun plan(day: Int, birds: Double, weightNextG: Double, appetite: Appetite, heatExcessC: Double?, lastPourKg: Double?,
-             checks: List<Check?>, feedings: Int, bagKg: Double, carryBags: Double = 0.0, trim: Double = 1.0): Plan {
+             checks: List<Check?>, feedings: Int, bagKg: Double, carryBags: Double = 0.0): Plan {
         val ref = FeedReference.at(weightNextG)
         val heatF = if (day >= HEAT_FROM_DAY && heatExcessC != null) (1 - HEAT_PER_C * heatExcessC).coerceIn(0.7, 1.0) else 1.0
-        val needKg = birds * ref.midG * appetite.k * heatF * trim / 1000.0
+        val needKg = birds * ref.midG * appetite.k * heatF / 1000.0
         val sd = sqrt(ref.spread * ref.spread + 0.02 * 0.02 + appetite.p + 0.03 * 0.03)
         val gap = gapH(checks.lastOrNull(), feedings)
         val lastFull = checks.lastOrNull()?.stillFull == true
         val alarm = !lastFull && gap != null && gap > ALARM_GAP_H
-        val raise = when { lastFull || gap == null -> 0.0; gap > ALARM_GAP_H -> 0.10; gap > LOWER_GAP_H -> 0.05; else -> 0.0 }
+        val raise = when { lastFull || gap == null -> 0.0; gap > ALARM_GAP_H -> 0.10; gap > lowerGapH(day - 1) -> 0.05; else -> 0.0 }
         val want = needKg * (1 + min(MARGIN_MAX, 0.67 * sd)) * (1 + raise)
         var pour = want; var limit: String? = null
         if (lastPourKg != null && lastPourKg > 0) {
-            val kinds = checks.map { kindOf(it, feedings) }
+            val kinds = checks.mapIndexed { i, c -> kindOf(c, feedings, day - checks.size + i) }
             val cutOk = kinds.size >= CUT_DAYS && kinds.takeLast(CUT_DAYS).all { it == Kind.UPPER }
             if (pour < lastPourKg) {
                 if (cutOk) { val floor = lastPourKg * (1 - CUT_MAX); if (pour < floor) { pour = floor; limit = "cut" } }
@@ -214,7 +227,7 @@ object FeedDecision {
         val exact = if (bagKg > 0) pour / bagKg else 0.0
         val bags = if (exact <= 0) 0 else max(1, (exact + carryBags.coerceIn(-1.0, 1.0)).roundToInt())
         return Plan(ref, appetite, heatF, needKg, sd, want, raise, alarm, pour, limit, exact, bags,
-            checks.takeLast(CUT_DAYS).map { kindOf(it, feedings) })
+            checks.mapIndexed { i, c -> kindOf(c, feedings, day - checks.size + i) }.takeLast(CUT_DAYS))
     }
 
     /** v93: feed poured to date against what birds eat to reach the weighed weight: green to 1.05, amber to 1.10, red above */

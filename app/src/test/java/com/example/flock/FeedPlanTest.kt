@@ -21,14 +21,14 @@ class FeedPlanTest {
     private val shed = farm.copy(pansPerFeederLine = 112, sensorPansPerLine = 2, lineFillBags = 3.3, feederLineBags = 3, panSpacingFt = 2.5, feederLineGapFt = 9.75)
 
     /**
-     * v93: the day's bags come from the feed decision: [bags] is yesterday's pour, and the farm's feed trim (−30 %) puts the
-     * need below it, so with no feeding check to cut on the plan holds the pour — the pans are then laid out for [bags].
+     * v96: the pans are laid out for [bags], set on the slider for the day.
      */
-    private fun plan(day: Int, bags: Double, bw: Double, live: Int, f: FarmEntity = farm, trim: Double = -30.0): OutputData {
+    private fun plan(day: Int, bags: Double, bw: Double, live: Int, f: FarmEntity = farm): OutputData {
         val e = DailyDataEntity(spreadsheetId = "t", flockId = "f", dayNumber = day, date = "2026-09-30", liveBirds = live,
             avgWeight = bw, sampleEntered = true, weightAge = day.toDouble(), totalFeedKg = bags * 50.0, feedPerBird = bags * 50_000.0 / live,
             feedBagsUsed = bags, occupiedFt2 = 299.0 * 39.0, lightHours = 18.0, tempIdeal = 28.0, rhIdeal = 60.0)
-        return OutputData(flock, f.copy(feedTrimPct = trim), e, listOf(e), emptyList(), null, emptyList(), false)
+        return OutputData(flock, f, e, listOf(e), emptyList(), null, emptyList(), false,
+            feedChoice = com.example.flock.ui.screens.FeedChoice(bags = bags, bagsDay = day))
     }
 
     @Test fun day11FifteenBagsFarmPlan() {
@@ -56,7 +56,7 @@ class FeedPlanTest {
 
     @Test fun bigBirdsAllPansOn() {
         val d = plan(32, 44.0, 2100.0, 15000)
-        assertEquals(d.needBags, d.planBags, 1e-9)
+        assertEquals(d.dayBags, d.planBags, 1e-9)
         assertTrue(d.planBags in 44.0..45.0)
         assertEquals(2, d.feedings)
         assertEquals("All on", d.feedPattern.label)
@@ -65,7 +65,7 @@ class FeedPlanTest {
 
     @Test fun exampleShedSixteenBags() {
         // 16 bags, 4 lines; v82: 3 feedings (what day 11 wants) of 5.33 → 1.33 bags a line, the most safe pans that reaches
-        val d = plan(11, 16.0, 360.0, 15300, shed, trim = -20.0)   // the trim moves the age's limits too: −30 % would cap 16 bags
+        val d = plan(11, 16.0, 360.0, 15300, shed)
         assertEquals(16.0, d.dayBags, 1e-9)
         assertEquals(285.0, d.lineLenFt, 1e-9)               // (112 + 2) × 2.5 ft
         assertEquals(2, d.feedings)   // v83: the plan's pick opens the most pans
@@ -85,12 +85,12 @@ class FeedPlanTest {
             "${"%.1f".format(d.birdsPerPan)} birds, ${"%.1f".format(d.feedPattern.cellFt2)} ft2 ${"%.1f".format(d.feedPattern.cellBirds)} cell birds, ${"%.2f".format(d.feedPattern.travelM)} m; 3x: ${three.pattern.label} ${three.pattern.openPerLine}")
     }
 
-    /** v76: one number for the day's bags — the bags needed, inside what birds of the age eat — and the feedings share it. */
+    /** v76: one number for the day's bags, and the feedings share it (v96: the farm's own number as it is). */
     @Test fun theDaysBagsAreTheBagsNeeded() {
         for (need in listOf(9.2, 12.0, 15.01, 18.28, 23.7, 31.5, 44.0)) {
             val d = plan(15, need, 600.0, 15200, shed)
-            assertEquals(d.needBags, d.dayBags, 1e-9)
-            assertTrue(d.dayBags >= d.ageFeedMinBags - 1e-9 && d.dayBags <= d.ageFeedMaxBags + 1e-9)
+            assertEquals(need, d.dayBags, 1e-9)
+            assertTrue(d.needBags >= d.ageFeedMinBags - 1e-9 && d.needBags <= d.ageFeedMaxBags + 1e-9)
             d.feedOptions.forEach { o ->
                 assertEquals(d.dayBags, o.bagsPerFeeding * o.feedings, 1e-9)
                 if (o.safe) assertTrue("series filled to the end of the line", o.pattern.openPerLine <= o.canFill * 1.03 + 1e-9)

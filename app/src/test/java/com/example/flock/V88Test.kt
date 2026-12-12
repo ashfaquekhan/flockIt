@@ -27,24 +27,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** v88: the feed trim is − / + / Save on the Feed card; the probes are set in their own section, not by touching the map. */
+/** v88: the probes are set in their own section, not by touching the map. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class V88Test {
     @get:Rule val rule = createComposeRule()
-
-    @Config(qualifiers = "w360dp-h900dp-xhdpi") @Test fun feedTrimStepsAndSaves() {
-        var saved: Double? = null
-        rule.setContent { MyApplicationTheme { Column(Modifier.background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedTrimRow(0.0) { saved = it } } } }
-        rule.onNodeWithTag("feed_trim_save", useUnmergedTree = true).performClick()
-        assertEquals(null, saved)                               // nothing changed: Save does nothing
-        repeat(3) { rule.onNodeWithTag("feed_trim_minus", useUnmergedTree = true).performClick() }
-        rule.onNodeWithTag("feed_trim_value", useUnmergedTree = true).assertTextEquals("-3 %")
-        rule.onNodeWithTag("feed_trim_save", useUnmergedTree = true).performClick()
-        assertEquals(-3.0, saved!!, 0.0)
-    }
 
     @Test fun sensorsList() {
         // the v86 form reads as temperature; humidity has its own letter

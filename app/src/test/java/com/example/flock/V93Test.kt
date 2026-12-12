@@ -37,9 +37,9 @@ class V93Test {
         assertEquals(3.0, Check.of("22:00", "01:00")!!.tookH!!, 1e-9)
         assertTrue(Check.of("07:00", "none")!!.stillFull)
         // 3 feedings → 8 h apart: eaten in 4.5 h leaves 3.5 h empty (lower bound); in 7 h, 1 h (exact)
-        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "11:30"), 3))
-        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "14:00"), 3))
-        assertEquals(Kind.UPPER, FeedDecision.kindOf(Check.of("07:00", "none"), 3))
+        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "11:30"), 3, 9))
+        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "14:00"), 3, 9))
+        assertEquals(Kind.UPPER, FeedDecision.kindOf(Check.of("07:00", "none"), 3, 9))
     }
 
     @Test fun sheetClock() {

@@ -356,15 +356,19 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC)
 }
 
+/** v96: the day with [bags] given instead of the plan's: the feedings, the lines and the pans for them. */
+fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.farm, d.e, d.rows, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn,
+    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC)
+
 /**
  * Feed and floor: the first and last barricade (set here, from this day on), how many feedings, the whole house with
  * every pan as the plan opens it — then the bags, the grams a bird, yesterday's gain and today's from the curve, the
  * pans, the barricades, the walk to feed and the rest of the feed numbers. The plan follows the barricades: no modes.
  */
 @Composable
-fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
+fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
-                onEven: ((Boolean) -> Unit)? = null, onFeedTrim: ((Double) -> Unit)? = null,
+                onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null,
                 onFeedCheck: ((String?, String?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
@@ -373,7 +377,12 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
     val curSideFrom = d0.sideStartFt; val curSideTo = d0.sideEndFt
     // [first, last, near side, far side], ft
     var pending by remember(d0.day, curFrom, curTo, curSideFrom, curSideTo) { mutableStateOf<List<Double>?>(null) }
-    val d = remember(d0, pending) { pending?.let { withBarricades(d0, it[0], it[1], it[2], it[3]) } ?: d0 }
+    // v96: the bags under the finger: shown at once, until the page has them
+    var bagsNow by remember(d0.day, d0.bagsPicked) { mutableStateOf<Double?>(null) }
+    val dBags = remember(d0, bagsNow) { bagsNow?.takeIf { abs(it - d0.dayBags) > 1e-6 }?.let { withBags(d0, it) } ?: d0 }
+    val d = remember(dBags, pending) { pending?.let { withBarricades(dBags, it[0], it[1], it[2], it[3]) } ?: dBags }
+    // the plan's own pick moves with the bags; the farm's stays
+    val pick = if (dBags === d0) pick0 else d.pickedOption
     val o = d.feedOptions[pick.coerceIn(0, d.feedOptions.size - 1)]
     val pat = d.patternFor(pick)
     val from = d.penStartFt
@@ -410,7 +419,7 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
             refs = listOf((if (pat.birdsPerPan < 1e6) Fmt.n(pat.birdsPerPan, 1) else "—") + (if (o.manual && d.traysOnFloor > 0) " per pan or tray" else " per pan") to kindColor(PR),
                 "ideal " + SpacePlan.AIM_BIRDS_PER_PAN.roundToInt() to kindColor(I), "max " + d.birdsPerPanMax.roundToInt() to kindColor(MX)),
             sub = "${pat.openPerLine} open per line", subKind = PR, actual = pat.birdsPerPan.takeIf { it < 1e6 },
-            min = SpacePlan.FEW_BIRDS_PER_PAN, max = d.birdsPerPanMax, band = SpacePlan.FEW_BIRDS_PER_PAN to SpacePlan.AIM_BIRDS_PER_PAN * 1.4, tag = "tile_pans"))
+            min = SpacePlan.FEW_BIRDS_PER_PAN, max = d.birdsPerPanMax, band = SpacePlan.FEW_BIRDS_PER_PAN to SpacePlan.AIM_BIRDS_PER_PAN, tag = "tile_pans"))
         add(PLine("Barricades", vt(barText, if (isSet) P else PR), if (barText == "none") "" else "ft", null,
             refs = listOf("ideal $idealText" to kindColor(I)), sub = if (pending != null) "not set yet" else if (isSet) "as set" else "brooding plan", tag = "tile_barricades"))
         add(PLine("Walk to feed", v(U.ft(walk), 1, PR), "ft", rangeTrend(walk, null, lim.maxM),
@@ -466,26 +475,23 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
                 (d.autoWhyNot(opt) ?: opt.pattern.label.lowercase())) })
         if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
             { onEven(it == "even") }, "pans_style")
-        // v78: the day's bags as every other number: the value, company, ideal, the age's min and max, its point on the bar
-        // v93: the pour from the feed decision — the need at the flock's weight, the whole bags, why it holds
-        val fp = d.feedPlan
-        ParamLine(PLine("Bags to use", v(d.dayBags, 1, PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), d.comBags, d.idealBags, 1, Better.CLOSER,
-            refs = listOfNotNull("need " + Fmt.n(fp.needKg / d.bagKg, 1) to kindColor(PR),
-                "com " + (d.comBags?.let { Fmt.n(it, 1) } ?: "NA") to kindColor(C), "ideal " + Fmt.n(d.idealBags, 1) to kindColor(I),
-                "min " + Fmt.n(d.ageFeedMinBags, 1) to kindColor(MN), "max " + Fmt.n(d.ageFeedMaxBags, 1) to kindColor(MX),
-                d.farm.feedTrimPct.takeIf { it != 0.0 }?.let { "trim " + Fmt.signed(it, 1) + " %" to GOAL_COLOR }),
-            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg" +
-                (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
-                (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else ""),
-            subKind = PR, actual = d.dayBags, min = d.ageFeedMinBags, max = d.ageFeedMaxBags, tag = "feed_conclusion"))
+        // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
+        // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
+        val fp = d.feedPlan; val picked = d.bagsPicked != null
+        ParamLine(PLine("Bags to use", v(d.dayBags, 1, if (picked) P else PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
+            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird" +
+                (if (picked) "" else (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
+                    (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else "")),
+            subKind = if (picked) P else PR, tag = "feed_conclusion"))
+        if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
+            onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         // v95: the sign is back (lost in v83): the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
+        FeedPourTable(d, o, pat)
         // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
         if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, nowHHmm = {
             java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })
                 .let { String.format("%02d:%02d", it.hour, it.minute) } })
-        // v88: the feed trim: − / + a percent at a time, kept until changed
-        if (onFeedTrim != null) FeedTrimRow(d.farm.feedTrimPct, onFeedTrim)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -528,7 +534,6 @@ fun FeedSection(d0: OutputData, pick: Int, onPick: (Int) -> Unit, needs: com.exa
                 }
             }
         }
-        FeedPourTable(d, o, pat)
         // v94: the "Feedings and pans" chart was taken off (the user asked)
         LineList(lines)
     }
@@ -1052,25 +1057,55 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
     }
 }
 
-/** v88: the feed trim in percent: − and + move it by 1 %, Save keeps it (−30 … +30) until it is changed again. */
+/** v96: one point on the bags slider: min, ideal, com, predicted or max, and its bags. */
+data class BagMark(val name: String, val bags: Double, val color: Color, val plan: Boolean = false)
+
+fun bagMarksOf(d: OutputData): List<BagMark> {
+    val mid = listOfNotNull(BagMark("ideal", d.idealBags, kindColor(I)), d.comBags?.let { BagMark("com", it, kindColor(C)) },
+        BagMark("predicted", d.needBags, kindColor(PR), plan = true)).filter { it.bags > 0 }.sortedBy { it.bags }
+    return listOf(BagMark("min", d.ageFeedMinBags, kindColor(MN))) + mid + BagMark("max", d.ageFeedMaxBags, kindColor(MX))
+}
+
+/**
+ * v96: the day's bags on a slider from min to max, the ideal, the company's and the predicted marked on it. Drag to any half
+ * bag, or tap a name for exactly its number. [onMove] while the finger moves, [onSet] when it lets go (null: the predicted).
+ */
 @Composable
-fun FeedTrimRow(saved: Double, onSave: (Double) -> Unit) {
-    var pct by remember(saved) { mutableStateOf(Math.round(saved).toInt()) }
-    val changed = pct.toDouble() != saved
-    @Composable fun key(t: String, tag: String, on: () -> Unit) =
-        Text(t, style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center,
-            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable(onClick = on)
-                .padding(horizontal = 16.dp, vertical = 2.dp).testTag(tag))
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("feed_trim_row"), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Feed trim", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
-        key("−", "feed_trim_minus") { pct = (pct - 1).coerceAtLeast(-30) }
-        Text((if (pct > 0) "+" else "") + pct + " %", style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
-            color = if (pct == 0) Color.White else GOAL_COLOR, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp).testTag("feed_trim_value"))
-        key("+", "feed_trim_plus") { pct = (pct + 1).coerceAtMost(30) }
-        Text("Save", style = MaterialTheme.typography.labelLarge, color = if (changed) Color.Black else Color.White.copy(alpha = 0.4f),
-            modifier = Modifier.background(if (changed) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                .border(1.dp, Color.White.copy(alpha = if (changed) 1f else 0.3f), RoundedCornerShape(10.dp))
-                .clickable(enabled = changed) { onSave(pct.toDouble()) }.padding(horizontal = 12.dp, vertical = 6.dp).testTag("feed_trim_save"))
+fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Double) -> Unit, onSet: (Double?) -> Unit) {
+    val lo = marks.minOf { it.bags }; val hi = marks.maxOf { it.bags }
+    if (hi - lo < 0.1) return
+    val moveNow by androidx.compose.runtime.rememberUpdatedState(onMove)
+    val setNow by androidx.compose.runtime.rememberUpdatedState(onSet)
+    val accent = kindColor(if (picked) P else PR)
+    Column(Modifier.fillMaxWidth().testTag("bags_slider_box")) {
+        Canvas(Modifier.fillMaxWidth().height(48.dp).testTag("bags_slider")
+            .pointerInput(lo, hi) {
+                val pad = 14.dp.toPx()
+                fun at(x: Float): Double = (Math.round((lo + ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)) * 2) / 2.0).coerceIn(lo, hi)
+                var last = lo
+                detectHorizontalDragGestures(onDragStart = { o -> last = at(o.x); moveNow(last) }, onDragEnd = { setNow(last) }, onDragCancel = { setNow(last) }) { ch, _ ->
+                    ch.consume(); last = at(ch.position.x); moveNow(last) }
+            }
+            .pointerInput(lo, hi) {
+                val pad = 14.dp.toPx()
+                detectTapGestures { o -> setNow((Math.round((lo + ((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)) * 2) / 2.0).coerceIn(lo, hi)) }
+            }) {
+            val pad = 14.dp.toPx(); val w = size.width - 2 * pad; val y = size.height / 2
+            fun x(v: Double) = pad + ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * w
+            drawLine(Color.White.copy(alpha = 0.3f), Offset(pad, y), Offset(pad + w, y), 3.dp.toPx())
+            drawLine(accent, Offset(pad, y), Offset(x(bags), y), 3.dp.toPx())
+            marks.forEach { m -> drawLine(m.color, Offset(x(m.bags), y - 11.dp.toPx()), Offset(x(m.bags), y + 11.dp.toPx()), 3.dp.toPx()) }
+            drawCircle(Color.White, 11.dp.toPx(), Offset(x(bags), y)); drawCircle(accent, 6.dp.toPx(), Offset(x(bags), y))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            marks.forEach { m ->
+                val on = if (m.plan) !picked else picked && abs(m.bags - bags) < 0.005
+                Column(Modifier.weight(if (m.plan) 1.35f else 1f).border(1.dp, m.color.copy(alpha = if (on) 1f else 0f), RoundedCornerShape(8.dp))
+                    .clickable { onSet(if (m.plan) null else m.bags) }.padding(vertical = 4.dp).testTag("bags_" + m.name), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(m.name, style = MaterialTheme.typography.labelMedium, color = m.color, maxLines = 1, softWrap = false)
+                    Text(Fmt.n(m.bags, 1), style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.example.ui.theme.NumberFont), color = m.color, maxLines = 1, softWrap = false)
+                }
+            }
+        }
     }
 }

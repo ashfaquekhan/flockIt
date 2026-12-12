@@ -87,9 +87,9 @@ class V86Test {
         assertEquals(200.0 + 300.0 * 3 / 7, Goals.weightAt(g, 10)!!, 1e-9)
         assertEquals(1.1, Goals.cfcrAt(g, 30)!!, 1e-9)
         assertEquals(g, Goals.parse(Goals.encode(g)))
-        // the feed trim moves the day's feed; the growth trim makes the weight goal
+        // the growth trim makes the weight goal; an old feed trim no longer moves the feed (v96)
         val base = at(20); val trimmed = at(20, KgfFlock.farm.copy(feedTrimPct = 10.0, growthTrimPct = -5.0))
-        assertEquals(base.giveKg * 1.1, trimmed.giveKg, 1e-6)
+        assertEquals(base.giveKg, trimmed.giveKg, 1e-6)
         assertEquals(base.bwCom!! * 0.95, trimmed.goalWeight!!, 1e-6)
         assertEquals(null, base.goalWeight)
     }

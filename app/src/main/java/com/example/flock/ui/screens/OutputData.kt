@@ -60,7 +60,9 @@ data class VentScenario(
 )
 
 /** v83: how the farm feeds — by hand or the auto feeder, how many times a day, even pans only (null: the plan's own pick) */
-data class FeedChoice(val hand: Boolean? = null, val times: Int? = null, val even: Boolean = false)
+data class FeedChoice(val hand: Boolean? = null, val times: Int? = null, val even: Boolean = false,
+    /** v96: the bags the farm gives on day [bagsDay], set on the slider (null: the plan's); no other day is touched */
+    val bags: Double? = null, val bagsDay: Int = -1)
 
 /**
  * Every number the Output tab shows, worked out once for the selected day, plus the alerts for
@@ -221,8 +223,6 @@ class OutputData(
     val goalWeight: Double? = com.example.flock.domain.Goals.weightAt(goalPts, day)
         ?: bwCom?.takeIf { farm.growthTrimPct != 0.0 }?.let { it * (1 + farm.growthTrimPct / 100.0) }
     val goalCfcr: Double? = com.example.flock.domain.Goals.cfcrAt(goalPts, day)
-    /** v86: the feed trim, on the day's feed (shown on the bags line) */
-    val feedTrimF: Double = 1 + farm.feedTrimPct.coerceIn(-30.0, 30.0) / 100.0
     val cfcrIdeal = PhysiologicalEngine.computeCorrectedFcr(bwIdeal / 1000.0, fcrIdeal)
     /** EPEF on the average of every bird produced (lifted ones too) once birds are lifted, else the flock's weight. */
     val epef: Double? get() = com.example.flock.data.FlockCalc.epef(day, e.livability, mass?.cumBwKg ?: (bw / 1000.0), e.fcr)
@@ -374,9 +374,9 @@ class OutputData(
     val heatFeedF: Double? get() = env?.feedFactor
     val heatFeedPerBird: Double? get() = env?.let { e.feedPerBird * it.feedFactor }
     val heatFeedHouseC: Double? get() = env?.hottest?.air?.tempC
-    val giveKg = e.totalFeedKg * envFeedF * feedTrimF
+    val giveKg = e.totalFeedKg * envFeedF
     val giveBags = giveKg / bagKg
-    val givePerBird = e.feedPerBird * envFeedF * feedTrimF
+    val givePerBird = e.feedPerBird * envFeedF
     /** What the birds eat during this day: the chart's next row (see [chartDay]). */
     val comPerBird: Double? = CompanyStandard.feedPerDay(chartDay)
     val idealPerBird = PhysiologicalEngine.dailyFeedFromDay((day + 1).toDouble(), breed)
@@ -610,7 +610,7 @@ class OutputData(
     val weightNextG: Double get() = bw * com.example.flock.domain.FeedReference.rossWeight(day + 1.0) / com.example.flock.domain.FeedReference.rossWeight(day.toDouble()).coerceAtLeast(1.0)
     val feedPlan: com.example.flock.domain.FeedDecision.Plan by lazy {
         com.example.flock.domain.FeedDecision.plan(day, (live - mortToday / 2.0).coerceAtLeast(0.0), weightNextG, appetite, houseHeatC, lastPourKg,
-            (day - 3 until day).map { checkOf(byDay[it]) }, checkFeedings, bagKg, trim = feedTrimF)
+            (day - 3 until day).map { checkOf(byDay[it]) }, checkFeedings, bagKg)
     }
     /** v93: today's pour — the feed decision; the age's span (Ross × 0.85–1.6) stays the outer bound */
     val needBags: Double by lazy {
@@ -630,7 +630,9 @@ class OutputData(
     val waterLowY: Boolean get() = com.example.flock.domain.FeedDecision.waterLow(waterRatioY,
         (day - 5 until day).mapNotNull { dd -> byDay[dd]?.let { r -> com.example.flock.domain.FeedDecision.waterRatio(r.waterMeterL, usedKg(r)) } })
     /** v76: the day's bags are the bags needed ([needBags]) — one number for the pour, the feedings, the lines and the pans. */
-    val dayBags: Double get() = needBags
+    // v96: or the bags the farm set on the slider for this day: the feedings, lines, pans and times follow them
+    val bagsPicked: Double? get() = feedChoice.bags?.takeIf { feedChoice.bagsDay == day && it > 0 }
+    val dayBags: Double get() = bagsPicked ?: needBags
 
     // ------------------------------- lifting: where the flock's meat is -------------------------------
     /** The meat balance for every day: lifted, live, dead; FCR on what was produced; both cFCRs. */
@@ -804,7 +806,7 @@ class OutputData(
             ?: feedOptions.indexOfFirst { it.manual == hand }.takeIf { it >= 0 } ?: recommendedOption
     }
     /** the option the farm feeds by (v83: the farm's pick) */
-    fun choiceOf(i: Int): FeedChoice = feedOptions[i.coerceIn(0, feedOptions.size - 1)].let { FeedChoice(it.manual, it.feedings, feedChoice.even) }
+    fun choiceOf(i: Int): FeedChoice = feedOptions[i.coerceIn(0, feedOptions.size - 1)].let { feedChoice.copy(hand = it.manual, times = it.feedings) }
     val chosen: FeedOption = feedOptions[pickedOption]
 
     /**
@@ -843,8 +845,8 @@ class OutputData(
      * 0.85–1.20 × (the company's chart runs up to about 1.2 × the breed). The bags to use stay inside it.
      */
     val ageFeedSpan: Pair<Double, Double> get() = when { day <= 7 -> 1.0 to 1.6; day <= 21 -> 0.85 to 1.25; else -> 0.85 to 1.20 }
-    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF * feedTrimF   // v86: the trim moves the limits too
-    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF * feedTrimF
+    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF
+    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF
     val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
     val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0

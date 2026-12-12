@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v96 — 2026-12-12 · Your own bags on a slider, with the pans for them; four rules from the biology review · no DB change · no sheet change
+- **Bags to use is a slider** from the age's min to max with ideal, com and predicted marked on it. Drag to any half bag, or tap
+  a name for exactly its number. The bags a feeding and a line, the pans on and off, the birds a pan and the times sit right
+  under it and follow the finger. What is set is kept for that day on the phone; the next day starts at the predicted.
+  Auto / By hand, the feedings and Spread / Even stay as picked.
+- **Feed trim − / + / Save is gone.** A trim saved earlier no longer changes anything (the column stays in the database and the sheet).
+- **Birds a pan** over the pan drawing: blue to the ideal 45, white to the limit of 65, red over it.
+- **Humidity in the heat rule (from day 21):** the broiler index, 0.85 × air + 0.15 × wet bulb (Tao and Xin 2003, De Baets 2026),
+  instead of 0.15 °C a percent. 80 % humidity at the set temperature takes off under 1 % of the feed, not 4 %.
+- **Light:** 18 h until 3 days before lifting, then 23 h. It rose over the last week.
+- **Pans empty:** from day 14 the +5 % comes after 3 h, not 2 h. The 4 h alarm is unchanged.
+
 ## v95 — 2026-12-12 · The bags rise with the birds, ideal curves on the breeders' tables, no crowded pan, the by-hand sign · no DB change · no sheet change
 - **Bags stuck at 14 (the running batch, day 11; the birds needed about 15.5):** the v93 rule "no rise while the feed to
   date is over 1.05 × the weight's" is gone. Feed given in past days never holds today's; "Feed for weight" only warns, and

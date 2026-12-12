@@ -47,6 +47,10 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
     Column(Modifier.fillMaxWidth().testTag("feed_pans")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Pans", style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+            // v96: birds a pan: blue to the ideal 45, white to the limit, red over it
+            if (pat.birdsPerPan < 1e6) Text(Fmt.i(pat.birdsPerPan.roundToInt()) + " a pan", style = num, maxLines = 1, softWrap = false, modifier = Modifier.weight(1.2f).testTag("birds_a_pan"),
+                color = when { pat.birdsPerPan <= com.example.flock.domain.SpacePlan.AIM_BIRDS_PER_PAN -> kindColor(ValueKind.IDEAL)
+                    com.example.flock.domain.PanSpace.crowded(pat.birdsPerPan, d.bw) -> kindColor(ValueKind.MAX); else -> Color.White })
             Text(pat.label.lowercase(), style = num, color = pr, maxLines = 1, softWrap = false)
         }
         val repeat = max(1, pat.on + pat.off)
