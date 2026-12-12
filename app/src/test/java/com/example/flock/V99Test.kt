@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -109,6 +110,10 @@ class V99Test {
             com.example.flock.ui.screens.FeedSection(shown, shown.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBags = {}, onTimes = { set = it; shown = at(11, c = FeedChoice(at = it)) })
         } } }
         rule.mainClock.advanceTimeBy(500)
+        // v100: the recommended plan's pans, the whole house, on its chip and under the drawing
+        val pans = d.pickedOption.let { d.feedOptions[it].pattern.openPerLine } * d.feederLines
+        assertTrue(pans > 0); rule.onNodeWithTag("pans_on", useUnmergedTree = true).assertTextEquals("$pans pans on")
+        rule.onNodeWithText("★ $pans pans", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertDoesNotExist()
         // the second pin from 14:15 to the evening
         rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { val x0 = 26f * density; val w = width - x0 - 6f * density

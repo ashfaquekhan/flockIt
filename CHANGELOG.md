@@ -8,6 +8,9 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v100 — 2026-12-12 · The number of pans on the feeding plan · no DB change · no sheet change
+- **Pans on, the whole house:** on each feeding choice (★ 320 pans; it said only "5 of 7 on") and under the pans drawing, beside the pans on a line.
+
 ## v99 — 2026-12-12 · Slide the feeding times, long gaps marked; the company chart by its own day · no DB change · no sheet change
 - **Feeding times are pins** on the day plan: slide them in 15 min steps (in the light, an hour apart at least). They are kept for
   every day on the phone while as many feedings are picked; ★ with the plan's times takes them back.

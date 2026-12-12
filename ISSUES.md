@@ -175,6 +175,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v100 | The recommended feeding plan did not say how many pans | Only the pattern (5 of 7 on) and one line's pans were shown | Pans on in the whole house on the choice and under the drawing |
 | v81 | Pans were taken to hold more than they do when the tube was not entered | An unentered tube counted as empty, so the line's whole fill was shared over its pans | Unentered tube worked out from the line's length; a pan holds the line's fill less the tube |
 | v82 | Day 4 showed 3 on · 2 off and 2 feedings | Nine series only, shut pans together, the pick by how well the pour matched a series, the walk 2 m for every age | Shut pans spread, 24 shares, the walk by age, the pick by the age's feedings then the most pans; auto and by hand both offered |
 | v81 | The tube fill was taken off every feeding (O137) | The pour per feeding paid for the tube each time | The tube stays full between feedings: its fill is poured once |

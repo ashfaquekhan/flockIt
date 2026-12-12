@@ -731,6 +731,8 @@ class OutputData(
         /** v78: too few bags for this many feedings by the feeder lines: poured by hand into the most pans it fills */
         val manual: Boolean = false
     ) {
+        /** v100: the pans on in the whole house, over [lines] feeder lines */
+        fun pansOn(lines: Int) = pattern.openPerLine * lines
         /** Share of the open pans the pour fills (100 % = feed reaches the last open pan). */
         val fillPct get() = if (pattern.openPerLine > 0) min(100.0, canFill / pattern.openPerLine * 100) else 0.0
         /** Share of the pour that lands in the open pans at once; the rest waits in the hopper. */

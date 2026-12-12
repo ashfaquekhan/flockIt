@@ -472,7 +472,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         val times = d.feedOptions.withIndex().filter { it.value.manual == o.manual }
         PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
             "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") +
-                (d.autoWhyNot(opt) ?: opt.pattern.label.lowercase())) })
+                (d.autoWhyNot(opt) ?: ((if (opt.manual) "max " else "") + opt.pansOn(d.feederLines) + " pans"))) })
         if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
             { onEven(it == "even") }, "pans_style")
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is

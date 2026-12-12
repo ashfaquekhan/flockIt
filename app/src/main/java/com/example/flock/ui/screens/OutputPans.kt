@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -101,7 +102,11 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text((if (o.manual) "max " else "") + pat.openPerLine + " on a line", style = num, color = pr, modifier = Modifier.weight(1f))
+            // v100: the pans on in the whole house, then on one line
+            Text((if (o.manual) "max " else "") + o.pansOn(d.feederLines) + " pans on", style = num, color = pr, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).testTag("pans_on"))
+            Text(pat.openPerLine.toString() + " on a line", style = num, color = pr, maxLines = 1, softWrap = false)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(d.pansInArea.toString() + " pans in " + ft(d.penStartFt) + "–" + ft(d.barricadeFtNow) + " ft", style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
                 color = dim, maxLines = 1, softWrap = false)
         }
