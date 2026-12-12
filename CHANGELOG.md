@@ -8,6 +8,13 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v104 — 2026-12-13 · Commercial feed on its right day again · no DB change · no sheet change
+- **Commercial feed:** day 12 shows the chart's 75 g, 19.8 bags (v99 to v103: 66 g, 17.4). The chart's day N is a bird after N days of
+  feed, and the arrival day is its day 1: 13 g eaten and 50 g at its end, and the farm's chicks weighed 54 g one day after they came.
+  Yesterday's feed, the company's total feed, the feed chart, the own curve and the sheet's reports move with it; the company's total
+  feed now adds up to the one its FCR is made from (466 g on day 12).
+- Commercial weight, FCR, cFCR and deaths keep the day's own row: they are read in the morning. The recommended bags do not use the chart.
+
 ## v103 — 2026-12-12 · How long the feed lasted, in words · no DB change · no sheet change
 - **"lasted 7 h 20 m"** under Empty and in its dialog, "in 4 h 30 m" for the next feeding. Written as 7:20 h (and 19:20 h for the wrong
   entry) it was read as the time of the next feeding.

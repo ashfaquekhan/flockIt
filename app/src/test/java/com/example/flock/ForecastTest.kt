@@ -44,10 +44,12 @@ class ForecastTest {
         assertEquals(CompanyStandard.bw(70)!!, CompanyStandard.bw(99)!!, 1e-9)      // clamped at the last day
     }
 
-    @Test fun flockDayReadsTheChartsOwnDay() {
-        // v99: flock day N is the chart's row N; the feed entered on a day is the day before's
-        assertEquals(listOf(1, 1, 12), listOf(0, 1, 12).map { CompanyStandard.duringDay(it) })
-        assertEquals(66.0, CompanyStandard.feedPerDay(CompanyStandard.duringDay(12))!!, 0.0); assertEquals(66.0, CompanyStandard.feedEntered(13)!!, 0.0)
+    @Test fun theChartsDayOneIsTheArrivalDay() {
+        // v104: eaten during flock day N = row N + 1; what is entered on its morning (feed of the day before, deaths) = row N
+        assertEquals(listOf(1, 2, 13), listOf(0, 1, 12).map { CompanyStandard.duringDay(it) })
+        assertEquals(listOf(1, 1, 12), listOf(0, 1, 12).map { CompanyStandard.deathRow(it) })
+        for (n in 1..55) assertEquals(CompanyStandard.cumFeed(n)!!, (1..n).sumOf { CompanyStandard.feedEntered(it)!! }, 0.0)   // the feed to date that goes with the weight
+        assertEquals(75.0, CompanyStandard.feedPerDay(CompanyStandard.duringDay(12))!!, 0.0); assertEquals(75.0, CompanyStandard.feedEntered(13)!!, 0.0)
         // a chick at placement eats the chart's day-1 ration; a bird at the chart's day-11 weight eats day 12's
         assertEquals(13.0, CompanyStandard.feedForWeight(40.0), 1e-9)
         assertEquals(17.0, CompanyStandard.feedForWeight(50.0), 1e-9)

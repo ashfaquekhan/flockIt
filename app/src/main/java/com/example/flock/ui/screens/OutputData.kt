@@ -95,7 +95,7 @@ class OutputData(
     val day = e.dayNumber
     val breed = flock?.breed ?: "Ross308"
     val harvestAge = flock?.harvestAge ?: 42
-    /** The company chart's day for this flock day (v99: its own number; the placement day takes row 1). */
+    /** The chart's row for what is eaten during this flock day: the next one (v104, see [CompanyStandard.duringDay]). */
     val chartDay = CompanyStandard.duringDay(day)
     /** Weight-derived numbers: Present when a sample was entered today, else Projected. */
     val vk = if (e.projected) ValueKind.PREDICTED else ValueKind.PRESENT
@@ -143,8 +143,8 @@ class OutputData(
     /** Today's deaths as a share of the birds the day began with (v59: not of the birds left after a lifting): unknown (—) until entered. */
     val mortTodayPct: Double? = if ((mortEntered || !open) && startLive > 0) mortToday * 100.0 / startLive else null
     val mortTDPct: Double? = if (placed > 0) mortTD * 100.0 / entryBirds else e.cumMortPct
-    val comDailyPct = CompanyStandard.dailyMortPct(chartDay)
-    val comCumPct = CompanyStandard.cumMortPct(chartDay)
+    val comDailyPct = CompanyStandard.dailyMortPct(CompanyStandard.deathRow(day))
+    val comCumPct = CompanyStandard.cumMortPct(CompanyStandard.deathRow(day))
     val comMortBirdsToday = comDailyPct * startLive / 100.0
     /** Industry benchmark mortality (shown as the Ideal). */
     val ceilingPct = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_MAXMORT_BY_AGE, day.toDouble())
@@ -386,11 +386,11 @@ class OutputData(
     val giveKg = e.totalFeedKg * envFeedF
     val giveBags = giveKg / bagKg
     val givePerBird = e.feedPerBird * envFeedF
-    /** What the company's birds eat on this day: the chart's row of the day (see [chartDay]). */
+    /** What the company's birds eat on this day: the chart's next row (see [chartDay]). */
     val comPerBird: Double? = CompanyStandard.feedPerDay(chartDay)
     val idealPerBird = PhysiologicalEngine.dailyFeedFromDay((day + 1).toDouble(), breed)
     val phase = CompanyStandard.feedPhase(chartDay)
-    val nextPhaseDay: Int? = (day + 1..CompanyStandard.MAX_DAY).firstOrNull { CompanyStandard.feedPhase(it) != phase }
+    val nextPhaseDay: Int? = (day + 1..CompanyStandard.MAX_DAY).firstOrNull { CompanyStandard.feedPhase(CompanyStandard.duringDay(it)) != phase }
 
     /** Feed logged today = what the birds ate yesterday. */
     val usedBagsToday = usedByType(e).values.sum()
@@ -1169,7 +1169,7 @@ class OutputData(
     val daysAheadIdeal: Double = PhysiologicalEngine.weightAgeFromBW(bw, breed) - day
     val firstWeekMortCom = CompanyStandard.cumMortPct(7)
     val firstWeekMortIdeal = PhysiologicalEngine.interpolate(PhysiologicalEngine.CURVE_MAXMORT_BY_AGE, 7.0)
-    val mort7Com: Double = (max(0, day - 6)..day).sumOf { CompanyStandard.dailyMortPct(CompanyStandard.duringDay(it)) }
+    val mort7Com: Double = (max(0, day - 6)..day).sumOf { CompanyStandard.dailyMortPct(CompanyStandard.deathRow(it)) }
 
     // ------------------------------- forecasts -------------------------------
     /** The weight the flock is grown to (flock setting). */

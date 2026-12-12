@@ -103,13 +103,17 @@ object CompanyStandard {
     }
 
     /**
-     * WHICH CHART DAY IS WHICH FLOCK DAY (v99, as the farm reads the chart): flock day N is the chart's row N, for the feed, the
-     * deaths, the weight and the FCR alike (day 12: 66 g, 434 g, 1.07). The placement day (0) takes row 1. From v41 to v98 the feed
-     * and the deaths of day N were row N + 1 (day 12: 75 g).
+     * WHICH CHART DAY IS WHICH FLOCK DAY (v104, confirmed by the farm). Row N is a bird after N days of feed: its total feed already
+     * holds row N's own ration (13 g and 50 g on row 1; the farm's chicks weighed 54 and 67 g one day after they came). So:
+     *  - on the MORNING of flock day N: the weight, the FCR, the feed to date, the feed entered (eaten the day before) and the
+     *    deaths counted that morning are row N → [bw], [feedEntered], [deathRow];
+     *  - the feed eaten DURING flock day N is row N + 1 → [duringDay] (day 12: 75 g). v99 to v103 read row N here (66 g).
      */
-    fun duringDay(flockDay: Int): Int = flockDay.coerceIn(1, MAX_DAY)
+    fun duringDay(flockDay: Int): Int = (flockDay + 1).coerceIn(1, MAX_DAY)
+    /** the row of the deaths counted on the morning of flock day [flockDay] (the placement day takes row 1) */
+    fun deathRow(flockDay: Int): Int = flockDay.coerceIn(1, MAX_DAY)
     /** the feed of the day before flock day [flockDay]: what is entered on it (null on the placement day) */
-    fun feedEntered(flockDay: Int): Double? = if (flockDay < 1) null else feedPerDay(duringDay(flockDay - 1))
+    fun feedEntered(flockDay: Int): Double? = if (flockDay < 1) null else feedPerDay(flockDay)
 
     /** Row for a chart day (clamped to 1–[MAX_DAY]); null for day 0 (placement morning: no standard yet). */
     fun row(day: Int): Row? = if (day < 1) null else ROWS_ALL[day.coerceAtMost(MAX_DAY) - 1]

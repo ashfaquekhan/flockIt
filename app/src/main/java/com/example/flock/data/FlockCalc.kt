@@ -62,7 +62,7 @@ object FlockCalc {
                     m[it.dayNumber]?.takeIf { x -> x.liftedToday > 0 }?.avgAfterKg?.times(1000.0))
             },
             entry, lastEnteredDay(rows), { w, d -> grow(w, d, flock.breed) }, PhysiologicalEngine.bwFromDay(0.0, flock.breed),
-            { d -> CompanyStandard.dailyMortPct(CompanyStandard.duringDay(d)) }, carrySdKg(farm),
+            { d -> CompanyStandard.dailyMortPct(CompanyStandard.deathRow(d)) }, carrySdKg(farm),
             // the safe limits' yardsticks: the breed's own curves (feed entered on day n was eaten on n − 1)
             stdWeightG = { d -> PhysiologicalEngine.bwFromDay(d.toDouble(), flock.breed) },
             stdFeedG = { d -> PhysiologicalEngine.dailyFeedFromDay(maxOf(1, d).toDouble(), flock.breed) },

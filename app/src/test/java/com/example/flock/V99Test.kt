@@ -68,11 +68,11 @@ class V99Test {
         return OutputData(flock, farm, r.last(), r, emptyList(), null, emptyList(), false, false, c, houseDay = h)
     }
 
-    @Test fun theCompanyChartIsReadByItsOwnDay() {
-        // the running batch, day 12: 66 g a bird, 17.4 bags (it showed 75 g, 19.8)
+    @Test fun theCompanyChartStartsOnTheArrivalDay() {
+        // the running batch, day 12: 75 g a bird, 19.8 bags (v104; v99 to v103 showed 66 g, 17.4)
         val d = at(12)
-        assertEquals(66.0, d.comPerBird!!, 0.0); assertEquals(17.4, d.comBags!!, 0.05)
-        assertEquals(60.0, d.comPerBirdY!!, 0.0)
+        assertEquals(75.0, d.comPerBird!!, 0.0); assertEquals(19.8, d.comBags!!, 0.05)
+        assertEquals(66.0, d.comPerBirdY!!, 0.0)
         // a day's company feed is the same number seen from the next day
         for (n in 1..11) assertEquals("day $n", at(n).comPerBird!!, at(n + 1).comPerBirdY!!, 0.0)
         // the predicted bags do not rest on the chart

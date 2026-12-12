@@ -89,7 +89,7 @@ object InfoTopics {
             "Act on red first; orange is a watch."),
         "flock" to InfoTopic("Flock",
             "How many birds are alive and how many were lost, against the standards.",
-            "Colours: green once today's deaths are entered, yellow before (yesterday's count carried on). Commercial for today = the company's row for day + 1 (the company's table starts at day 1, the flock at day 0). Entry birds = placed − reception deaths. Live = entry − deaths − culls − lifted. Deaths today % = today's deaths ÷ (live + today's deaths) × 100. Mortality till date % = all deaths ÷ entry × 100. Livability = live ÷ entry × 100. Commercial = the company's daily and cumulative standard; ideal = the breed's target curve.",
+            "Colours: green once today's deaths are entered, yellow before (yesterday's count carried on). Commercial for today = the company's row for the day's number. Entry birds = placed − reception deaths. Live = entry − deaths − culls − lifted. Deaths today % = today's deaths ÷ (live + today's deaths) × 100. Mortality till date % = all deaths ÷ entry × 100. Livability = live ÷ entry × 100. Commercial = the company's daily and cumulative standard; ideal = the breed's target curve.",
             "Placed and reception deaths (flock), deaths / culls / lifted each day (Entry).",
             "Every death, cull or lift entered.",
             "Daily deaths above 0.15 % (week 1) / 0.10 % later need a look at brooding temperature, water and disease."),
