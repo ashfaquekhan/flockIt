@@ -129,7 +129,7 @@ fun OutputScreen(
     /** a feeding poured: bags, at (epoch ms) — kept on the sheet with the day */
     onLogFeeding: (Double, Long) -> Unit = { _, _ -> },
     /** v93: the day's feeding check (loaded at, empty at); null: not on this phone (closed batch) */
-    onFeedCheck: ((String?, String?) -> Unit)? = null,
+    onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
     onUndoFeeding: () -> Unit = {},
     /** the weather at the farm acts on the house and the birds */
     weatherOn: Boolean = false,
@@ -216,7 +216,13 @@ fun OutputScreen(
         val logged = feedEvents(dailyRows, localEvents, zone)
         val date = try { java.time.LocalDate.parse(entry.date) } catch (e: Exception) { null }
         val onDay = logged.any { date != null && java.time.Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() == date }
-        if (date == null || onDay) logged else logged + d.daySchedule(d.feedings).feeds.map { h ->
+        // v101: a day with its first feeding entered is fed the rest of its bags at the plan's later times
+        if (date == null) logged else if (onDay) {
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val of = logged.filter { java.time.Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() == date }
+            (logged + restOfDay(of.map { (it.t - start) / 3600_000.0 to it.bags }, d.daySchedule(d.feedings).feeds, d.dayBags)
+                .map { (h, b) -> FeedEvent(start + (h * 3600_000).toLong(), b) }).sortedBy { it.t }
+        } else logged + d.daySchedule(d.feedings).feeds.map { h ->
             FeedEvent(date.atStartOfDay(zone).toInstant().toEpochMilli() + (h * 3600_000).toLong(), d.bagsPerFeeding) }.sortedBy { it.t }
     }
     val light = LightProgram(entry.lightHours)
@@ -404,7 +410,8 @@ fun DayClockSection(
     val opt = d.chosen
     OutputCard(title = "Day clock", info = "clock") {
         FarmDayClock(d.daySchedule(opt?.feedings ?: d.feedings), farmZone(d.farm),
-            amounts = DayAmounts(opt?.bagsPerFeeding, opt?.bagsPerLine, d.waterL / d.waterRefills))
+            amounts = DayAmounts(opt?.bagsPerFeeding, opt?.bagsPerLine, d.waterL / d.waterRefills,
+                if (d.loadedBags != null) (opt?.feedings ?: d.feedings).let { n -> List(n) { d.bagsOf(it, n) } } else null))
     }
 }
 

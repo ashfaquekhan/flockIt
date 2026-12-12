@@ -1,5 +1,6 @@
 package com.example.flock.ui.screens
 
+import com.example.flock.data.loadedBags
 import com.example.flock.data.DailyDataEntity
 import com.example.flock.data.lapsShown
 import com.example.flock.data.inHouse
@@ -893,14 +894,22 @@ class OutputData(
     /** Tank fills the day's water needs (rounded up), and the refills planned with the farm's multiplier. */
     val waterTanksNeeded: Double get() = if (waterL <= 0) 0.0 else max(1.0, ceil(waterL / tankL))   // v62: an empty house needs none
     val waterRefills: Int get() = (waterTanksNeeded * (if (refillF > 0) refillF else 1.0)).roundToInt().coerceIn(if (waterL <= 0) 0 else 1, 24)
+    /** v101: the day's first feeding as entered: the hour it was loaded, and its bags (null: not entered) */
+    val loadedH: Double? get() = checkOf(e)?.loadedMin?.let { it / 60.0 }
+    val loadedBags: Double? = e.loadedBags()
+    /** v101: the bags of feeding [k] of [n]: the first as poured, the others share what is left of the day's */
+    fun bagsOf(k: Int, n: Int): Double = loadedBags.let { b ->
+        if (b == null || n <= 0) (if (n > 0) dayBags / n else 0.0) else if (k == 0) b else max(0.0, dayBags - b) / (n - 1) }
+    private fun pourShares(n: Int): List<Double>? = if (loadedBags == null || dayBags <= 0) null else List(n) { bagsOf(it, n) / dayBags }
     /** v99: the farm's own times for [n] feedings (null: not set) */
     fun pinnedTimes(n: Int): List<Double>? = feedChoice.at?.takeIf { it.size == n }
     /** the hours of the [times] the pans would stand empty in the light before each one, then after the last (v99) */
-    fun emptyHours(times: List<Double>): List<Double> = com.example.flock.domain.DaySchedule.emptyHours(times, 5.0, e.lightHours,
-        if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0)
+    fun emptyHours(times: List<Double>): List<Double> = checkOf(e).let { c -> com.example.flock.domain.DaySchedule.emptyHours(times, 5.0, e.lightHours, if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0, pourShares(times.size),
+        c?.emptyMin?.let { it / 60.0 }, c?.stillFull == true) }
     fun daySchedule(feedings: Int, own: Boolean = true) = com.example.flock.domain.DaySchedule.plan(
         com.example.flock.domain.DaySchedule.Inputs(e.lightHours, 5.0, feedings, waterRefills, dayTemps, hotHours,
-            com.example.flock.domain.FeedDecision.lowerGapH(day), if (own) pinnedTimes(feedings) else null))
+            com.example.flock.domain.FeedDecision.lowerGapH(day), if (own) pinnedTimes(feedings) else null,
+            loadedH, if (dayBags > 0) loadedBags?.let { it / dayBags } else null, checkOf(e)?.emptyMin?.let { it / 60.0 }))
     /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
     val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
         houseDay?.map { Triple(it.hour, it.houseC, it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
@@ -1234,7 +1243,8 @@ class OutputData(
     val plannedFeedings: List<com.example.flock.domain.FlockNeeds.Feeding> get() {
         val kg = bagsPerFeeding * bagKg
         val times = daySchedule(feedings).feeds
-        return times.map { com.example.flock.domain.FlockNeeds.Feeding(it - 24, kg) } + times.map { com.example.flock.domain.FlockNeeds.Feeding(it, kg) }
+        return times.map { com.example.flock.domain.FlockNeeds.Feeding(it - 24, kg) } +
+            times.mapIndexed { k, t -> com.example.flock.domain.FlockNeeds.Feeding(t, bagsOf(k, times.size) * bagKg) }
     }
     /** How likely the birds are hungry, thirsty or panting at [hour] (hours since this day's midnight; over 24 = tomorrow). */
     fun needsAt(hour: Double, fed: List<com.example.flock.domain.FlockNeeds.Feeding>): com.example.flock.domain.FlockNeeds.State =

@@ -74,7 +74,8 @@ private const val FIRE = "🔥"    // 🔥
 private fun fwd(a: Double, b: Double) = ((b - a) % 24 + 24) % 24
 
 /** How much each feeding and each tank refill is (shown beside their times). */
-data class DayAmounts(val bagsEachFeed: Double? = null, val bagsPerLine: Double? = null, val litresEachRefill: Double? = null)
+data class DayAmounts(val bagsEachFeed: Double? = null, val bagsPerLine: Double? = null, val litresEachRefill: Double? = null,
+                      /** v101: each feeding's own bags, in order, once the first is poured */ val bagsOfFeed: List<Double>? = null)
 
 /**
  * The farm's day — to look at, not to set. A 24-hour dial (midnight at the top, every hour numbered): the
@@ -105,7 +106,7 @@ private fun Totals(plan: DaySchedule.Plan, kinds: List<Kind>, a: DayAmounts) {
     data class Cell(val emoji: String, val name: String, val value: String, val sub: String, val col: Color)
     val dark = fwd(plan.darkStart, plan.darkEnd)
     val cells = listOf(
-        Cell(kinds[0].emoji, "Feed", "${plan.feeds.size}×", a.bagsEachFeed?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted),
+        Cell(kinds[0].emoji, "Feed", "${plan.feeds.size}×", a.bagsOfFeed?.joinToString(" · ") { Fmt.n(it, 1) } ?: a.bagsEachFeed?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted),
         Cell(kinds[1].emoji, "Water", "${plan.refills.size}×", a.litresEachRefill?.let { Fmt.n(it, 1) + " L" } ?: "", ValueMin),
         Cell(kinds[2].emoji, "Walk", "${plan.walks.size}×", "", WalkColor),
         Cell(SUN, "Light", Fmt.n(24 - dark, 1) + " h", "${hhmmOf(plan.darkEnd)}–${hhmmOf(plan.darkStart)}", LightFill),
@@ -162,7 +163,7 @@ private fun Agenda(plan: DaySchedule.Plan, kinds: List<Kind>, a: DayAmounts, now
     data class Item(val h: Double, val emoji: String, val what: String, val amount: String, val col: Color)
     val items = buildList {
         plan.refills.sorted().forEachIndexed { i, t -> add(Item(t, kinds[1].emoji, "Refill tank ${i + 1}/${plan.refills.size}", a.litresEachRefill?.let { Fmt.n(it, 1) + " L" } ?: "", ValueMin)) }
-        plan.feeds.sorted().forEachIndexed { i, t -> add(Item(t, kinds[0].emoji, "Load feeders ${i + 1}/${plan.feeds.size}", a.bagsEachFeed?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted)) }
+        plan.feeds.forEachIndexed { i, t -> add(Item(t, kinds[0].emoji, "Load feeders ${i + 1}/${plan.feeds.size}", (a.bagsOfFeed?.getOrNull(i) ?: a.bagsEachFeed)?.let { Fmt.n(it, 2) + " bags" } ?: "", ValuePredicted)) }
         plan.walks.sorted().forEachIndexed { i, t -> add(Item(t, kinds[2].emoji, "Walk house ${i + 1}/${plan.walks.size}", "", WalkColor)) }
         add(Item(plan.darkEnd, SUN, "Lights on", Fmt.n(24 - fwd(plan.darkStart, plan.darkEnd), 1) + " h", LightFill))
         add(Item(plan.hotFrom, FIRE, "Hot hours start", "to " + hhmmOf(plan.hotTo), HotColor))

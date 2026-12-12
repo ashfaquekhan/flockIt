@@ -118,7 +118,7 @@ class V95Test {
         val d = at(n)
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _ -> })
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1800)
         rule.onNodeWithTag("feed_sign_manual", useUnmergedTree = true).let { if (sign) it.assertExists() else it.assertDoesNotExist() }

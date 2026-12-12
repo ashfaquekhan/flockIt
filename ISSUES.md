@@ -155,6 +155,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O164 | The bags set on the slider are on one phone only | Kept with the Auto / By hand pick, for the last day set; the other phone shows the predicted. The bags really used are still entered the next day. |
 | O170 | FIXED v99 · Company feed and deaths read one chart row ahead (was O31) | Since v41 day N took row N + 1, on the idea that the chart's day 1 is the placement day. The farm reads day 12 as 66 g. Now day N = row N everywhere (`CompanyStandard.duringDay`, `feedEntered`). To watch: the birds' own weights fit the older reading too (53.8 g on the morning of day 1, the chart's day 1 ends at 50 g); ask the company which day it counts as day 1. The ideal (Ross, Cobb) is unchanged. |
 | O171 | The pans-empty hours are worked out, not seen | Equal pours, the app's eating rhythm, pans clean at lights on. The feeding check is the real one. |
+| O172 | The bags of the first feeding do not teach the appetite | v101: they set the rest of the day's feedings only. How fast 8.5 bags were eaten says how much the birds eat only through the app's eating rhythm, which is not confirmed on the farm. Compare on a closed batch. |
 | O166 | FIXED v98 · 2 feedings were planned 15 h apart | The last feeding was always 2.5 h before the dark and the hot hours were closed at any age, so the pans stood empty from early afternoon. |
 | O167 | The fan model puts the house too hot | 11 December: "Feed for the heat" shows 32.7 °C, the sensors measured 29.5 °C. The day plan uses the readings; the line, the air section and the weather switch still use the model. |
 | O168 | The hot-hours line rests on one study | Panting by weight comes from one farm in Belgium (De Baets 2026), still air. A 2 kg bird in this house would be over it all day: then the times stay as they are. Check against the birds from day 21. |
@@ -175,6 +176,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v101 | After Loaded was entered the plan kept running from its own first time | The loading time was used for the next day's bags only | The schedule takes it as the first feeding; the rest of the day follows (`DaySchedule.Inputs.loaded`) |
 | v100 | The recommended feeding plan did not say how many pans | Only the pattern (5 of 7 on) and one line's pans were shown | Pans on in the whole house on the choice and under the drawing |
 | v81 | Pans were taken to hold more than they do when the tube was not entered | An unentered tube counted as empty, so the line's whole fill was shared over its pans | Unentered tube worked out from the line's length; a pan holds the line's fill less the tube |
 | v82 | Day 4 showed 3 on · 2 off and 2 feedings | Nine series only, shut pans together, the pick by how well the pour matched a series, the walk 2 m for every age | Shut pans spread, 24 shares, the walk by age, the pick by the age's feedings then the most pans; auto and by hand both offered |

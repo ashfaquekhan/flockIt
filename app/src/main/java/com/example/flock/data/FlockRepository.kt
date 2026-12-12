@@ -692,19 +692,21 @@ class FlockRepository(
 
     /**
      * v93: the day's feeding check — the first feeding loaded at [loadedAt], its pans seen empty at [emptyAt] ("HH:mm",
-     * "none" or "") — and the water meter's litres [waterL] (null: leave as it is). Sent to the sheet like any entry.
+     * "none" or ""), the bags it took [bags] (v101, kept in the day's feedings) — and the water meter's litres [waterL] (null: leave as it is). Sent to the sheet like any entry.
      */
     suspend fun setFeedCheck(spreadsheetId: String, flockId: String, dayNumber: Int, loadedAt: String?, emptyAt: String?,
-                             waterL: Double?, clearWater: Boolean, userEmail: String): Result<Unit> =
+                             waterL: Double?, clearWater: Boolean, userEmail: String, bags: Double? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             ioLock.withLock {
                 val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
                     ?: return@withLock Result.failure(Exception("Day entry not found"))
                 val row0 = existing.copy(feedLoadedAt = loadedAt ?: existing.feedLoadedAt, pansEmptyAt = emptyAt ?: existing.pansEmptyAt,
-                    waterMeterL = if (clearWater) null else waterL ?: existing.waterMeterL)
+                    waterMeterL = if (clearWater) null else waterL ?: existing.waterMeterL,
+                    feedings = if (loadedAt == null && bags == null) existing.feedings else existing.feedingsWithLoaded(loadedAt ?: existing.feedLoadedAt, bags))
                 val cols = buildSet {
                     if (row0.feedLoadedAt != existing.feedLoadedAt) add("feedloadedat")
                     if (row0.pansEmptyAt != existing.pansEmptyAt) add("pansemptyat")
+                    if (row0.feedings != existing.feedings) add("feedings")
                     if (row0.waterMeterL != existing.waterMeterL) add("waterl")
                 }
                 if (cols.isEmpty()) return@withLock Result.success(Unit)

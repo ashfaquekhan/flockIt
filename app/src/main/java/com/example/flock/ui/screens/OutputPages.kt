@@ -1,5 +1,6 @@
 package com.example.flock.ui.screens
 
+import com.example.flock.data.loadedBags
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -369,7 +370,7 @@ fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.fa
 fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
                 onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
-                onFeedCheck: ((String?, String?) -> Unit)? = null) {
+                onFeedCheck: ((String?, String?, Double?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -489,7 +490,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         if (d.handBetter(o)) FeedMode(true)
         FeedPourTable(d, o, pat, onTimes)
         // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
-        if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, nowHHmm = {
+        if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, bags = d0.e.loadedBags(), planBags = o.bagsPerFeeding, nowHHmm = {
             java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })
                 .let { String.format("%02d:%02d", it.hour, it.minute) } })
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
@@ -1041,8 +1042,10 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("bags", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
-        row("Each feeding", o.bagsPerFeeding, "× ${o.feedings}", "feed_each")
-        row("Each line", o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
+        // v101: the first one poured: what is left for each of the others
+        val after = d.loadedBags != null && o.feedings > 1; val each = if (after) d.bagsOf(1, o.feedings) else o.bagsPerFeeding
+        row(if (after) "Next feeding" else "Each feeding", each, "× ${if (after) o.feedings - 1 else o.feedings}", "feed_each")
+        row("Each line", if (after) each / max(1, d.feederLines) else o.bagsPerLine, "× ${d.feederLines} lines", "feed_line", 2)
         // v79: the pans as a short drawing of one line, the pattern in words over it
         Spacer(Modifier.height(10.dp))
         PanStrip(d, o, pat)

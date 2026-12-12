@@ -281,7 +281,7 @@ fun MainFlockScreen(
                     onCloseBatch = activeFlock?.takeIf { !closedBatch }?.let { f -> { viewModel.closeFlock(f.flockId) } },
                     onFarmChange = if (closedBatch) null else { f -> viewModel.updateFarm(f) },
                     onLogFeeding = { bags, at -> if (!closedBatch) viewModel.logFeeding(bags, at) },
-                    onFeedCheck = if (closedBatch) null else { l, e -> viewModel.setFeedCheck(l, e) },
+                    onFeedCheck = if (closedBatch) null else { l, e, b -> viewModel.setFeedCheck(l, e, b) },
                     onUndoFeeding = { if (!closedBatch) viewModel.undoLastFeeding() },
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,

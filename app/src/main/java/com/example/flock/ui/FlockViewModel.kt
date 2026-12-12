@@ -763,15 +763,16 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
      * v93: the day's feeding check on the day shown — the first feeding [loaded] at / its pans [empty] at ("HH:mm", "none",
      * "" clears; null leaves it). A loading time sets the "Pans empty?" reminder a few hours on; an empty time takes it away.
      */
-    fun setFeedCheck(loaded: String?, empty: String?) {
+    fun setFeedCheck(loaded: String?, empty: String?, bags: Double? = null) {
         val flock = _activeFlock.value ?: return
         val day = _selectedDay.value
         busy("Saving the feeding check") {
-            repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, loaded, empty, null, false, authState.value.email)
+            repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, loaded, empty, null, false, authState.value.email, bags)
                 .onSuccess {
                     val ctx = getApplication<android.app.Application>()
                     if (empty != null && empty.isNotBlank()) com.example.flock.notify.FeedCheckNotify.cancel(ctx)
-                    else if (loaded != null) {
+                    // (loaded set again, e.g. for its bags, once the pans were seen: no reminder)
+                    else if (loaded != null && (empty != null || _dailyRows.value.firstOrNull { it.dayNumber == day }?.pansEmptyAt.isNullOrBlank())) {
                         val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }
                         val at = com.example.flock.domain.FeedDecision.Check.minutes(loaded)?.let { m ->
                             try { LocalDate.parse(flock.startDate).plusDays(day.toLong()).atStartOfDay(zone).plusMinutes(m.toLong()).toInstant().toEpochMilli() }

@@ -483,6 +483,23 @@ fun parseFeedings(s: String): List<Pair<String, Double>> = s.split(";").mapNotNu
 fun formatFeedings(list: List<Pair<String, Double>>): String =
     list.sortedBy { it.first }.joinToString(";") { (t, b) -> "$t=" + (if (b == Math.floor(b)) b.toLong().toString() else b.toString()) }
 
+/** v101: the bags of the day's first feeding, as poured: the feeding on record at the time it was loaded (null: not entered) */
+fun DailyDataEntity.loadedBags(): Double? =
+    if (feedLoadedAt.isBlank()) null else parseFeedings(feedings).firstOrNull { it.first == feedLoadedAt.trim().padStart(5, '0') }?.second
+
+/**
+ * v101: the day's feedings with the first one saved as [loadedAt] and [bags] (null: the bags it had; 0: none). It moves with its
+ * time; a cleared time takes it out. The other feedings stay.
+ */
+fun DailyDataEntity.feedingsWithLoaded(loadedAt: String, bags: Double?): String {
+    val keep = bags ?: loadedBags()
+    val old = feedLoadedAt.trim().padStart(5, '0'); val new = loadedAt.trim().padStart(5, '0')
+    val rest = parseFeedings(feedings).filter { it.first != old && it.first != new }
+    val list = if (loadedAt.isBlank() || keep == null || keep <= 0) rest else rest + (new to keep)
+    // nothing of it changed: the text stays as it is
+    return if (list.sortedBy { it.first } == parseFeedings(feedings)) feedings else formatFeedings(list)
+}
+
 /** Sheet columns to send for a row not yet on the sheet: null = all of them (a row saved before v47), empty = only its bookkeeping. */
 fun DailyDataEntity.dirtyColumns(): Set<String>? = when {
     dirtyFields.isBlank() -> null

@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v101 — 2026-12-12 · Bags with Loaded and Empty, their pins on the day plan, the day runs from the real loading · no DB change · no sheet change
+- **Bags poured:** Loaded and Empty also ask about how many bags the first feeding took (− / + half bags from the plan's number, or
+  typed). Left alone, nothing is saved. Empty asks once a loading time is set. Kept in the day's Feedings ("05:40=8.5"), already in the sheet.
+- **Loaded and empty pins** on the day plan, with the hours the feed was in the pans (green) and the pans-empty hours from what was seen.
+- **The day follows the real loading:** the next feedings are due when the birds have eaten what was poured, counted from then, or when
+  the pans were seen empty; they share the bags that are left ("Next feeding"). The same on the day clock, the farm views, the walks
+  and the hunger. Feeding times the farm slid itself stay. The day's bags do not change.
+- The "Pans empty?" reminder is no longer set again when Loaded is corrected after Empty was entered.
+
 ## v100 — 2026-12-12 · The number of pans on the feeding plan · no DB change · no sheet change
 - **Pans on, the whole house:** on each feeding choice (★ 320 pans; it said only "5 of 7 on") and under the pans drawing, beside the pans on a line.
 

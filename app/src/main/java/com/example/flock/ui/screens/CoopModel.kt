@@ -57,6 +57,17 @@ fun feedEvents(rows: List<com.example.flock.data.DailyDataEntity>, local: List<F
     return (sheet + local.filter { l -> sheet.none { kotlin.math.abs(it.t - l.t) < 120_000 } }).sortedBy { it.t }
 }
 
+/**
+ * v101: the feedings still to come on a day with [logged] ones (hour, bags): the [plan]'s times after as many as are logged and
+ * an hour at least after the last, sharing what is left of [dayBags].
+ */
+fun restOfDay(logged: List<Pair<Double, Double>>, plan: List<Double>, dayBags: Double): List<Pair<Double, Double>> {
+    val last = logged.maxOfOrNull { it.first } ?: return emptyList()
+    val times = plan.drop(logged.size).filter { it >= last + 1 }
+    val left = dayBags - logged.sumOf { it.second }
+    return if (times.isEmpty() || left <= 0) emptyList() else times.map { it to left / times.size }
+}
+
 /** Lighting programme: [lightHours] of light a day, the dark period ending at [darkEndHour] (05:00). */
 data class LightProgram(val lightHours: Double, val darkEndHour: Double = 5.0) {
     val darkHours get() = (24.0 - lightHours).coerceIn(0.0, 24.0)
