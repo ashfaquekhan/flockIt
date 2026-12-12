@@ -91,6 +91,7 @@ fun MainFlockScreen(
     val activeFlock by viewModel.activeFlock.collectAsState()
     val flockEvents by viewModel.flockEvents.collectAsState()
     val daySensors by viewModel.daySensors.collectAsState()
+    val pastSensors by viewModel.pastSensors.collectAsState()
     val dayClimate by viewModel.dayClimate.collectAsState()
     val crowdCap by viewModel.crowdCap.collectAsState()
     val latestSensor by viewModel.latestSensor.collectAsState()
@@ -111,6 +112,14 @@ fun MainFlockScreen(
     val showForecast by viewModel.showForecast.collectAsState()
     val forecast by viewModel.forecast.collectAsState()
     val hourly by viewModel.hourly.collectAsState()
+    // v98: the house through the day shown: the controller's readings of it and of the 3 days before, the outside to come
+    val houseDay = remember(daySensors, pastSensors, hourly, activeFlock, farm.timeZone, selectedDay) {
+        val date = try { java.time.LocalDate.parse(activeFlock?.startDate ?: "").plusDays(selectedDay.toLong()) } catch (e: Exception) { null }
+        val zone = try { java.time.ZoneId.of(farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() }
+        date?.let { dt -> com.example.flock.domain.HouseDay.of(com.example.flock.ui.screens.readingsOfBatch(pastSensors + daySensors, activeFlock?.flockId).first.mapNotNull { r ->
+            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp) } },
+            dt, zone, hourly.filter { it.date == dt.toString() }.associate { it.hour to it.tempC }) }
+    }
     val spreadsheetId by viewModel.selectedSpreadsheetId.collectAsState()
     // Location bird counts from the most recent earlier weighing (carried forward as defaults).
     // Points noted on recent days, most used first, offered as one-tap chips (no retyping, no near-duplicates).
@@ -277,6 +286,7 @@ fun MainFlockScreen(
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,
                     sensors = daySensors,
+                    houseDay = houseDay,
                     dayClimate = dayClimate,
                     crowdCap = crowdCap,
                     syncStatus = syncStatus,
@@ -307,7 +317,7 @@ fun MainFlockScreen(
                     // the day clock sits under the tasks
                     footer = {
                         com.example.flock.ui.screens.DayClockSection(activeFlock, farm, currentDayEntry, dailyRows, feedTypes, weather, hourly,
-                            isTodayShown, weatherOn)
+                            isTodayShown, weatherOn, houseDay)
                     }
                 )
             }

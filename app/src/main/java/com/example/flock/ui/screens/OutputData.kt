@@ -83,7 +83,9 @@ class OutputData(
     /** v83: how the farm feeds, picked on the feed card and kept: by hand or auto, times a day, even pans */
     val feedChoice: FeedChoice = FeedChoice(),
     /** v93: the mean °C the house ran above its target on this day, from the controller's readings (null: none) */
-    val houseHeatC: Double? = null
+    val houseHeatC: Double? = null,
+    /** v98: the house through the day from the controller: measured, then expected (null: too few readings) */
+    val houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null
 ) {
     val day = e.dayNumber
     val breed = flock?.breed ?: "Ross308"
@@ -602,7 +604,8 @@ class OutputData(
         }
     }
     /** the feedings a day the check counts with: the farm's pick (the plan's own [feedings] rests on the pour, so not that) */
-    val checkFeedings: Int get() = feedChoice.times ?: 3
+    // v98: not picked: the plan's usual (by hand 4 × in week 1, the lines 2 × after)
+    val checkFeedings: Int get() = feedChoice.times ?: if (day <= 7) 4 else 2
     val appetite: com.example.flock.domain.FeedDecision.Appetite by lazy { com.example.flock.domain.FeedDecision.appetite(decisionDays, checkFeedings) }
     /** the last pour entered (kg): yesterday's (today's entry), else the day before's */
     val lastPourKg: Double? get() = usedKg(e).takeIf { it > 0 } ?: byDay[day - 1]?.let { usedKg(it) }?.takeIf { it > 0 }
@@ -887,7 +890,11 @@ class OutputData(
     val waterTanksNeeded: Double get() = if (waterL <= 0) 0.0 else max(1.0, ceil(waterL / tankL))   // v62: an empty house needs none
     val waterRefills: Int get() = (waterTanksNeeded * (if (refillF > 0) refillF else 1.0)).roundToInt().coerceIn(if (waterL <= 0) 0 else 1, 24)
     fun daySchedule(feedings: Int) = com.example.flock.domain.DaySchedule.plan(
-        com.example.flock.domain.DaySchedule.Inputs(e.lightHours, 5.0, feedings, waterRefills, dayTemps))
+        com.example.flock.domain.DaySchedule.Inputs(e.lightHours, 5.0, feedings, waterRefills, dayTemps, hotHours,
+            com.example.flock.domain.FeedDecision.lowerGapH(day)))
+    /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
+    val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
+        houseDay?.map { Triple(it.hour, it.houseC, it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
     val correction = com.example.flock.domain.FeedCorrection.advise(day, if (e.sampleEntered) bw else null, bwCom, e.fcr, fcrCom)
     val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else dayBags * (1 + correction.pct / 100)
 
@@ -1259,7 +1266,7 @@ class OutputData(
         val rows2 = com.example.flock.data.FlockCalc.compute(f, farm, com.example.flock.data.ConfigEntity(),
             sortedRows.map { if (it.dayNumber == day) bare else it }, kgMap)
         val e2 = rows2.firstOrNull { it.dayNumber == day } ?: return@lazy null
-        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice).warm()
+        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice, houseHeatC, houseDay).warm()
     }
 
     /**

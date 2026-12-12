@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v98 — 2026-12-12 · The day plan: when to feed, from your own house · no DB change · no sheet change
+- **Feeding times follow the birds:** the first at lights on, each next one when the birds have eaten the one before. 2 feedings
+  are at 05:15 and 14:15 (they were at 05:15 and 20:30, 15 hours apart); 3 at 05:15, 10:30 and 17:45.
+- **Day plan** on the Feed card, under the pans: the house measured so far and expected for the rest of the day, the outside, the
+  dark, the hot hours, and each feeding with its time and bags.
+- **Expected house:** the last 3 days' readings at that hour, the outside to come, and how far today runs off them (`HouseDay`).
+  On 6–11 December the day's peak was within about 1 °C.
+- **Hot hours** (from day 21): the hours the birds would pant in at their weight, in the farm's own house. A feeding in them waits
+  until they are over if the pans stay empty no more than 3 h, else it goes before them. The bags do not change.
+- **Pans empty early** counts from the real time between feedings (9 h for 2, 6 h for 3). It took 12 h and 8 h, so pans eaten on
+  time could add 5 %. With no feedings picked it counts 4 × in week 1 and 2 × after (before: always 3 ×).
+
 ## v97 — 2026-12-12 · The bags on weight and the ideal curves only · no DB change · no sheet change
 - **Heat no longer changes the bags** (predicted, min or max): not from the house sensors (it did from day 21) and not from the
   weather switch. It is not confirmed on this farm. The bags come from the weight, the Ross and Cobb tables and the farm's own

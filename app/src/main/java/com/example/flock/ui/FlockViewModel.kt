@@ -121,6 +121,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     /** The controller's readings for the day shown, and the newest one at all (v66: from the sheet's Sensors tab). */
     private val _daySensors = MutableStateFlow<List<com.example.flock.data.SensorReadingEntity>>(emptyList())
     val daySensors: StateFlow<List<com.example.flock.data.SensorReadingEntity>> = _daySensors.asStateFlow()
+    /** v98: the readings of the 3 days before the day shown: how this house follows the outside */
+    private val _pastSensors = MutableStateFlow<List<com.example.flock.data.SensorReadingEntity>>(emptyList())
+    val pastSensors: StateFlow<List<com.example.flock.data.SensorReadingEntity>> = _pastSensors.asStateFlow()
     private val _latestSensor = MutableStateFlow<com.example.flock.data.SensorReadingEntity?>(null)
     val latestSensor: StateFlow<com.example.flock.data.SensorReadingEntity?> = _latestSensor.asStateFlow()
     private var sensorJob: Job? = null
@@ -137,6 +140,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         sensorJob?.cancel()
         sensorJob = viewModelScope.launch {
             launch { repository.sensorsFlow(sid, from, to).collect { _daySensors.value = it } }
+            launch { repository.sensorsFlow(sid, date.minusDays(com.example.flock.domain.HouseDay.DAYS_BACK.toLong()).atStartOfDay(zone).toEpochSecond(), from - 1).collect { _pastSensors.value = it } }
             launch { repository.latestSensorFlow(sid).collect { _latestSensor.value = it } }
         }
         // new rows of the Sensors tab every 2 minutes (the controller's cycle) while a farm is open

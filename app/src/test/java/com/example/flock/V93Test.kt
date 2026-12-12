@@ -36,9 +36,9 @@ class V93Test {
         // empty after midnight
         assertEquals(3.0, Check.of("22:00", "01:00")!!.tookH!!, 1e-9)
         assertTrue(Check.of("07:00", "none")!!.stillFull)
-        // 3 feedings → 8 h apart: eaten in 4.5 h leaves 3.5 h empty (lower bound); in 7 h, 1 h (exact)
-        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "11:30"), 3, 9))
-        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "14:00"), 3, 9))
+        // v98: 3 feedings share 18 h of light → 6 h apart: eaten in 3.5 h leaves 2.5 h empty (lower bound); in 5 h, 1 h (exact)
+        assertEquals(Kind.LOWER, FeedDecision.kindOf(Check.of("07:00", "10:30"), 3, 9))
+        assertEquals(Kind.EXACT, FeedDecision.kindOf(Check.of("07:00", "12:00"), 3, 9))
         assertEquals(Kind.UPPER, FeedDecision.kindOf(Check.of("07:00", "none"), 3, 9))
     }
 
@@ -82,7 +82,7 @@ class V93Test {
     private val A0 = FeedDecision.Appetite(0.0, 0.0025, 3)
 
     @Test fun planHoldsCutsAndRaises() {
-        val ful = Check.of("07:00", "none"); val early = Check.of("07:00", "09:00"); val ok = Check.of("07:00", "14:00")
+        val ful = Check.of("07:00", "none"); val early = Check.of("07:00", "08:30"); val ok = Check.of("07:00", "14:00")
         val birds = 15000.0; val w = 300.0
         val need = birds * FeedReference.at(w).midG / 1000
         // poured 30 % more yesterday, no evidence: hold flat
@@ -91,7 +91,7 @@ class V93Test {
         // three days still full: cut, 5 % at most
         val cut = FeedDecision.plan(9, birds, w, A0, null, need * 1.3, listOf(ful, ful, ful), 3, 60.0)
         assertEquals("cut", cut.limit); assertEquals(need * 1.3 * 0.95, cut.pourKg, 1e-6)
-        // pans empty 6 h early (3 feedings): +10 %, warning, the 15 % rise cap does not apply
+        // pans empty 4.5 h early (3 feedings): +10 %, warning, the 15 % rise cap does not apply
         val alarm = FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, early), 3, 60.0)
         assertTrue(alarm.alarm); assertEquals(0.10, alarm.raise, 0.0); assertNull(alarm.limit)
         // rise capped at 15 % without the alarm

@@ -2,6 +2,7 @@ package com.example.flock
 
 import com.example.flock.domain.DaySchedule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.min
@@ -32,9 +33,14 @@ class DayScheduleTest {
     }
 
     @Test fun noLoadInTheHeatOrJustBeforeIt() {
-        val p = DaySchedule.plan(DaySchedule.Inputs(18.0, 5.0, 3, 3, hot))
-        val blockFrom = p.hotFrom - 2
-        p.feeds.forEach { f -> assertTrue("load at $f is outside the hot window", fwd(blockFrom, f) >= 6.0) }
+        // v98: the hot hours come from the house; 2 feedings would be at 05:15 and 14:15
+        fun at(n: Int, h: Set<Int>) = DaySchedule.plan(DaySchedule.Inputs(18.0, 5.0, n, 3, hot, h)).feeds
+        assertEquals(listOf(5.25, 14.25), at(2, emptySet()))
+        assertEquals("waits 2 h", listOf(5.25, 16.0), at(2, (12..15).toSet()))
+        assertTrue("would wait over 3 h: before the heat", at(2, (11..17).toSet())[1].let { it in 10.5..11.0 })
+        // hot all day: no feeding is lost
+        for (n in 1..4) { assertEquals(at(n, emptySet()), at(n, (0..23).toSet())); assertEquals(n, at(n, (9..19).toSet()).distinct().size) }
+        for (n in 1..4) at(n, (12..15).toSet()).let { f -> assertEquals(n, f.size); f.forEach { t -> assertFalse("$n x: $t", t.toInt() in 12..15) } }
     }
 
     @Test fun loadsAreSpreadOut() {

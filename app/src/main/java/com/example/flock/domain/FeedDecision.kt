@@ -115,15 +115,19 @@ object FeedDecision {
                 val h = m.groupValues[1].toInt(); val mm = m.groupValues[2].toInt(); if (h in 0..23 && mm in 0..59) h * 60 + mm else null }
         }
     }
-    /** hours the pans stood empty before the next feeding ([feedings] a day, evenly apart); null: not known */
-    fun gapH(c: Check?, feedings: Int): Double? = c?.tookH?.let { 24.0 / feedings.coerceIn(1, 8) - it }
+    /**
+     * hours the pans stood empty before the next feeding; null: not known. v98: the feedings share the hours of light of the day
+     * ([DaySchedule]: 18 h → 9 h apart for 2, 6 h for 3); before, 24 h, which called pans eaten on time "empty early".
+     */
+    fun gapH(c: Check?, feedings: Int, day: Int): Double? =
+        c?.tookH?.let { com.example.flock.engine.PhysiologicalEngine.lightHours(day, 0) / feedings.coerceIn(1, 8) - it }
 
     enum class Kind { EXACT, LOWER, UPPER }
     /** [day]: the day the check was made */
     fun kindOf(c: Check?, feedings: Int, day: Int): Kind? = when {
         c == null -> null
         c.stillFull -> Kind.UPPER
-        else -> gapH(c, feedings)?.let { if (it > lowerGapH(day)) Kind.LOWER else Kind.EXACT }
+        else -> gapH(c, feedings, day)?.let { if (it > lowerGapH(day)) Kind.LOWER else Kind.EXACT }
     }
 
     /** a past day: feed poured during it (kg), the birds that ate (mid-day), their weight at its end (g), its check */
@@ -218,7 +222,7 @@ object FeedDecision {
         val heatF = if (HEAT_CONFIRMED) heatFactor(day, heatExcessC) else 1.0
         val needKg = birds * ref.midG * appetite.k * heatF / 1000.0
         val sd = sqrt(ref.spread * ref.spread + 0.02 * 0.02 + appetite.p + 0.03 * 0.03)
-        val gap = gapH(checks.lastOrNull(), feedings)
+        val gap = gapH(checks.lastOrNull(), feedings, day - 1)
         val lastFull = checks.lastOrNull()?.stillFull == true
         val alarm = !lastFull && gap != null && gap > ALARM_GAP_H
         val raise = when { lastFull || gap == null -> 0.0; gap > ALARM_GAP_H -> 0.10; gap > lowerGapH(day - 1) -> 0.05; else -> 0.0 }

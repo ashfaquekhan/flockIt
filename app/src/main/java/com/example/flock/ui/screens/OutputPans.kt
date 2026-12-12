@@ -2,6 +2,7 @@ package com.example.flock.ui.screens
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -147,5 +148,53 @@ fun FeedMode(manual: Boolean) {
         Spacer(Modifier.width(10.dp))
         Text(if (manual) "Manual feeding preferred" else "Auto feeder", style = MaterialTheme.typography.titleMedium,
             color = if (manual) kindColor(ValueKind.MAX) else kindColor(ValueKind.PREDICTED))
+    }
+}
+
+/**
+ * v98: the day's plan on one line of 24 hours: the house measured (white) and expected (amber, dashed), the outside (blue), the
+ * dark, the hours too hot to feed in (red), and each feeding, its time and bags under it.
+ */
+@Composable
+fun DayPlanChart(d: OutputData, o: OutputData.FeedOption) {
+    val plan = d.daySchedule(o.feedings); val house = d.houseDay
+    val pr = kindColor(ValueKind.PREDICTED); val sky = Color(0xFF7FB8FF); val dim = Color.White.copy(alpha = 0.55f)
+    val out = house?.map { it.outC }?.takeIf { l -> l.all { it != null } }?.map { it!! } ?: d.dayTemps
+    val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("day_plan")) {
+        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+            val px = density; val left = 26f * px; val w = size.width - left - 6f * px; val top = 8f * px; val bot = size.height - 18f * px
+            val all = out + (house?.map { it.houseC } ?: emptyList())
+            val lo = kotlin.math.floor(all.min() - 1); val hi = kotlin.math.ceil(all.max() + 1)
+            fun x(h: Double) = left + (h / 24).toFloat() * w
+            fun y(t: Double) = bot - ((t - lo) / (hi - lo)).toFloat() * (bot - top)
+            val p = Paint().apply { isAntiAlias = true; textSize = 11f * px; typeface = com.example.ui.theme.AppFonts.mono; color = dim.toArgb() }
+            for (q in 0 until 96) { val h = q / 4.0
+                val since = ((h - plan.darkEnd) % 24 + 24) % 24
+                if (since >= d.e.lightHours - 1e-9) drawRect(Color.White.copy(alpha = 0.10f), Offset(x(h), top), Size(w / 96, bot - top))
+                if (h.toInt() in d.hotHours) drawRect(Color(0xFFEF5350).copy(alpha = 0.28f), Offset(x(h), top), Size(w / 96, bot - top)) }
+            drawLine(Color.White.copy(alpha = 0.3f), Offset(left, bot), Offset(left + w, bot), px)
+            p.textAlign = Paint.Align.CENTER
+            for (h in 0..24 step 6) drawContext.canvas.nativeCanvas.drawText(h.toString(), x(h.toDouble()), size.height - 4f * px, p)
+            p.textAlign = Paint.Align.RIGHT
+            listOf(lo + 1, hi - 1).forEach { t -> drawContext.canvas.nativeCanvas.drawText(t.toInt().toString() + "°", left - 4f * px, y(t) + 4f * px, p) }
+            for (h in 0 until 23) drawLine(sky.copy(alpha = 0.8f), Offset(x(h + 0.5), y(out[h])), Offset(x(h + 1.5), y(out[h + 1])), 1.5f * px)
+            house?.let { l -> for (h in 0 until 23) { val m = l[h + 1].measured
+                drawLine(if (m) Color.White else pr, Offset(x(h + 0.5), y(l[h].houseC)), Offset(x(h + 1.5), y(l[h + 1].houseC)), 2.4f * px,
+                    pathEffect = if (m) null else PathEffect.dashPathEffect(floatArrayOf(5f * px, 4f * px))) } }
+            plan.feeds.forEach { f -> drawLine(pr, Offset(x(f), top), Offset(x(f), bot), 2f * px)
+                drawCircle(pr, 5f * px, Offset(x(f), top + 2f * px)) }
+        }
+        KeyLine(*listOfNotNull(if (house?.any { it.measured } == true) Color.White to "house" else null, if (house?.any { !it.measured } == true) pr to "expected" else null,
+            sky to "outside", if (d.hotHours.isNotEmpty()) Color(0xFFEF5350) to "hot" else null).toTypedArray())
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_times"), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            d.modelFeedTimes(o.feedings).forEach { tm ->
+                Column(Modifier.weight(1f).border(1.dp, pr.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(tm, style = num, color = pr, maxLines = 1, softWrap = false)
+                    Text(Fmt.n(o.bagsPerFeeding, 1) + " bags", style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White, maxLines = 1, softWrap = false)
+                }
+            }
+        }
     }
 }

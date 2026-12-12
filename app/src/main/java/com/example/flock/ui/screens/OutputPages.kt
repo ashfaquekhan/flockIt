@@ -353,12 +353,12 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     val e2 = d.e.copy(penStartFt = fromFt, broodingLength = if (toFt >= L - 0.5) 0.0 else toFt,
         penSideStartFt = sideFromFt, penSideEndFt = if (sideToFt >= W - 0.5) 0.0 else sideToFt,
         occupiedFt2 = (toFt - fromFt).coerceAtLeast(10.0) * (sideToFt - sideFromFt).coerceAtLeast(4.0))
-    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC)
+    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC, d.houseDay)
 }
 
 /** v96: the day with [bags] given instead of the plan's: the feedings, the lines and the pans for them. */
 fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.farm, d.e, d.rows, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn,
-    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC)
+    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC, d.houseDay)
 
 /**
  * Feed and floor: the first and last barricade (set here, from this day on), how many feedings, the whole house with
@@ -1047,13 +1047,9 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
         Spacer(Modifier.height(10.dp))
         PanStrip(d, o, pat)
         Spacer(Modifier.height(14.dp))
-        Text("Times", style = MaterialTheme.typography.titleSmall, color = Color.White)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            d.modelFeedTimes(o.feedings).forEach { tm ->
-                Text(tm, style = num, color = pr, maxLines = 1, softWrap = false,
-                    modifier = Modifier.border(1.dp, pr.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-        }
+        // v98: the day: the house measured and expected, the dark, the hot hours, and each feeding with its time and bags
+        Text("Day plan", style = MaterialTheme.typography.titleSmall, color = Color.White)
+        DayPlanChart(d, o)
     }
 }
 
