@@ -368,7 +368,7 @@ fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.fa
 @Composable
 fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
-                onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null,
+                onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
                 onFeedCheck: ((String?, String?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
@@ -487,7 +487,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         // v95: the sign is back (lost in v83): the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
-        FeedPourTable(d, o, pat)
+        FeedPourTable(d, o, pat, onTimes)
         // v93: the day's feeding check: the first feeding loaded at / its pans empty at — the appetite is learned from these
         if (onFeedCheck != null) FeedCheckRow(d0.e.feedLoadedAt, d0.e.pansEmptyAt, d0.checkOf(d0.e)?.tookH, onFeedCheck, nowHHmm = {
             java.time.LocalTime.now(try { java.time.ZoneId.of(d0.farm.timeZone) } catch (e: Exception) { java.time.ZoneId.systemDefault() })
@@ -1019,7 +1019,7 @@ fun ThinRangeSlider(from: Float, to: Float, max: Float, onChange: (Float, Float)
  * once), a feeding, and one line at a feeding; then the pans and the times.
  */
 @Composable
-fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern) {
+fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern, onTimes: ((List<Double>?) -> Unit)? = null) {
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val name = MaterialTheme.typography.labelLarge
     val small = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
@@ -1048,8 +1048,7 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
         PanStrip(d, o, pat)
         Spacer(Modifier.height(14.dp))
         // v98: the day: the house measured and expected, the dark, the hot hours, and each feeding with its time and bags
-        Text("Day plan", style = MaterialTheme.typography.titleSmall, color = Color.White)
-        DayPlanChart(d, o)
+        DayPlanChart(d, o, onTimes)
     }
 }
 

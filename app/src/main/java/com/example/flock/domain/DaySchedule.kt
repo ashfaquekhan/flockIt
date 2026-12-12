@@ -33,7 +33,9 @@ object DaySchedule {
         val temps: List<Double>,
         /** v98: the hours (0–23) the house is too hot to feed in, and the longest the pans may wait empty */
         val hot: Set<Int> = emptySet(),
-        val maxWaitH: Double = FeedDecision.LOWER_GAP_GROWN_H
+        val maxWaitH: Double = FeedDecision.LOWER_GAP_GROWN_H,
+        /** v99: the farm's own times; the plan keeps them as they are */
+        val own: List<Double>? = null
     )
 
     data class Plan(
@@ -53,6 +55,27 @@ object DaySchedule {
     fun seasonTemps(coolC: Double, hotC: Double): List<Double> = (0 until 24).map { h ->
         val t = if (h in 5..15) (h - 5) / 10.0 else { val back = if (h > 15) h - 15 else h + 9; 1 - back / 14.0 }
         coolC + (hotC - coolC) * (1 - cos(PI * t)) / 2
+    }
+
+    /**
+     * v99: the hours of light the pans stand empty before each of [times] (since the one before; the first: since lights on), and
+     * last after the last one until the dark. Equal pours; [pourOverNeed] = the day's pour over what the birds eat. The
+     * day starts with the pans clean: birds kept waiting eat the late pour faster than usual, so little of it is left by morning.
+     */
+    fun emptyHours(times: List<Double>, darkEndHour: Double, lightHours: Double, pourOverNeed: Double): List<Double> {
+        if (times.isEmpty()) return emptyList()
+        val light = lightHours.coerceIn(1.0, 24.0); val on = wrap(darkEndHour)
+        val shares = FeedingRhythm.shares(on, light, { h -> if (light >= 24 || fwd(on, h) < light) 1.0 else 0.0 })
+        val at = times.map { fwd(on, it) }.sorted()
+        val out = DoubleArray(times.size + 1); var stock = 0.0
+        var k = 0
+        for (s in 0 until (light * 4).roundToInt()) { val h = s / 4.0
+            while (k < at.size && at[k] <= h + 1e-9) { stock += pourOverNeed / times.size; k++ }
+            val eat = shares[(wrap(on + h) * 4).toInt().coerceIn(0, 95)]
+            // the first quarter hour at lights on is not a gap
+            if (stock < eat * 0.5) { if (h >= 0.25) out[k] += 0.25; stock = 0.0 } else stock = max(0.0, stock - eat)
+        }
+        return out.toList()
     }
 
     fun plan(i: Inputs): Plan {
@@ -79,7 +102,6 @@ object DaySchedule {
 
         // feedings
         val n = i.feedings.coerceIn(1, 6)
-        val first = darkEnd + 0.25
         val shares = FeedingRhythm.shares(darkEnd, light, { h -> if (inLight(h)) 1.0 else 0.0 })
         // the hour the birds have eaten k of the n pours, from the first one on
         fun eatenAt(k: Int): Double {
@@ -99,7 +121,7 @@ object DaySchedule {
                     if (hotAt(c) || c - since.last() < 1.5) t else c
                 }
         }
-        val feeds = since.map { q(darkEnd + it) }
+        val feeds = i.own?.takeIf { it.size == n } ?: since.map { q(darkEnd + it) }
 
         // refills: before the birds wake, before the heat, then evenly through the light hours
         val k = i.refills.coerceIn(1, 12)

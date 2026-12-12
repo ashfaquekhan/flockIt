@@ -103,13 +103,13 @@ object CompanyStandard {
     }
 
     /**
-     * WHICH CHART DAY IS WHICH FLOCK DAY. The chart starts at day 1: its first row is the first day in the
-     * house (13 g eaten, 50 g at the end of it). The app counts the placement day as day 0. So:
-     *  - what happens DURING flock day N (feed eaten, deaths) is the chart's row N + 1  → [duringDay];
-     *  - the weight on the MORNING of flock day N is the chart's weight at the end of row N → [bw] (N);
-     *    cumulative feed, FCR and cFCR that morning are row N too.
+     * WHICH CHART DAY IS WHICH FLOCK DAY (v99, as the farm reads the chart): flock day N is the chart's row N, for the feed, the
+     * deaths, the weight and the FCR alike (day 12: 66 g, 434 g, 1.07). The placement day (0) takes row 1. From v41 to v98 the feed
+     * and the deaths of day N were row N + 1 (day 12: 75 g).
      */
-    fun duringDay(flockDay: Int): Int = (flockDay + 1).coerceIn(1, MAX_DAY)
+    fun duringDay(flockDay: Int): Int = flockDay.coerceIn(1, MAX_DAY)
+    /** the feed of the day before flock day [flockDay]: what is entered on it (null on the placement day) */
+    fun feedEntered(flockDay: Int): Double? = if (flockDay < 1) null else feedPerDay(duringDay(flockDay - 1))
 
     /** Row for a chart day (clamped to 1–[MAX_DAY]); null for day 0 (placement morning: no standard yet). */
     fun row(day: Int): Row? = if (day < 1) null else ROWS_ALL[day.coerceAtMost(MAX_DAY) - 1]

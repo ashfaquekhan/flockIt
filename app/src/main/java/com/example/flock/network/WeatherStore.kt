@@ -50,7 +50,8 @@ object ViewPrefs {
     fun setCheckDone(ctx: Context, key: String, done: Boolean) = prefs(ctx).edit().putBoolean("done_$key", done).apply()
     fun encodeFeedChoice(c: com.example.flock.ui.screens.FeedChoice): String =
         listOf(c.hand?.let { if (it) "1" else "0" } ?: "-", c.times?.toString() ?: "-", if (c.even) "1" else "0",
-            c.bags?.let { c.bagsDay.toString() + ":" + it } ?: "-").joinToString("|")
+            c.bags?.let { c.bagsDay.toString() + ":" + it } ?: "-",
+            c.at?.joinToString(",") ?: "-").joinToString("|")
     fun decodeFeedChoice(s: String?): com.example.flock.ui.screens.FeedChoice {
         val p = s?.split("|") ?: return com.example.flock.ui.screens.FeedChoice()
         // v96: "day:bags", the bags set on the slider for that day
@@ -58,6 +59,7 @@ object ViewPrefs {
             if (d != null && n != null && n > 0) d to n else null }
         return com.example.flock.ui.screens.FeedChoice(p.getOrNull(0)?.let { if (it == "1") true else if (it == "0") false else null },
             p.getOrNull(1)?.toIntOrNull(), p.getOrNull(2) == "1",
-            bags?.second, bags?.first ?: -1)
+            bags?.second, bags?.first ?: -1,
+            p.getOrNull(4)?.split(",")?.map { it.toDoubleOrNull() }?.takeIf { l -> l.isNotEmpty() && l.all { it != null && it >= 0 && it < 24 } }?.map { it!! })
     }
 }

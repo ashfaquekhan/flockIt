@@ -44,9 +44,10 @@ class ForecastTest {
         assertEquals(CompanyStandard.bw(70)!!, CompanyStandard.bw(99)!!, 1e-9)      // clamped at the last day
     }
 
-    @Test fun chartDayOneIsThePlacementDay() {
-        // what happens DURING flock day N is the chart's row N + 1
-        assertEquals(1, CompanyStandard.duringDay(0)); assertEquals(12, CompanyStandard.duringDay(11))
+    @Test fun flockDayReadsTheChartsOwnDay() {
+        // v99: flock day N is the chart's row N; the feed entered on a day is the day before's
+        assertEquals(listOf(1, 1, 12), listOf(0, 1, 12).map { CompanyStandard.duringDay(it) })
+        assertEquals(66.0, CompanyStandard.feedPerDay(CompanyStandard.duringDay(12))!!, 0.0); assertEquals(66.0, CompanyStandard.feedEntered(13)!!, 0.0)
         // a chick at placement eats the chart's day-1 ration; a bird at the chart's day-11 weight eats day 12's
         assertEquals(13.0, CompanyStandard.feedForWeight(40.0), 1e-9)
         assertEquals(17.0, CompanyStandard.feedForWeight(50.0), 1e-9)

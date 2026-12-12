@@ -391,7 +391,7 @@ private fun chartSpecs(d: OutputData): List<ChartSpec> {
             Line("Present", Style.ACTUAL) { day -> perBird(day) },
             Line("Projected", Style.PROJECTED) { day -> d.proj[day]?.feedPerBirdG },
             Line("Ideal", Style.IDEAL) { day -> PhysiologicalEngine.dailyFeedFromDay(max(1, day).toDouble(), d.breed) },
-            Line("Company", Style.COMPANY) { day -> CompanyStandard.feedPerDay(day) },
+            Line("Company", Style.COMPANY) { day -> CompanyStandard.feedEntered(day) },
             Line("Own", Style.OWN) { day -> d.own.feed.at(day) }
         ), 1, maxDay, 0.0, dayTop, 60.0, 1, false, lifts),
         ChartSpec("cumfeed", "Feed total", "g a bird", listOf(

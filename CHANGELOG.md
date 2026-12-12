@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v99 — 2026-12-12 · Slide the feeding times, long gaps marked; the company chart by its own day · no DB change · no sheet change
+- **Feeding times are pins** on the day plan: slide them in 15 min steps (in the light, an hour apart at least). They are kept for
+  every day on the phone while as many feedings are picked; ★ with the plan's times takes them back.
+- **Pans empty:** the hours the pans would stand empty are drawn red on the day line and counted in the box of the feeding they
+  wait for. ⚠ and red over the limit (2 h, 3 h from day 14), amber under it.
+- **Company chart one day ahead:** flock day 12 now reads the chart's day 12 (66 g, 17.4 bags; it showed day 13's 75 g, 19.8). The
+  same for yesterday's feed, the company's total feed, the feed chart, the own curve, deaths and the sheet's reports. Weight, FCR and cFCR already read the day's own row. The predicted bags do not use it.
+- The feeding check counts to the farm's own second feeding when the pins are set.
+
 ## v98 — 2026-12-12 · The day plan: when to feed, from your own house · no DB change · no sheet change
 - **Feeding times follow the birds:** the first at lights on, each next one when the birds have eaten the one before. 2 feedings
   are at 05:15 and 14:15 (they were at 05:15 and 20:30, 15 hours apart); 3 at 05:15, 10:30 and 17:45.

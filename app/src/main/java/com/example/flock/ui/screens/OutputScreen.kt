@@ -333,7 +333,8 @@ fun OutputScreen(
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
             onEven = { setFeedChoice(feedChoice.copy(even = it)) },
-            onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck) } }
+            onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
+            onTimes = { t -> setFeedChoice(feedChoice.copy(at = t)) }, onFeedCheck = onFeedCheck) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house

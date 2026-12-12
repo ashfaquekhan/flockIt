@@ -102,7 +102,9 @@ object FeedDecision {
     const val RED = 1.10
 
     /** a day's feeding check: the first feeding's minutes after midnight, loaded and empty; [stillFull]: not empty by the next */
-    data class Check(val loadedMin: Int?, val emptyMin: Int?, val stillFull: Boolean) {
+    data class Check(val loadedMin: Int?, val emptyMin: Int?, val stillFull: Boolean,
+                     /** v99: the farm's own time for the second feeding (minutes after midnight); null: the plan's */
+                     val nextMin: Int? = null) {
         /** hours the first feeding took to be eaten (an empty time before the loading time is after midnight) */
         val tookH: Double? get() = if (loadedMin == null || emptyMin == null) null else ((emptyMin - loadedMin + 1440) % 1440) / 60.0
         val done: Boolean get() = stillFull || tookH != null
@@ -120,7 +122,8 @@ object FeedDecision {
      * ([DaySchedule]: 18 h → 9 h apart for 2, 6 h for 3); before, 24 h, which called pans eaten on time "empty early".
      */
     fun gapH(c: Check?, feedings: Int, day: Int): Double? =
-        c?.tookH?.let { com.example.flock.engine.PhysiologicalEngine.lightHours(day, 0) / feedings.coerceIn(1, 8) - it }
+        c?.tookH?.let { took -> (if (c.nextMin != null && c.loadedMin != null) ((c.nextMin - c.loadedMin + 1440) % 1440) / 60.0
+            else com.example.flock.engine.PhysiologicalEngine.lightHours(day, 0) / feedings.coerceIn(1, 8)) - took }
 
     enum class Kind { EXACT, LOWER, UPPER }
     /** [day]: the day the check was made */

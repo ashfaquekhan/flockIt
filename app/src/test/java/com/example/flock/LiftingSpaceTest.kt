@@ -126,7 +126,7 @@ class LiftingSpaceTest {
             val next = rows.firstOrNull { it.dayNumber == r.dayNumber + 1 }
             val liveThen = computed.first { it.dayNumber == r.dayNumber }.liveBirds
             Suggest.Day(r.dayNumber, next?.let { FlockCalc.usedKg(it, KgfFlock.kgOf, 60.0) * 1000 / liveThen }?.takeIf { it > 0 && r.dayNumber < 33 },
-                com.example.flock.engine.CompanyStandard.feedPerDay(r.dayNumber + 1), computed.first { it.dayNumber == r.dayNumber }.avgWeight,
+                com.example.flock.engine.CompanyStandard.feedEntered(r.dayNumber + 1), computed.first { it.dayNumber == r.dayNumber }.avgWeight,
                 com.example.flock.engine.CompanyStandard.bw(r.dayNumber), null)
         }, 33)
         real.lines.forEach { println("day 33: ${it.text}") }

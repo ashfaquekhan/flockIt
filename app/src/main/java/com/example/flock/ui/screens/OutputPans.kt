@@ -3,6 +3,8 @@ package com.example.flock.ui.screens
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -153,17 +155,52 @@ fun FeedMode(manual: Boolean) {
 
 /**
  * v98: the day's plan on one line of 24 hours: the house measured (white) and expected (amber, dashed), the outside (blue), the
- * dark, the hours too hot to feed in (red), and each feeding, its time and bags under it.
+ * dark, the hours too hot to feed in (red), and each feeding, its time and bags under it. v99: the feedings are pins to slide
+ * (15 min steps, in the light, 1 h apart at least); the hours the pans would stand empty are drawn red under them and counted.
  */
 @Composable
-fun DayPlanChart(d: OutputData, o: OutputData.FeedOption) {
+fun DayPlanChart(d: OutputData, o: OutputData.FeedOption, onTimes: ((List<Double>?) -> Unit)? = null) {
     val plan = d.daySchedule(o.feedings); val house = d.houseDay
     val pr = kindColor(ValueKind.PREDICTED); val sky = Color(0xFF7FB8FF); val dim = Color.White.copy(alpha = 0.55f)
     val out = house?.map { it.outC }?.takeIf { l -> l.all { it != null } }?.map { it!! } ?: d.dayTemps
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val light = d.e.lightHours
+    /** hours since lights on: the pins move and keep their order in it */
+    fun since(h: Double) = ((h - plan.darkEnd) % 24 + 24) % 24
+    var moved by androidx.compose.runtime.remember(d.day, plan.feeds) { androidx.compose.runtime.mutableStateOf<List<Double>?>(null) }
+    val feeds = moved ?: plan.feeds
+    val gaps = androidx.compose.runtime.remember(d, feeds) { d.emptyHours(feeds) }
+    val limit = com.example.flock.domain.FeedDecision.lowerGapH(d.day)
+    val setNow by androidx.compose.runtime.rememberUpdatedState(onTimes)
+    val feedsNow by androidx.compose.runtime.rememberUpdatedState(feeds)
+    val red = Color(0xFFEF5350)
+    fun hhmm(h: Double): String { val m = (h * 60).roundToInt() % 1440; return String.format("%02d:%02d", m / 60, m % 60) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("day_plan")) {
-        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
-            val px = density; val left = 26f * px; val w = size.width - left - 6f * px; val top = 8f * px; val bot = size.height - 18f * px
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Day plan", style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+            // back to the plan's times, once the farm's own are set
+            if (onTimes != null && d.pinnedTimes(o.feedings) != null) Text("★ " + d.daySchedule(o.feedings, own = false).feeds.joinToString(" · ") { hhmm(it) },
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = pr, maxLines = 1, softWrap = false,
+                modifier = Modifier.border(1.dp, pr.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .clickable { onTimes(null) }.padding(horizontal = 10.dp, vertical = 5.dp).testTag("feed_times_plan"))
+        }
+        Canvas(Modifier.fillMaxWidth().height(156.dp).testTag("feed_pins").then(if (onTimes == null) Modifier else Modifier.pointerInput(d.day, o.feedings, light) {
+            val left = 26f * density; val w = size.width - left - 6f * density
+            var which = -1
+            detectHorizontalDragGestures(
+                onDragStart = { p -> which = feedsNow.indices.minByOrNull { kotlin.math.abs(left + (feedsNow[it] / 24).toFloat() * w - p.x) } ?: -1 },
+                onDragEnd = { if (which >= 0) setNow?.invoke(feedsNow) }, onDragCancel = { if (which >= 0) setNow?.invoke(feedsNow) }) { ch, _ ->
+                ch.consume()
+                if (which >= 0) {
+                    val h = (((ch.position.x - left) / w).coerceIn(0f, 1f) * 24.0 * 4).roundToInt() / 4.0
+                    val f = feedsNow; val lo = if (which == 0) 0.0 else since(f[which - 1]) + 1; val hi = if (which == f.size - 1) light - 0.5 else since(f[which + 1]) - 1
+                    // in the dark: the nearer end of the light
+                    val s = since(h).let { if (it > light) (if (24 - it < it - light) 0.0 else light) else it }
+                    if (hi >= lo) moved = f.toMutableList().also { it[which] = (plan.darkEnd + s.coerceIn(lo, hi)) % 24 }
+                }
+            }
+        })) {
+            val px = density; val left = 26f * px; val w = size.width - left - 6f * px; val top = 24f * px; val bot = size.height - 18f * px
             val all = out + (house?.map { it.houseC } ?: emptyList())
             val lo = kotlin.math.floor(all.min() - 1); val hi = kotlin.math.ceil(all.max() + 1)
             fun x(h: Double) = left + (h / 24).toFloat() * w
@@ -174,6 +211,10 @@ fun DayPlanChart(d: OutputData, o: OutputData.FeedOption) {
                 if (since >= d.e.lightHours - 1e-9) drawRect(Color.White.copy(alpha = 0.10f), Offset(x(h), top), Size(w / 96, bot - top))
                 if (h.toInt() in d.hotHours) drawRect(Color(0xFFEF5350).copy(alpha = 0.28f), Offset(x(h), top), Size(w / 96, bot - top)) }
             drawLine(Color.White.copy(alpha = 0.3f), Offset(left, bot), Offset(left + w, bot), px)
+            // the pans empty: red, ending at each feeding (and at the dark)
+            val ends = feeds.map { since(it) } + light
+            gaps.forEachIndexed { k, g -> if (g >= 0.5) { var a = ends[k] - g
+                while (a < ends[k] - 1e-9) { drawRect(if (g > limit) red else red.copy(alpha = 0.5f), Offset(x((plan.darkEnd + a) % 24), bot - 6f * px), Size(w / 96 + 0.5f, 6f * px)); a += 0.25 } } }
             p.textAlign = Paint.Align.CENTER
             for (h in 0..24 step 6) drawContext.canvas.nativeCanvas.drawText(h.toString(), x(h.toDouble()), size.height - 4f * px, p)
             p.textAlign = Paint.Align.RIGHT
@@ -182,17 +223,22 @@ fun DayPlanChart(d: OutputData, o: OutputData.FeedOption) {
             house?.let { l -> for (h in 0 until 23) { val m = l[h + 1].measured
                 drawLine(if (m) Color.White else pr, Offset(x(h + 0.5), y(l[h].houseC)), Offset(x(h + 1.5), y(l[h + 1].houseC)), 2.4f * px,
                     pathEffect = if (m) null else PathEffect.dashPathEffect(floatArrayOf(5f * px, 4f * px))) } }
-            plan.feeds.forEach { f -> drawLine(pr, Offset(x(f), top), Offset(x(f), bot), 2f * px)
-                drawCircle(pr, 5f * px, Offset(x(f), top + 2f * px)) }
+            feeds.forEach { f -> drawLine(pr, Offset(x(f), top - 4f * px), Offset(x(f), bot), 2f * px)
+                drawCircle(if (onTimes != null) Color.White else pr, (if (onTimes != null) 10f else 5f) * px, Offset(x(f), top - 12f * px))
+                if (onTimes != null) drawCircle(pr, 6f * px, Offset(x(f), top - 12f * px)) }
         }
         KeyLine(*listOfNotNull(if (house?.any { it.measured } == true) Color.White to "house" else null, if (house?.any { !it.measured } == true) pr to "expected" else null,
-            sky to "outside", if (d.hotHours.isNotEmpty()) Color(0xFFEF5350) to "hot" else null).toTypedArray())
+            sky to "outside", if (d.hotHours.isNotEmpty()) Color(0xFFEF5350) to "hot" else null, if (gaps.any { it >= 0.5 }) red to "pans empty" else null).toTypedArray())
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_times"), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            d.modelFeedTimes(o.feedings).forEach { tm ->
-                Column(Modifier.weight(1f).border(1.dp, pr.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(vertical = 5.dp),
+            feeds.forEachIndexed { k, f ->
+                // the hours empty before this feeding; the last box has those after it too
+                val g = maxOf(gaps[k], if (k == feeds.size - 1) gaps.last() else 0.0)
+                Column(Modifier.weight(1f).border(1.dp, if (g > limit) red else pr.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tm, style = num, color = pr, maxLines = 1, softWrap = false)
+                    Text(hhmm(f), style = num, color = pr, maxLines = 1, softWrap = false)
                     Text(Fmt.n(o.bagsPerFeeding, 1) + " bags", style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White, maxLines = 1, softWrap = false)
+                    if (g >= 0.5) Text((if (g > limit) "⚠ " else "") + "empty " + Fmt.n(g, 1) + " h", style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
+                        color = if (g > limit) red else Color(0xFFFFB74D), maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_gap_$k"))
                 }
             }
         }
