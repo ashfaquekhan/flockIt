@@ -88,6 +88,14 @@ object FeedDecision {
     const val MARGIN_MAX = 0.05
     /** the heat's effect from day 21: intake falls 1.4 % a °C the house runs above its target (Andretta et al. 2021) */
     const val HEAT_PER_C = 0.014
+    /**
+     * v97: the farm's rule: what is not confirmed on the farm stays out of the bags. They come from the weight, the breeds' curves
+     * and the feeding checks; the heat (sensors, outside, forecast) is shown, not applied. True once the farm's own checked days
+     * show that its birds eat less on hot days.
+     */
+    const val HEAT_CONFIRMED = false
+    fun heatFactor(day: Int, heatExcessC: Double?): Double =
+        if (day >= HEAT_FROM_DAY && heatExcessC != null) (1 - HEAT_PER_C * heatExcessC).coerceIn(0.7, 1.0) else 1.0
     const val HEAT_FROM_DAY = 21
     /** feed for weight: green to 1.05, amber to 1.10, red above */
     const val AMBER = 1.05
@@ -207,7 +215,7 @@ object FeedDecision {
     fun plan(day: Int, birds: Double, weightNextG: Double, appetite: Appetite, heatExcessC: Double?, lastPourKg: Double?,
              checks: List<Check?>, feedings: Int, bagKg: Double, carryBags: Double = 0.0): Plan {
         val ref = FeedReference.at(weightNextG)
-        val heatF = if (day >= HEAT_FROM_DAY && heatExcessC != null) (1 - HEAT_PER_C * heatExcessC).coerceIn(0.7, 1.0) else 1.0
+        val heatF = if (HEAT_CONFIRMED) heatFactor(day, heatExcessC) else 1.0
         val needKg = birds * ref.midG * appetite.k * heatF / 1000.0
         val sd = sqrt(ref.spread * ref.spread + 0.02 * 0.02 + appetite.p + 0.03 * 0.03)
         val gap = gapH(checks.lastOrNull(), feedings)

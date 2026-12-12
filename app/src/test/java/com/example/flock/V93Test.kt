@@ -111,7 +111,10 @@ class V93Test {
         val young = FeedDecision.plan(14, 10000.0, 500.0, A0, ex, null, emptyList(), 3, 60.0)
         assertEquals(1.0, young.heatF, 0.0)
         val old = FeedDecision.plan(25, 10000.0, 1400.0, A0, ex, null, emptyList(), 3, 60.0)
-        assertEquals(1 - 0.014 * 4, old.heatF, 1e-9)
+        assertEquals(1 - 0.014 * 4, FeedDecision.heatFactor(25, ex), 1e-9); assertEquals(1.0, FeedDecision.heatFactor(20, ex), 0.0)
+        // v97: not confirmed on the farm: the bags stay on the weight and the curves, however hot
+        assertFalse(FeedDecision.HEAT_CONFIRMED); assertEquals(1.0, old.heatF, 0.0)
+        assertEquals(FeedDecision.plan(25, 10000.0, 1400.0, A0, null, null, emptyList(), 3, 60.0).pourKg, old.pourKg, 1e-9)
     }
 
     @Test fun feedForWeightAndWater() {

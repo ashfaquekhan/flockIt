@@ -8,6 +8,11 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v97 — 2026-12-12 · The bags on weight and the ideal curves only · no DB change · no sheet change
+- **Heat no longer changes the bags** (predicted, min or max): not from the house sensors (it did from day 21) and not from the
+  weather switch. It is not confirmed on this farm. The bags come from the weight, the Ross and Cobb tables and the farm's own
+  feeding checks. "Feed for the heat" is still shown, with its ⚠. Feeding times still keep clear of the hot hours.
+
 ## v96 — 2026-12-12 · Your own bags on a slider, with the pans for them; four rules from the biology review · no DB change · no sheet change
 - **Bags to use is a slider** from the age's min to max with ideal, com and predicted marked on it. Drag to any half bag, or tap
   a name for exactly its number. The bags a feeding and a line, the pans on and off, the birds a pan and the times sit right

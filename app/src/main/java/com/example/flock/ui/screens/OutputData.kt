@@ -845,8 +845,8 @@ class OutputData(
      * 0.85–1.20 × (the company's chart runs up to about 1.2 × the breed). The bags to use stay inside it.
      */
     val ageFeedSpan: Pair<Double, Double> get() = when { day <= 7 -> 1.0 to 1.6; day <= 21 -> 0.85 to 1.25; else -> 0.85 to 1.20 }
-    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first * envFeedF
-    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second * envFeedF
+    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first   // v97: the weather no longer moves the limits
+    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second
     val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
     val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
