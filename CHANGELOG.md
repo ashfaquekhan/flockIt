@@ -8,6 +8,10 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v103 — 2026-12-12 · How long the feed lasted, in words · no DB change · no sheet change
+- **"lasted 7 h 20 m"** under Empty and in its dialog, "in 4 h 30 m" for the next feeding. Written as 7:20 h (and 19:20 h for the wrong
+  entry) it was read as the time of the next feeding.
+
 ## v102 — 2026-12-12 · The Feed card opens with the next feeding; lights never off; every feeding entered · no DB change · no sheet change
 - **Next feeding first:** the time (or "Now"), its bags and kg, on top of the Feed card. Under it a row for each feeding with its own
   Loaded button, and Empty on the first. A later feeding is kept with its bags in the day's Feedings; tap a green row to correct it.

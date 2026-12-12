@@ -178,6 +178,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v103 | 19:20 under Empty was taken for the time to feed next | A length of time was written like a clock time | Lengths of time are always in words (h, m) on the Feed card |
 | v102 | Empty saved as 03:50 for 15:50; the app took 19 h to eat and the plan did not move | The dial was 24 h only and nothing checked the time against the clock | The dial follows the phone; a time after now is not saved; a saved one that can't be is marked and not used (`emptyTooLate`) |
 | v102 | Feeding times planned for a house dark 23:00–05:00 | The lighting programme was taken for the house's lights | 24 h of light, the day from the first feeding |
 | v101 | After Loaded was entered the plan kept running from its own first time | The loading time was used for the next day's bags only | The schedule takes it as the first feeding; the rest of the day follows (`DaySchedule.Inputs.loaded`) |

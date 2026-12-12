@@ -61,8 +61,8 @@ private val Red = Color(0xFFEF5350)
 private val Amber = Color(0xFFFFB74D)
 private val Sweet = Color(0xFF4FC3F7)
 private fun hhmm(h: Double): String { val m = ((h * 60).roundToInt() % 1440 + 1440) % 1440; return String.format("%02d:%02d", m / 60, m % 60) }
-/** hours as "4:30" */
-private fun hm(h: Double): String { val m = (h * 60).roundToInt(); return String.format("%d:%02d", m / 60, m % 60) }
+/** v103: how long, in words ("7 h 20 m"): as "7:20 h" it read as a time of day */
+private fun hm(h: Double): String { val m = (h * 60).roundToInt(); return listOfNotNull(if (m >= 60) "${m / 60} h" else null, if (m % 60 > 0 || m < 60) "${m % 60} m" else null).joinToString(" ") }
 private fun hourOf(s: String): Double? = FeedDecision.Check.minutes(s)?.let { it / 60.0 }
 
 /** a thin line between the parts of a card */
@@ -86,7 +86,7 @@ fun NextFeeding(d: OutputData, o: OutputData.FeedOption, nowH: Double?) {
             Text("Next feeding", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
             Text(if (late) "Now" else hhmm(at ?: d.tomorrowFirst(o.feedings, feeds, d.emptyHours(feeds).last()).first), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = num),
                 color = col, maxLines = 1, softWrap = false, modifier = Modifier.testTag("next_feeding_at"))
-            Text(if (at == null) "tomorrow" else if (late) "since " + hhmm(at) else "in " + hm(at - nowH) + " h", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num),
+            Text(if (at == null) "tomorrow" else if (late) "since " + hhmm(at) else "in " + hm(at - nowH), style = MaterialTheme.typography.labelLarge.copy(fontFamily = num),
                 color = if (late) col else Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
             // v102: the house then (measured or expected) beside its target
             val hour = (if (late) nowH else at ?: 0.0).toInt().coerceIn(0, 23)
@@ -141,7 +141,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                         OutlinedButton(onClick = { edit = Edit(0, true) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp), modifier = Modifier.fillMaxWidth().testTag("feedcheck_empty")) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text((if (wrong) "⚠ " else "") + "Empty " + when (e) { "none" -> "no"; "" -> "—"; else -> e }, color = if (wrong) Red else Color.White, maxLines = 1, softWrap = false)
-                                check?.tookH?.let { Text(hm(it) + " h", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = seen, maxLines = 1, softWrap = false,
+                                check?.tookH?.let { Text("lasted " + hm(it), style = MaterialTheme.typography.labelMedium.copy(fontFamily = num), color = seen, maxLines = 1, softWrap = false,
                                     modifier = Modifier.testTag("feedcheck_took")) }
                             }
                         }
@@ -176,7 +176,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
             bags = bags ?: if (first) null else Math.round(plan * 2) / 2.0, planBags = plan, mustBags = !first,
             note = { h -> val took = loadedH?.let { ((h - it) % 24 + 24) % 24 }
                 when {
-                    w.empty && took != null -> if (nowH != null && loadedH + took > nowH + 0.02) "after now" to false else hm(took) + " h" to true
+                    w.empty && took != null -> if (nowH != null && loadedH + took > nowH + 0.02) "after now" to false else "lasted " + hm(took) to true
                     nowH != null && h > nowH + 0.02 -> "after now" to false
                     !first && loadedH != null && h <= loadedH -> "before the first" to false
                     else -> "" to true

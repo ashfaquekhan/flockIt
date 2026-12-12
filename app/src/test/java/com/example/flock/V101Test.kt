@@ -146,7 +146,7 @@ class V101Test {
         d = OutputData(d.flock, d.farm, d.e.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5"), d.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5") else it }, emptyList(), null, emptyList(), false, false, FeedChoice())
         rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("feedcheck_bags", useUnmergedTree = true).assertTextEquals("8.5 bags")
-        rule.onNodeWithTag("feedcheck_took", useUnmergedTree = true).assertTextEquals("4:30 h")
+        rule.onNodeWithTag("feedcheck_took", useUnmergedTree = true).assertTextEquals("lasted 4 h 30 m")
         // the next feeding follows: due when the pans were seen empty, with the bags that are left
         assertEquals(listOf("05:40", "10:10"), d.modelFeedTimes(2))
         rule.onNodeWithTag("feed_gap_after", useUnmergedTree = true).assertExists()   // eaten again before the morning
