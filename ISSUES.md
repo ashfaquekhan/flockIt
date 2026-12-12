@@ -178,6 +178,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v105 | 13 Dec asked for 21 bags after 16 (+31 %) | The hours empty were counted to the plan's 12 h after the first feeding, not to the 18:30 feeding entered; over 4 h lifts the 15 % limit | `checkOf` takes the next feeding from Feedings; `lastPourKg` from Feedings until the day's bags are entered |
 | v104 | Commercial feed 17.4 bags on day 12, should be 19.8 | v99 moved the feed to the day's own row, so the company's feed to date did not match the feed its FCR is made from | Eaten during day N = row N + 1 (`duringDay`); entered that morning = row N (`feedEntered`, `deathRow`); a test holds the sum to the chart's cumulative feed |
 | v103 | 19:20 under Empty was taken for the time to feed next | A length of time was written like a clock time | Lengths of time are always in words (h, m) on the Feed card |
 | v102 | Empty saved as 03:50 for 15:50; the app took 19 h to eat and the plan did not move | The dial was 24 h only and nothing checked the time against the clock | The dial follows the phone; a time after now is not saved; a saved one that can't be is marked and not used (`emptyTooLate`) |

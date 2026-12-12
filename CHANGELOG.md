@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v105 — 2026-12-13 · The bags after a feeding check count the real second feeding · no DB change · no sheet change
+- **Hours the pans stood empty** run to the second feeding as it was loaded (12 Dec: empty 15:50, fed 18:30 = 2 h 40 m, +5 %). They ran to
+  the plan's 12 h after the first (4 h 40 m, +10 % and no limit on the rise): 13 Dec asked for 21 bags, now 18.4.
+- **Yesterday's bags** are the feedings as loaded (8 + 8 = 16) until the morning's entry; it was the day before's 14.
+- Checked day by day (13 Dec): the company chart, the Ross 308 AP and Cobb500 2022 tables against the breeders' PDFs, and the bags by hand.
+
 ## v104 — 2026-12-13 · Commercial feed on its right day again · no DB change · no sheet change
 - **Commercial feed:** day 12 shows the chart's 75 g, 19.8 bags (v99 to v103: 66 g, 17.4). The chart's day N is a bird after N days of
   feed, and the arrival day is its day 1: 13 g eaten and 50 g at its end, and the farm's chicks weighed 54 g one day after they came.

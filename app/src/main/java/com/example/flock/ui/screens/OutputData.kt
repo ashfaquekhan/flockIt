@@ -610,7 +610,10 @@ class OutputData(
         r?.let { com.example.flock.domain.FeedDecision.Check.of(it.feedLoadedAt, it.pansEmptyAt)
             // v102: an empty time later than the save it came with can't be (03:50 for 15:50): not used
             ?.let { c -> if (emptyTooLate(r)) c.copy(emptyMin = null) else c }
-            ?.copy(nextMin = pinnedTimes(checkFeedings)?.getOrNull(1)?.let { h -> (h * 60).roundToInt() }) }
+            // v105: the next feeding as it was poured; else the farm's own time for it; else the plan's
+            ?.let { c -> c.copy(nextMin = c.loadedMin?.let { l -> com.example.flock.data.parseFeedings(it.feedings)
+                .mapNotNull { f -> com.example.flock.domain.FeedDecision.Check.minutes(f.first) }.filter { m -> m > l }.minOrNull() }
+                ?: pinnedTimes(checkFeedings)?.getOrNull(1)?.let { h -> (h * 60).roundToInt() }) } }
     /** the checked days so far: the feed poured on a day is entered with the next day's entry */
     val decisionDays: List<com.example.flock.domain.FeedDecision.Day> by lazy {
         rows.filter { it.dayNumber < day }.mapNotNull { r ->
@@ -625,7 +628,10 @@ class OutputData(
     val checkFeedings: Int get() = feedChoice.times ?: if (day <= 7) 4 else 2
     val appetite: com.example.flock.domain.FeedDecision.Appetite by lazy { com.example.flock.domain.FeedDecision.appetite(decisionDays, checkFeedings) }
     /** the last pour entered (kg): yesterday's (today's entry), else the day before's */
-    val lastPourKg: Double? get() = usedKg(e).takeIf { it > 0 } ?: byDay[day - 1]?.let { usedKg(it) }?.takeIf { it > 0 }
+    // v105: between the two, yesterday's feedings as they were loaded, once all of them are in
+    val lastPourKg: Double? get() = usedKg(e).takeIf { it > 0 }
+        ?: byDay[day - 1]?.let { com.example.flock.data.parseFeedings(it.feedings) }?.takeIf { it.size >= checkFeedings }?.sumOf { it.second * bagKg }?.takeIf { it > 0 }
+        ?: byDay[day - 1]?.let { usedKg(it) }?.takeIf { it > 0 }
     /** the weight the birds grow to by the end of today (g): today's weight carried on the breed's growth */
     val weightNextG: Double get() = bw * com.example.flock.domain.FeedReference.rossWeight(day + 1.0) / com.example.flock.domain.FeedReference.rossWeight(day.toDouble()).coerceAtLeast(1.0)
     val feedPlan: com.example.flock.domain.FeedDecision.Plan by lazy {
