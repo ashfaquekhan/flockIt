@@ -70,7 +70,7 @@ class V82Test {
             assertTrue(o.pattern.openPerLine >= d.minPansSafe)
         }
         assertEquals(d.planBudget / d.minPansSafe, d.bestFeedings, 1e-9)
-        assertEquals(d.bagsTubeLine + d.minPansSafe / d.pansPerBag, d.lineFillLeastBags, 1e-9)
+        assertEquals(d.bagsTubeLine + d.minPansSafe / (d.pansPerBag * d.reachShare), d.lineFillLeastBags, 1e-9)
         // the bags are what the birds need, never cut to fit the pans
         assertEquals(d.needBags, d.dayBags, 1e-9)
     }

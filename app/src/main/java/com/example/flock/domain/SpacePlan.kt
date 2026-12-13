@@ -57,7 +57,9 @@ object SpacePlan {
         /** bags that fill a line with every pan shut: the tube alone, filled with the pans (0: not counted) */
         val bagsShutLine: Double = 0.0,
         /** v83: even series only ("N on · 1 off", "1 on · N off"), the farm's pick on the feed card */
-        val even: Boolean = false
+        val even: Boolean = false,
+        /** v112: the share of a pour that fills pans ([LineReach]) */
+        val reach: Double = 1.0
     )
 
     data class Option(
@@ -123,7 +125,7 @@ object SpacePlan {
         val lines = max(1, i.feederLines)
         // a pan holds its share of the line's fill less the tube
         val tube = i.bagsShutLine.coerceIn(0.0, i.bagsFullLine * 0.9)
-        val pansPerBag = max(1, i.pansPerLine) / max(0.05, i.bagsFullLine - tube)
+        val pansPerBag = max(1, i.pansPerLine) / max(0.05, i.bagsFullLine - tube) * i.reach.coerceIn(0.1, 1.0)
         val n = max(1, i.pansPerLine)
         /** the first pan inside a floor starting at [startFt], and the pans up to [endFt] (pans counted from the hopper) */
         fun firstPan(startFt: Double) = if (startFt <= i.lineStartFt) 0 else ceil((startFt - i.lineStartFt) / i.panSpacingFt).toInt().coerceIn(0, n - 1)
@@ -143,10 +145,10 @@ object SpacePlan {
             val fill = open / pansPerBag
             // the farm's feedings while each pour still reaches the last open pan, else fewer
             val wanted = max(1, i.feedingsWanted)
-            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill * 0.97 } ?: 1
+            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill - 1e-9 } ?: 1
             return Option(key, title, penFt, a, live * i.avgKg / (a / FT2_PER_M2), a / live, open, live.toDouble() / open,
                 walk(i.feederGapFt, PanSeries.gapPans(on, off) * i.panSpacingFt, i.drinkerGapFt), on, off, inPen, max(0, i.pansPerLine - inPen),
-                fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill * 0.97, startFt)
+                fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill - 1e-9, startFt)
         }
         /** the series for a floor: pans nearest [AIM_BIRDS_PER_PAN] birds each, the walk within 2 m, the pans not too full */
         fun seriesFor(penFt: Double, startFt: Double = 0.0): Pair<Int, Int>? = SERIES.drop(1).filter { (on, off) -> !i.even || PanSeries.isEven(on, off) }.map { (on, off) -> option("x", "", penFt, on, off, startFt) }

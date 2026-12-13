@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v112 — 2026-12-13 · The feed gets to the sensor: spare feed in the pan pattern · no DB change · no sheet change
+- Farm, day 13: 10 bags with 3 on · 1 off stopped short of the sensor. Those pans alone take 8.9 bags, and the pattern could be picked with
+  nothing to spare (it even allowed 3 % too little). Feed eaten while the line runs was not counted.
+- **Now counted** (`domain/LineReach`): the birds eat on the way at 2.5 × the day's even rate, for the minutes of Farm settings' "Feeder move",
+  and 15 % of every pour is kept spare. 3 on · 1 off now asks for 10.9 bags; about 9.5 bags get 5 of 8 on, 10 bags 2 on · 1 off.
+- One rule for the pan pattern, the number of feedings, the smallest feeding, grown birds' floor plan and the feeder drawing. The day's bags do not change.
+- **To the sensor** under "Each line": the bags and kg a line needs for the feed to get to its sensor with these pans on.
+
 ## v111 — 2026-12-13 · The no-feed hours marked on the feeding bar · no DB change · no sheet change
 - **No feed 13:00–17:00** (the farm, day 13): a hatched window on the feeding bar and its hours under it. It is the peak of the house's heat,
   as long as the pans may stand empty at the age: none in week 1, 2 h to day 9, 4 h from day 10, 6 h from day 21 in panting heat.

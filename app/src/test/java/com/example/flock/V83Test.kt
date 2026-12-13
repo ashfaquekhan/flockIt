@@ -35,8 +35,10 @@ class V83Test {
     private fun at(n: Int, c: FeedChoice = FeedChoice()): OutputData { val r = KgfFlock.computed(n)
         return OutputData(KgfFlock.flock, KgfFlock.farm, r.last(), r, KgfFlock.feedTypes, null, emptyList(), false, false, c) }
 
-    @Test fun day5ThePlanOpensTheMostPans() {
-        val d = withBarricades(at(5), 0.0, 200.0)
+    @Test fun thePlanOpensTheMostPans() {
+        // v112: the first day whose bags still get to the sensor past enough pans (day 5 before: its feed had nothing to spare)
+        val n = (5..20).first { k -> withBarricades(at(k), 0.0, 200.0).feedOptions.any { it.safe && !it.manual } }; assertTrue("day $n", n <= 12)
+        val d = withBarricades(at(n), 0.0, 200.0)
         val auto = d.feedOptions.filter { !it.manual }
         val hand = d.feedOptions.filter { it.manual }
         assertEquals(listOf(2, 3, 4), auto.map { it.feedings })

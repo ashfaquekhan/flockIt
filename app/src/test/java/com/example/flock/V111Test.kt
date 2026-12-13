@@ -59,7 +59,7 @@ class V111Test {
     private fun h(t: String) = t.split(":").let { it[0].toInt() + it[1].toInt() / 60.0 }
 
     private val three = mapOf(d12, 13 to Triple("05:50", "", "05:50=10"))
-    /** the house of the farm, today [by] °C off its last days from hour [from] on */
+    /** the house of the farm, today [by] Â°C off its last days from hour [from] on */
     private fun today(by: Double, from: Int = 0, to: Int = 23) = house.map { if (it.hour in from..to) it.copy(houseC = (it.usualC ?: it.houseC) + by) else it.copy(houseC = it.usualC ?: it.houseC) }
 
     @Test fun theHoursByAge() {

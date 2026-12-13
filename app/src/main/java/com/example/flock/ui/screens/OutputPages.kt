@@ -1077,6 +1077,8 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
         row("Each line", d.bagsOf(if (d.poured.size < o.feedings) d.poured.size else 0, o.feedings) / max(1, d.feederLines), "× ${d.feederLines} lines", "feed_line", 2)
+        // v112: what a line needs for the feed to get to its sensor with these pans on
+        if (!o.manual) row("To the sensor", d.bagsToReach(pat.openPerLine) / max(1, d.feederLines), "", "feed_to_sensor", 2)
         // v79: the pans as a short drawing of one line, the pattern in words over it
         Spacer(Modifier.height(10.dp))
         PanStrip(d, o, pat)

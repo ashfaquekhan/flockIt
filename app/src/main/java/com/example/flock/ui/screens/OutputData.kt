@@ -513,7 +513,9 @@ class OutputData(
      * Open pans a pour of [bagsPerLine] fills on one line. v81: the tube stays full between feedings (its fill is poured
      * once, the first time), so a feeding's pour goes to the pans; before v81 the tube was taken off every feeding.
      */
-    fun pansFilledBy(bagsPerLine: Double): Double = max(0.0, bagsPerLine) * pansPerBag
+    fun pansFilledBy(bagsPerLine: Double): Double = max(0.0, bagsPerLine) * pansPerBag * reachShare
+    /** v112: bags to pour, all lines, for the feed to get past [openPerLine] open pans a line to the sensor */
+    fun bagsToReach(openPerLine: Int): Double = bagsToFill(openPerLine) / reachShare
     /** Bags that fill [openPerLine] pans on every line (the tubes already full). */
     fun bagsToFill(openPerLine: Int): Double = feederLines * (openPerLine / pansPerBag)
     /**
@@ -611,6 +613,8 @@ class OutputData(
             { r -> com.example.flock.data.parseFeedings(r.feedings).takeIf { r.dayNumber < day && it.size >= checkFeedings }?.sumOf { it.second * bagKg } ?: 0.0 })
     }
     val needBags: Double by lazy { feedPlan.needKg / bagKg }
+    /** v112: the share of a pour that fills pans, the rest eaten while the line runs or kept spare ([com.example.flock.domain.LineReach]) */
+    val reachShare: Double by lazy { com.example.flock.domain.LineReach.share(needBags, feederLines, bagsFullLine, farm.feederMoveMin) }
 
     // ------------------------------- v110: the flock's own eating speed, from its Loaded and Empty times (domain/FeedSplit) -------------------------------
     /** the feedings of a day as poured, in order: the hour and the bags (null: not entered); the first is the one loaded */
@@ -689,7 +693,7 @@ class OutputData(
     /** hours of the day as hours running on past midnight */
     private fun onwards(t: List<Double>): List<Double> { var p = -1.0; return t.map { var h = it; while (h < p - 1e-9) h += 24; p = h; h } }
     /** the least a feeding pours: the pans these birds need, filled to the last one */
-    private val leastPour: Double by lazy { (floorPlan?.let { patternOf(it).openPerLine * 0.97 } ?: patterns.filter { safe(it) }.minOfOrNull { it.openPerLine }?.toDouble() ?: 1e6) / pansPerBag * feederLines }
+    private val leastPour: Double by lazy { (floorPlan?.let { patternOf(it).openPerLine.toDouble() } ?: patterns.filter { safe(it) }.minOfOrNull { it.openPerLine }?.toDouble() ?: 1e6) / (pansPerBag * reachShare) * feederLines }
     /** the feedings' hours of a day with nothing poured yet */
     private fun freshTimes(n: Int, bags: Double, own: Boolean, r: (Double) -> Double): List<Double> = (if (own) pinnedTimes(n) else null)?.let { onwards(it) }
         ?: com.example.flock.domain.FeedSplit.times(n, firstH, bags, r, noFeedAm, maxGapH, 24 + steady(firstH))
@@ -821,7 +825,7 @@ class OutputData(
         feederGapFt = feederGapFt, drinkerGapFt = farm.usableWidthFt / max(1, drinkerLinesN),
         capKgM2 = farm.densityCapDefault, hotC = hotC, coolC = coolC, lifted = liftTD > 0,
         dayBags = bags, bagsFullLine = bagsFullLine, birdsPerPanMax = birdsPerPanMax, feedingsWanted = feedingsWanted,
-        penStartFt = penStartFt, bagsShutLine = bagsTubeLine, even = feedChoice.even))
+        penStartFt = penStartFt, bagsShutLine = bagsTubeLine, even = feedChoice.even, reach = reachShare))
     /**
      * The ideal floor today, ft of house (v59): the brooding plan's while the chicks are small (a part of the house growing
      * to all of it by day 11), then the whole house, and once birds are lifted the floor that holds those left at the comfortable
@@ -896,7 +900,7 @@ class OutputData(
         (if (floorPlan.feedings == 1) 1..4 else 2..4).map { n ->
             val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
-            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine * 0.97, false)
+            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine - 1e-6, false)
         }
     } else {
         // v78: by hand, the most pans a pour of [n] a day serves (no tube to fill), else one in every few — never all shut
@@ -916,10 +920,10 @@ class OutputData(
         val byLines = (2..4).map { n ->
             val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
-            val p = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }.maxByOrNull { it.openPerLine }
+            val p = patterns.filter { safe(it) && it.openPerLine <= can + 1e-6 }.maxByOrNull { it.openPerLine }
             if (p != null) FeedOption(n, bags / n, perLine, perLine * bagKg, can, p, true, p.off == 0 && can >= pansInArea)
             else {
-                val q = patterns.filter { it.openPerLine in 1..max(1, kotlin.math.floor(can * 1.03).toInt()) && (it.off > 0 || can >= pansInArea) }
+                val q = patterns.filter { it.openPerLine in 1..max(1, kotlin.math.floor(can + 1e-6).toInt()) && (it.off > 0 || can >= pansInArea) }
                     .maxByOrNull { it.openPerLine } ?: spreadOf(max(1, kotlin.math.floor(can).toInt()))
                 FeedOption(n, bags / n, perLine, perLine * bagKg, can, q, false, false)
             }
@@ -991,8 +995,8 @@ class OutputData(
     /** the walk can be kept with the lines at all (false in the first days: the lines' gap alone is past the age's limit) */
     val linesReachAll: Boolean get() = minPansWalk != Int.MAX_VALUE
     /** v82: the least feed that fills a line safely: its tube (once) and the fewest safe pans; after the first fill, the pans alone */
-    val lineFillLeastBags: Double get() = bagsTubeLine + minPansSafe / pansPerBag
-    val feedingLeastBags: Double get() = minPansSafe / pansPerBag
+    val lineFillLeastBags: Double get() = bagsTubeLine + minPansSafe / (pansPerBag * reachShare)
+    val feedingLeastBags: Double get() = minPansSafe / (pansPerBag * reachShare)
     val minPansSafe: Int get() = max(minPansPerPan, if (linesReachAll) minPansWalk else pansInArea).coerceAtMost(max(1, pansInArea))
     val bestFeedings: Double get() = if (minPansSafe <= 0) 0.0 else planBudget / minPansSafe
     /** The pans open for the feedings picked in the feed card ([pick] = the option's place in [feedOptions]). */

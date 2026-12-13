@@ -5,6 +5,7 @@ import com.example.flock.data.FarmEntity
 import com.example.flock.data.FlockEntity
 import com.example.flock.ui.screens.OutputData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,7 +72,7 @@ class FeedPlanTest {
         assertEquals(2, d.feedings)   // v83: the plan's pick opens the most pans
         assertEquals(16.0 / 2, d.bagsPerFeeding, 1e-9)
         // v81: the tubes stay full, so the bags a line go to the pans (each holds its share of the line less the tube)
-        assertEquals(2.0 * d.pansPerBag, d.pansFilledPerLine, 1e-9)
+        assertEquals(2.0 * d.pansPerBag * d.reachShare, d.pansFilledPerLine, 1e-9)
         assertTrue(d.pansOpenPerLine <= d.pansFilledPerLine * 1.03 + 1e-9)
         assertTrue(d.chosen.fillPct >= 97.0)
         assertTrue(d.feedPattern.travelM <= d.walkMaxM)
@@ -79,7 +80,7 @@ class FeedPlanTest {
         if (d.feedPattern.off > 0) assertEquals(9.75 * (d.feedPattern.on + d.feedPattern.off) * 2.5 / d.feedPattern.on, d.feedPattern.cellFt2, 1e-9)
         assertEquals(d.feedPattern.cellFt2 * 15300 / (299.0 * 39.0), d.feedPattern.cellBirds, 1e-9)
         val three = d.feedOptions.first { it.feedings == 3 }
-        assertTrue(three.safe)
+        assertFalse("v112: 5.3 bags do not get past the pans these birds need", three.safe)
         assertTrue(three.pattern.openPerLine <= three.canFill * 1.03 + 1e-9)
         println("shed: ${d.dayBags} bags = ${d.feedings} x ${d.bagsPerFeeding}, ${d.feedPattern.label}, ${d.pansOpenPerLine}/112, " +
             "${"%.1f".format(d.birdsPerPan)} birds, ${"%.1f".format(d.feedPattern.cellFt2)} ft2 ${"%.1f".format(d.feedPattern.cellBirds)} cell birds, ${"%.2f".format(d.feedPattern.travelM)} m; 3x: ${three.pattern.label} ${three.pattern.openPerLine}")
