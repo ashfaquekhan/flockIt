@@ -946,7 +946,7 @@ class OutputData(
         com.example.flock.domain.DaySchedule.Inputs(lightH, dayOn(loadedH ?: (if (own) pinnedTimes(feedings)?.first() else null) ?: firstH), feedings, waterRefills, dayTemps, hotHours,
             com.example.flock.domain.FeedDecision.lowerGapH(day), if (own) pinnedTimes(feedings) else null,
             loadedH, if (dayBags > 0) loadedBags?.let { it / dayBags } else null, checkOf(e)?.emptyMin?.let { it / 60.0 },
-            later = poured.drop(1).map { (h, b) -> h to b?.let { if (dayBags > 0) it / dayBags else null } }, ownToday = feedChoice.atDay == day, over = houseOver))
+            later = poured.drop(1).map { (h, b) -> h to b?.let { if (dayBags > 0) it / dayBags else null } }, ownToday = feedChoice.atDay == day, over = houseOver, cool = coolHours))
     /** v102: the house's target: the controller's when it is read, else the programme's */
     fun targetAt(h: Int): Double = houseDay?.getOrNull(h)?.targetC ?: e.tempIdeal
     /** v106: the house the feeding times rest on: the last 3 days at that hour, nothing of today, so the times do not move with each reading or forecast */
@@ -958,6 +958,9 @@ class OutputData(
     /** the hours the house is at its target (± the programme's band): the good hours to feed in */
     val sweetHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
         (0..23).filter { h -> usualFelt(h)?.let { abs(it - usualTarget(h)) <= band } == true }.toSet() - hotHours }
+    /** v109: the hours no warmer than [sweetHours]: the feedings wait for these */
+    private val coolHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
+        (0..23).filter { h -> usualFelt(h)?.let { it - usualTarget(h) <= band } == true }.toSet() - hotHours }
     /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
     val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
         houseDay?.map { Triple(it.hour, it.usualC ?: it.houseC, it.usualRh ?: it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }

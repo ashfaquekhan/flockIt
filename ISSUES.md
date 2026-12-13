@@ -161,6 +161,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O176 | The sheet's "Feed plan bags" is still the company's feed at the flock's weight | The Computed tab (19 on day 12) is not the app's Bags to use (17.4). Say if the sheet should carry the app's. |
 | O171 | The pans-empty hours are worked out, not seen | Equal pours, the app's eating rhythm, pans clean at lights on. The feeding check is the real one. |
 | O172 | The bags of the first feeding do not teach the appetite | v101: they set the rest of the day's feedings only. How fast 8.5 bags were eaten says how much the birds eat only through the app's eating rhythm, which is not confirmed on the farm. Compare on a closed batch. |
+| O177 | How long to wait for the cool is the limit's choice | v109: 2 h to day 13, 3 h from day 14. Trials held feed back 4–8 h in the heat, but from day 21 on; none at 2 weeks. A wait over the limit still counts as a hungry day in the feeding check. |
 | O174 | What an hour empty weighs against a warmer house is an engineering choice | 0.3 °C an hour later, 0.15 an hour earlier, moved only for a gain of 0.3 °C (`DaySchedule.sweetHour`). Feed digested in the heat adds to the birds' heat; how much it costs on this farm is not measured. It moves times only, inside the empty-pans clamp. |
 | O173 | CLOSED v106 · The first feeding after hours without feed is eaten fast | Pans empty at night make the birds hungry in the morning, so the first feeding's time reads a little high as an appetite. It raises the next day's pour by 10 % at most, inside the age's min and max. Watch the next checks: it should settle as the pans are full longer. |
 | O166 | FIXED v98 · 2 feedings were planned 15 h apart | The last feeding was always 2.5 h before the dark and the hot hours were closed at any age, so the pans stood empty from early afternoon. |
@@ -183,6 +184,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v109 | "Now" for the next feeding at 28.9 °C with the target 25.9 | `sweetHour` weighed an hour empty as 0.3 °C and moved only for a 0.3 °C gain: waiting from 15:10 to the cool gained about 0.2, so it stayed | `DaySchedule.coolHour`: the first hour at the target inside the empty-pans limit, no weighing; `V109Test` replays the controller's 10–13 Dec |
 | v108 | Many numbers green with nothing entered that day | "The present leads" (v60) showed the last entry of any day in green, its day only in small | Green is tied to the day shown; `V108Test` draws day 13 without entries and fails on any green text |
 | v108 | Weight read 19 % behind the company every morning | Day 12's weighing compared with day 13's chart | Before the entry the projection is compared |
 | v107 | Humidity sensor missing on the heat map | The farm's setup is the v86 form with no H line, and only listed H sensors were shown | A sensor with readings is shown whether listed or not, ⚠ when its place is not set |

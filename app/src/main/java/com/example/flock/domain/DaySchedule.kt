@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
  *    what was poured, counted from then, or when its pans were seen empty;
  *  - no feed is loaded in the hours the birds would pant in ([Inputs.hot], from day 21): it waits until they are over when the
  *    pans then stand empty no longer than [Inputs.maxWaitH], else it goes before them;
+ *  - a feeding due while the house is over its target waits for the hours at the target, no longer than that either (v109, [coolHour]);
  *  - the tank is refilled before the birds wake, before the heat and evenly through the light hours, so the
  *    water stays fresh and cool when they drink most (with feed and in the heat);
  *  - the house is walked after lights on, after each feeding, at the peak of the heat and before the dark.
@@ -54,7 +55,9 @@ object DaySchedule {
         /** v102: [own] was set on this very day: it stands even when the pans were seen empty before it */
         val ownToday: Boolean = false,
         /** v102: how far each hour's house (as the birds feel it) is over its target, °C (0: at or under it); null: not known */
-        val over: List<Double>? = null
+        val over: List<Double>? = null,
+        /** v109: the hours the house is at its target (or under it): a feeding due in a warmer hour waits for them ([coolHour]) */
+        val cool: Set<Int> = emptySet()
     )
 
     data class Plan(
@@ -132,6 +135,22 @@ object DaySchedule {
         return best
     }
 
+    private const val COOLER_C = 0.5
+
+    /**
+     * v109: a feeding due at [due] while the house is over its target waits for the first hour at the target, up to [maxIdleH] with the
+     * pans empty. None that soon: the end of that time when the house is clearly cooler by then (the heat is passing), else null (the
+     * heat is still rising: waiting would only put the feed into warmer hours).
+     */
+    fun coolHour(due: Double, cool: (Double) -> Boolean, over: (Double) -> Double, hi: Double, maxIdleH: Double): Double? {
+        if (cool(due)) return null
+        val end = min(hi, due + maxIdleH)
+        var t = kotlin.math.floor(due * 4) / 4 + 0.25
+        while (t <= end + 1e-9) { if (cool(t)) return t; t += 0.25 }
+        val last = kotlin.math.floor(end * 4 + 1e-9) / 4
+        return last.takeIf { it > due && over(due) - over(it) >= COOLER_C }
+    }
+
     fun plan(i: Inputs): Plan {
         val temps = if (i.temps.size == 24) i.temps else seasonTemps(24.0, 32.0)
         val light = i.lightHours.coerceIn(1.0, 24.0)
@@ -167,11 +186,15 @@ object DaySchedule {
         }
         fun hotAt(since: Double) = wrap(darkEnd + since).toInt() in i.hot
         fun overAt(since: Double): Double = i.over?.getOrNull(wrap(darkEnd + since).toInt().coerceIn(0, 23)) ?: 0.0
+        fun coolAt(since: Double) = wrap(darkEnd + since + 1e-9).toInt() in i.cool
+        /** the hour for a feeding due at [t]: the cool hours first, else the balance of heat and hunger */
+        fun best(t: Double, lo: Double, hi: Double, early: Boolean = true): Double =
+            (if (i.cool.isEmpty()) null else coolHour(t, ::coolAt, ::overAt, hi, i.maxWaitH)) ?: sweetHour(t, ::overAt, lo, hi, i.maxWaitH, early)
         // hours after lights on; none is dropped: hot all day, or too close to the one before, it stays at its own time
         val since = mutableListOf(0.25)
         for (k in 1 until n) since += run {
                 val t = eatenAt(k) + (if (light >= 24) 0.25 else 0.0)
-                if (!hotAt(t)) { if (i.over == null) t else sweetHour(t, ::overAt, since.last() + 1.5, max(t, lastBy - (n - 1 - k)), i.maxWaitH).let { if (hotAt(it)) t else it } } else {
+                if (!hotAt(t)) { if (i.over == null) t else best(t, since.last() + 1.5, max(t, lastBy - (n - 1 - k))).let { if (hotAt(it)) t else it } } else {
                     var late = t; while (late < lightLen - 2 && hotAt(late)) late = kotlin.math.floor(late) + 1
                     var early = t; while (early > 1 && hotAt(early)) early -= 0.25
                     val c = if (!hotAt(late) && late - t <= i.maxWaitH) late else early
@@ -203,9 +226,9 @@ object DaySchedule {
                 val mine = i.own?.takeIf { it.size == n }?.get(j)?.let { sinceOn(it, darkEnd, light) }?.takeIf { it in lo..max(hi, lightLen - 0.5) }
                 val seen = if (j == 1) i.emptyAt?.let { sinceOn(it, darkEnd, light) }?.takeIf { it > l0 } else null
                 // pans seen empty before the farm's own time: due then, unless that time was set today
-                // (v102: they wait for a clearly cooler hour only, and never longer than [Inputs.maxWaitH])
+                // (v109: they wait for the hours at the target, never longer than [Inputs.maxWaitH])
                 if (seen != null && (mine == null || (seen < mine && !i.ownToday))) {
-                    val t = if (i.over == null) seen else sweetHour(seen, ::overAt, lo, max(seen, hi), i.maxWaitH, early = false)
+                    val t = if (i.over == null) seen else best(seen, lo, max(seen, hi), early = false)
                     at += t; raw += if (t == seen) wrap(darkEnd + seen) else q(darkEnd + t); continue
                 }
                 var t = mine ?: eatenFrom(at.last(), if (j == m) lastPart else 1.0 / (n - j + 1))
@@ -215,7 +238,7 @@ object DaySchedule {
                     var early = t; while (early > lo && hotAt(early)) early -= 0.25
                     val c = if (!hotAt(late) && late - t <= i.maxWaitH) late else early
                     if (!hotAt(c) && c >= lo) t = c
-                } else if (mine == null && i.over != null) t = sweetHour(t, ::overAt, lo, max(t, hi), i.maxWaitH).let { if (hotAt(it)) t else it }
+                } else if (mine == null && i.over != null) t = best(t, lo, max(t, hi)).let { if (hotAt(it)) t else it }
                 at += t.coerceIn(lo, max(lo, if (mine != null) lightLen - 0.5 else hi)); raw += q(darkEnd + at.last())
             }
             raw

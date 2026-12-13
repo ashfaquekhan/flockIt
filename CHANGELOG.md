@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v109 — 2026-12-13 · A feeding due in the heat waits for the cool · no DB change · no sheet change
+- **Next feeding:** due while the house is over its target, it waits for the first hour at the target (the blue line under the bar), up to
+  the empty-pans limit (2 h, 3 h from day 14). 13 Dec: pans empty 15:10 at 28.9 °C, target 25.9: now 17:00, it said "Now".
+- No hour at the target that soon: the end of the limit when the house is at least 0.5 °C cooler by then; while the heat is still rising
+  (pans empty 11:30) it stays "Now". The same for the second, third and fourth feeding of the plan. The bags do not change.
+
 ## v108 — 2026-12-13 · Green only for today's entries · no DB change · no sheet change
 - **Green = entered on the day shown, or the controller's reading at the time shown.** A value from a day before, and the batch's facts
   (placed, received, stock, barricades as set, light), are white (`ValueKind.EARLIER`).
