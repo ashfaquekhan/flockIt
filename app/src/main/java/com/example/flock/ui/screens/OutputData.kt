@@ -1,5 +1,7 @@
 package com.example.flock.ui.screens
 
+import com.example.flock.data.firstEmpty
+import com.example.flock.data.laterEmpties
 import com.example.flock.data.loadedBags
 import com.example.flock.data.DailyDataEntity
 import com.example.flock.data.lapsShown
@@ -601,12 +603,135 @@ class OutputData(
      * as it was loaded until it is entered (v105).
      */
     val feedPlan: com.example.flock.domain.FeedNeed.Plan by lazy {
-        val days = com.example.flock.data.FlockCalc.feedDays(sortedRows.filter { it.dayNumber <= day }, massByDay, kgMap, bagKg, farmZone,
+        com.example.flock.domain.FeedNeed.plan(day, if (live <= 0) 0.0 else eatersOn(day) ?: live.toDouble(), feedDays, feedPast)
+    }
+    private val feedDays: List<com.example.flock.domain.FeedNeed.Day> by lazy {
+        com.example.flock.data.FlockCalc.feedDays(sortedRows.filter { it.dayNumber <= day }, massByDay, kgMap, bagKg, farmZone,
             { if (feedChoice.times != null && it >= day - 1) feedChoice.times else if (it <= 7) 4 else 2 }, { checkOf(it) },
             { r -> com.example.flock.data.parseFeedings(r.feedings).takeIf { r.dayNumber < day && it.size >= checkFeedings }?.sumOf { it.second * bagKg } ?: 0.0 })
-        com.example.flock.domain.FeedNeed.plan(day, if (live <= 0) 0.0 else eatersOn(day) ?: live.toDouble(), days, feedPast)
     }
     val needBags: Double by lazy { feedPlan.needKg / bagKg }
+
+    // ------------------------------- v110: the flock's own eating speed, from its Loaded and Empty times (domain/FeedSplit) -------------------------------
+    /** the feedings of a day as poured, in order: the hour and the bags (null: not entered); the first is the one loaded */
+    private fun pouredOf(r: DailyDataEntity): List<Pair<Double, Double?>> {
+        val l = checkOf(r)?.loadedMin?.let { it / 60.0 } ?: return emptyList()
+        return listOf(l to r.loadedBags()) + com.example.flock.data.parseFeedings(r.feedings).mapNotNull { (t, b) ->
+            com.example.flock.domain.FeedDecision.Check.minutes(t)?.let { it / 60.0 to b } }.filter { it.first > l + 1e-6 }
+    }
+    /** the hour each feeding's pans were seen empty, counted from the day's midnight (past 24: the night after); null: not seen */
+    fun seenEmptyOf(r: DailyDataEntity): List<Double?> {
+        val p = pouredOf(r); if (p.isEmpty()) return emptyList(); val l = r.laterEmpties().mapKeys { com.example.flock.domain.FeedDecision.Check.minutes(it.key) }
+        return listOf(checkOf(r)?.tookH?.let { p[0].first + it }) + p.drop(1).map { (h, _) ->
+            l[(h * 60).roundToInt()]?.let { com.example.flock.domain.FeedDecision.Check.minutes(it) }?.let { it / 60.0 }?.let { if (it < h) it + 24 else it } }
+    }
+    /** every pour of the last week that was seen to its end: the next one came after it, the pans were empty before it */
+    val pansSeen: List<com.example.flock.domain.FeedSplit.Seen> by lazy {
+        val w = com.example.flock.domain.FeedNeed.weights(feedDays, day)
+        (day - 7..day).mapNotNull { byDay[it] }.flatMap { r ->
+            val p = pouredOf(r); val s = if (p.isEmpty()) emptyList() else seenEmptyOf(r)
+            val need = if (r.dayNumber == day) needBags else com.example.flock.domain.FeedNeed.curveKg(w[r.dayNumber]?.g ?: 0.0, eatersOn(r.dayNumber) ?: 0.0) * feedPlan.factor.k / bagKg
+            p.indices.mapNotNull { k ->
+                val b = p[k].second; val x = s[k]; val t = p[k].first
+                if (b == null || x == null || need <= 0 || x - t < 1 || (k < p.size - 1 && x > p[k + 1].first) || (k > 0 && (s[k - 1] ?: 99.0) > t)) null
+                else com.example.flock.domain.FeedSplit.Seen(r.dayNumber, (t + x) / 2, b / (x - t), b / (x - t) * 24 / need)
+            }
+        }
+    }
+    val eatSpeed: com.example.flock.domain.FeedSplit.Speed? by lazy { if (needBags <= 0) null else com.example.flock.domain.FeedSplit.speed(pansSeen) }
+    /** bags an hour by the hour of the day while there is feed in the pans; null: no pour seen to its end (the day's feed then counts as eaten evenly, as before v110) */
+    private val eatRate: ((Double) -> Double)? by lazy { eatSpeed?.let { s -> { h: Double -> needBags / 24 * s.at(h) } } }
+    /** the same from the days before only: what is set in the morning (the first feeding's hour, the pans) stays through the day */
+    private val eatRateAm: ((Double) -> Double)? by lazy { if (needBags <= 0) null else com.example.flock.domain.FeedSplit.speed(pansSeen.filter { it.day < day })?.let { s -> { h: Double -> needBags / 24 * s.at(h) } } }
+    /** the first feeding's hour the day after one at [h]: towards the farm's usual hour, an hour at most: the birds learn the clock */
+    private fun steady(h: Double): Double = h + (usualFirstH - h).coerceIn(-1.0, 1.0)
+    /** the hour the day's feed has to last to, for feedings at [t]: tomorrow's first */
+    private fun lastsTo(t: List<Double>, n: Int): Double = max(24 + (pinnedTimes(n)?.first() ?: steady(t[0])), t.last() + 1)
+    /** the longest the pans may stand empty in one gap today (6 h only in heat measured in the house) */
+    val maxGapH: Double by lazy { com.example.flock.domain.FeedSplit.maxGapH(day, houseDay != null && hotHours.isNotEmpty()) }
+    /** the house's warm hours of the last 3 days (null: no readings, or at its target all day) */
+    val warmHours: com.example.flock.domain.FeedSplit.Warm? by lazy { if (houseDay == null) null else com.example.flock.domain.FeedSplit.warm(houseOver, coolHours) }
+    /** hours of the day as hours running on past midnight */
+    private fun onwards(t: List<Double>): List<Double> { var p = -1.0; return t.map { var h = it; while (h < p - 1e-9) h += 24; p = h; h } }
+    /** the least a feeding pours: the pans these birds need, filled to the last one */
+    private val leastPour: Double by lazy { (floorPlan?.let { patternOf(it).openPerLine * 0.97 } ?: patterns.filter { safe(it) }.minOfOrNull { it.openPerLine }?.toDouble() ?: 1e6) / pansPerBag * feederLines }
+    /** the feedings' hours of a day with nothing poured yet */
+    private fun freshTimes(n: Int, bags: Double, own: Boolean, r: (Double) -> Double): List<Double> = (if (own) pinnedTimes(n) else null)?.let { onwards(it) }
+        ?: com.example.flock.domain.FeedSplit.times(n, firstH, bags, r, warmHours, maxGapH, 24 + steady(firstH))
+    /** the smallest of [n] pours of [bags] as planned before the day's first: the pans are set for it, and stay so through the day */
+    private fun smallestPour(bags: Double, n: Int): Double { val r = eatRateAm ?: return bags / n; if (bags <= 0) return 0.0
+        val t = freshTimes(n, bags, true, r); return com.example.flock.domain.FeedSplit.pours(t, lastsTo(t, n), bags, r, warmHours, maxGapH, leastPour).min() }
+    /** the day's feedings by the flock's speed: those poured, the next when its pans run out or at the plan's hour, the rest as planned */
+    private fun timesBySpeed(n: Int, own: Boolean, r: (Double) -> Double): List<Double> {
+        if (poured.isEmpty()) return freshTimes(n, dayBags, own, r)
+        val pins = if (own) pinnedTimes(n)?.let { onwards(it) } else null; val total = max(n, poured.size)
+        val plan = pins ?: com.example.flock.domain.FeedSplit.times(total, poured[0].first, dayBags, r, warmHours, maxGapH, 24 + steady(poured[0].first))
+        val out = poured.map { it.first }.toMutableList(); val seen = seenEmptyOf(e).last()
+        if (poured.size >= total || dayBags - poured.sumOf { it.second ?: (dayBags / total) } < 0.25) return out
+        // the hours of the plan the feed poured already lasts past are left out; one more feeding at least
+        val from = if (pins != null) poured.size else { val o = seen ?: pansOutH ?: 0.0; (poured.size until total).firstOrNull { plan[it] >= o - 0.5 } ?: (total - 1) }
+        for (j in from until total) {
+            val lo = out.last() + com.example.flock.domain.FeedSplit.APART_H; val p = plan[j]
+            val t = if (j > from || (pins != null && (feedChoice.atDay == day || seen == null || seen >= p))) p
+                else com.example.flock.domain.FeedSplit.next(seen ?: (Math.round((pansOutH ?: p) * 4) / 4.0), p, { (it + 1e-9).toInt() % 24 in coolHours }, { houseOver?.getOrNull(it.toInt() % 24) ?: 0.0 }, maxGapH)
+            out += if (pins != null) max(t, lo) else if (seen != null && j == from) max(t, lo).coerceAtMost(max(23.75, out.last() + 0.25)) else max(t, lo).coerceAtMost(max(com.example.flock.domain.DaySchedule.LAST_FEED_H, min(lo, 23.75)))
+        }
+        return out
+    }
+    /** the hour (from the day's midnight) the feed poured so far runs out: as seen, else by the flock's speed; null: nothing poured, or no speed */
+    val pansOutH: Double? by lazy { val r = eatRate; if (r == null || poured.isEmpty()) null else runsOut(poured.map { it.first to (it.second ?: (dayBags / max(2, poured.size))) }, seenEmptyOf(e), r) }
+    /** the same for yesterday's last feeding, from yesterday's midnight */
+    val pansOutNightH: Double? get() { val r = eatRate ?: return null; val p = byDay[day - 1]?.let { pouredOf(it) } ?: return null
+        return if (p.isEmpty() || p.any { it.second == null }) null else runsOut(p.map { it.first to it.second!! }, seenEmptyOf(byDay[day - 1]!!), r) }
+    private fun runsOut(p: List<Pair<Double, Double>>, seen: List<Double?>, r: (Double) -> Double): Double {
+        var out = 0.0; p.forEachIndexed { k, (h, b) -> out = seen.getOrNull(k) ?: com.example.flock.domain.FeedSplit.emptyAt(max(out, h), b, r) }; return out }
+    /** the bags of feedings at [times] (the first as poured): those poured as entered, the rest by the hours each has to last */
+    private fun poursAt(times: List<Double>): List<Double>? {
+        val r = eatRate ?: return null; if (times.isEmpty() || dayBags <= 0) return null
+        val t = onwards(times); val end = lastsTo(t, t.size); val m = min(poured.size, t.size)
+        fun split(at: List<Double>, left: Double) = com.example.flock.domain.FeedSplit.pours(at, end, left, r, warmHours, maxGapH, leastPour)
+        if (m == 0) return split(t, dayBags)
+        val all by lazy { split(t, dayBags) }
+        val done = poured.take(m).mapIndexed { k, p -> p.second ?: all[k] }
+        return done + split(t.drop(m), max(0.0, dayBags - done.sum()))
+    }
+    // (here, before the feed options: they ask for these while the page's numbers are being set up)
+    /** v102: the day's first feeding: the farm's usual hour, earlier when last night's pans ran empty long before it */
+    val firstH: Double by lazy {
+        val usual = if (eatRateAm == null) usualFirstH else byDay[day - 1]?.let { pouredOf(it).firstOrNull()?.first }?.let { steady(it) } ?: usualFirstH
+        lastNightEmptyH?.let { clampFirst(usual, it) } ?: usual }
+    /** the hour (of today) yesterday's feed ran out, from its feedings as entered; null: not all of them were */
+    private val lastNightEmptyH: Double? by lazy {
+        val y = byDay[day - 1] ?: return@lazy null
+        val c = checkOf(y) ?: return@lazy null; val l = c.loadedMin ?: return@lazy null
+        val later = com.example.flock.data.parseFeedings(y.feedings).mapNotNull { (t, b) -> com.example.flock.domain.FeedDecision.Check.minutes(t)?.let { it / 60.0 to b } }.filter { it.first > l / 60.0 }
+        val rate = feedPlan.needKg / 24 / bagKg
+        // v110: as seen, or by the flock's own speed
+        val seen = seenEmptyOf(y); seen.last()?.let { return@lazy it - 24 }
+        eatRateAm?.let { r -> val p = pouredOf(y); if (p.size < checkFeedings || p.any { it.second == null }) return@lazy null
+            return@lazy runsOut(p.map { it.first to it.second!! }, seen, r) - 24 }
+        if (later.isEmpty() || later.size + 1 < checkFeedings || rate <= 0) return@lazy null
+        val first = y.loadedBags() ?: (usedKg(e) / bagKg - later.sumOf { it.second }).takeIf { it > 0 } ?: later.first().second
+        var out = c.tookH?.let { l / 60.0 + it } ?: (l / 60.0 + first / rate)
+        later.forEach { (h, b) -> out = max(out, h) + b / rate }
+        out - 24
+    }
+    /** v102: the hour the farm gives the first feeding: the middle one of the last week's loadings (v106; three days before) */
+    val usualFirstH: Double by lazy {
+        (day - 7 until day).mapNotNull { byDay[it] }.mapNotNull { com.example.flock.domain.FeedDecision.Check.minutes(it.feedLoadedAt) }.sorted()
+            .let { if (it.isEmpty()) com.example.flock.domain.DaySchedule.FIRST_FEED_H else it[(it.size - 1) / 2] / 60.0 }   // v110: of two the earlier, cooler one
+    }
+    val houseOver: List<Double>? by lazy { if (houseDay == null) null else (0..23).map { h -> max(0.0, (usualFelt(h) ?: 0.0) - usualTarget(h)) } }
+    /** the hours the house is at its target (± the programme's band): the good hours to feed in */
+    val sweetHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
+        (0..23).filter { h -> usualFelt(h)?.let { abs(it - usualTarget(h)) <= band } == true }.toSet() - hotHours }
+    /** v109: the hours no warmer than [sweetHours]: the feedings wait for these */
+    private val coolHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
+        (0..23).filter { h -> usualFelt(h)?.let { it - usualTarget(h) <= band } == true }.toSet() - hotHours }
+    /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
+    val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
+        houseDay?.map { Triple(it.hour, it.usualC ?: it.houseC, it.usualRh ?: it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
+    private val bagsByTimes = HashMap<Int, List<Double>?>()
     /** v93: feed poured to date against what birds eat to reach today's weight (1.00 = as the breeds) */
     val feedForWeight: Double? by lazy {
         // v95: up to the last day whose feed is entered, at that day's weight (a day not entered yet is not a day without feed)
@@ -733,14 +858,14 @@ class OutputData(
         return if (floorPlan != null && planPattern != null) {
         // grown or lifted: the floor plan's pans; a number of feedings is safe when each pour reaches the last open pan
         (if (floorPlan.feedings == 1) 1..4 else 2..4).map { n ->
-            val perLine = bags / (feederLines * n)
+            val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
             FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine * 0.97, false)
         }
     } else {
         // v78: by hand, the most pans a pour of [n] a day serves (no tube to fill), else one in every few — never all shut
         fun byHand(n: Int): FeedOption {
-            val perLine = bags / (feederLines * n)
+            val perLine = smallestPour(bags, n) / feederLines
             // v95: shared by the trays on the floor and the pans, at least [PanSpace.LEAST_KG] in each: the most pans it reaches,
             // so the fewest birds to a feeder (before: only pans filled to their level, as few and as crowded as the lines')
             val trays = ceil(farm.manualFeeders * trayKeepFrac).toInt()
@@ -753,7 +878,7 @@ class OutputData(
         // v82: the auto feeder 2, 3 and 4 times, each with the most safe pans its pour reaches (or, when none is safe, the
         // most pans it reaches, marked not safe); and by hand as often as the age wants — both always offered
         val byLines = (2..4).map { n ->
-            val perLine = bags / (feederLines * n)
+            val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
             val p = patterns.filter { safe(it) && it.openPerLine <= can * 1.03 }.maxByOrNull { it.openPerLine }
             if (p != null) FeedOption(n, bags / n, perLine, perLine * bagKg, can, p, true, p.off == 0 && can >= pansInArea)
@@ -893,14 +1018,15 @@ class OutputData(
     /** v101: the day's first feeding as entered: the hour it was loaded, and its bags (null: not entered) */
     val loadedH: Double? get() = checkOf(e)?.loadedMin?.let { it / 60.0 }
     val loadedBags: Double? = e.loadedBags()
+    /** v110: yesterday's last feeding: its hour and bags as poured, and its pans as entered ("" not yet) */
+    val lastNight: Triple<Double, Double?, String>? by lazy { byDay[day - 1]?.let { y -> pouredOf(y).lastOrNull()?.let { (h, b) ->
+        val k = pouredOf(y).size; Triple(h, b, if (k == 1) y.firstEmpty() else y.laterEmpties()[String.format("%02d:%02d", (h * 60).roundToInt() / 60, (h * 60).roundToInt() % 60)] ?: "") } } }
+    val lastNightFirst: Boolean get() = byDay[day - 1]?.let { pouredOf(it).size == 1 } == true
     /** v102: every feeding poured so far, in order: the hour and the bags (null: not entered); the first is the one loaded */
-    val poured: List<Pair<Double, Double?>> by lazy {
-        val l = loadedH ?: return@lazy emptyList()
-        listOf(l to loadedBags) + com.example.flock.data.parseFeedings(e.feedings).mapNotNull { (t, b) ->
-            com.example.flock.domain.FeedDecision.Check.minutes(t)?.let { it / 60.0 to b } }.filter { it.first > l + 1e-6 }
-    }
-    /** v101: the bags of feeding [k] of [n]: those poured as entered, the others share what is left of the day's */
+    val poured: List<Pair<Double, Double?>> by lazy { pouredOf(e) }
+    /** v101: the bags of feeding [k] of [n]: those poured as entered, the others share what is left of the day's (v110: by the hours each lasts, [poursAt]) */
     fun bagsOf(k: Int, n: Int): Double {
+        bagsByTimes.getOrPut(n) { poursAt(daySchedule(n).feeds) }?.let { return it.getOrElse(k) { 0.0 } }
         val each = if (n > 0) dayBags / n else 0.0
         if (k < poured.size) return poured[k].second ?: each
         val open = n - poured.size
@@ -909,44 +1035,30 @@ class OutputData(
     private fun pourShares(n: Int): List<Double>? = if (poured.isEmpty() || dayBags <= 0) null else List(n) { bagsOf(it, n) / dayBags }
     /** the first feeding never waits longer than this after the pans ran empty ([clampFirst]); not planned before 04:00 */
     private fun clampFirst(usual: Double, emptyH: Double): Double =
-        min(usual, max(4.0, Math.floor((emptyH + com.example.flock.domain.FeedDecision.lowerGapH(day)) * 4) / 4))
-    /** v102: the day's first feeding: the farm's usual hour, earlier when last night's pans ran empty long before it */
-    val firstH: Double by lazy { lastNightEmptyH?.let { clampFirst(usualFirstH, it) } ?: usualFirstH }
-    /** the hour (of today) yesterday's feed ran out, from its feedings as entered; null: not all of them were */
-    private val lastNightEmptyH: Double? by lazy {
-        val y = byDay[day - 1] ?: return@lazy null
-        val c = checkOf(y) ?: return@lazy null; val l = c.loadedMin ?: return@lazy null
-        val later = com.example.flock.data.parseFeedings(y.feedings).mapNotNull { (t, b) -> com.example.flock.domain.FeedDecision.Check.minutes(t)?.let { it / 60.0 to b } }.filter { it.first > l / 60.0 }
-        val rate = feedPlan.needKg / 24 / bagKg
-        if (later.isEmpty() || later.size + 1 < checkFeedings || rate <= 0) return@lazy null
-        val first = y.loadedBags() ?: (usedKg(e) / bagKg - later.sumOf { it.second }).takeIf { it > 0 } ?: later.first().second
-        var out = c.tookH?.let { l / 60.0 + it } ?: (l / 60.0 + first / rate)
-        later.forEach { (h, b) -> out = max(out, h) + b / rate }
-        out - 24
-    }
+        min(usual, max(4.0, Math.floor((emptyH + maxGapH) * 4) / 4))
     /** v102: tomorrow's first feeding after [feeds] with the hours empty [lastGap] before today's hour of it: the hour, and the hours empty left */
     fun tomorrowFirst(n: Int, feeds: List<Double>, lastGap: Double): Pair<Double, Double> {
+        // v110: the farm's usual hour again, earlier when tonight's pans run out long before it
+        if (eatRate != null) { val h = pinnedTimes(n)?.first(); val out = feeds.first() - lastGap; val u = steady(feeds.first()); val t = h ?: if (lastGap > 0) clampFirst(u, out) else u
+            return t to (if (lastGap > 0) max(0.0, t - out) else 0.0) }
         pinnedTimes(n)?.first()?.let { return it to max(0.0, lastGap + it - feeds.first()) }
         val t = if (lastGap > 0) clampFirst(feeds.first(), feeds.first() - lastGap) else feeds.first()
         return t to max(0.0, lastGap - (feeds.first() - t))
-    }
-    /** v102: the hour the farm gives the first feeding: the middle one of the last week's loadings (v106; three days before) */
-    val usualFirstH: Double by lazy {
-        (day - 7 until day).mapNotNull { byDay[it] }.mapNotNull { com.example.flock.domain.FeedDecision.Check.minutes(it.feedLoadedAt) }.sorted()
-            .let { if (it.isEmpty()) com.example.flock.domain.DaySchedule.FIRST_FEED_H else it[it.size / 2] / 60.0 }
     }
     /** the hour the day's eating is counted from: a quarter before the first feeding (lights never off), as the plan's lights on */
     private fun dayOn(first: Double) = ((first - 0.25) % 24 + 24) % 24
     /** v99: the farm's own times for [n] feedings (null: not set) */
     fun pinnedTimes(n: Int): List<Double>? = feedChoice.at?.takeIf { it.size == n }
     /** the hours of the [times] the pans would stand empty in the light before each one, then after the last (v99) */
-    fun emptyHours(times: List<Double>): List<Double> = checkOf(e).let { c -> com.example.flock.domain.DaySchedule.emptyHours(times, if (times.isEmpty()) 5.0 else dayOn(times.first()), lightH, if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0, pourShares(times.size),
+    fun emptyHours(times: List<Double>): List<Double> = eatRate?.let { r -> poursAt(times)?.let { b -> val t = onwards(times)
+        com.example.flock.domain.FeedSplit.emptyHours(t, t[0] + 24, b, r, seenEmptyOf(e), checkOf(e)?.stillFull == true) } } ?: checkOf(e).let { c -> com.example.flock.domain.DaySchedule.emptyHours(times, if (times.isEmpty()) 5.0 else dayOn(times.first()), lightH, if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0, pourShares(times.size),
         c?.emptyMin?.let { it / 60.0 }, c?.stillFull == true) }
     fun daySchedule(feedings: Int, own: Boolean = true) = com.example.flock.domain.DaySchedule.plan(
         com.example.flock.domain.DaySchedule.Inputs(lightH, dayOn(loadedH ?: (if (own) pinnedTimes(feedings)?.first() else null) ?: firstH), feedings, waterRefills, dayTemps, hotHours,
-            com.example.flock.domain.FeedDecision.lowerGapH(day), if (own) pinnedTimes(feedings) else null,
+            maxGapH, if (own) pinnedTimes(feedings) else null,
             loadedH, if (dayBags > 0) loadedBags?.let { it / dayBags } else null, checkOf(e)?.emptyMin?.let { it / 60.0 },
-            later = poured.drop(1).map { (h, b) -> h to b?.let { if (dayBags > 0) it / dayBags else null } }, ownToday = feedChoice.atDay == day, over = houseOver, cool = coolHours))
+            later = poured.drop(1).map { (h, b) -> h to b?.let { if (dayBags > 0) it / dayBags else null } }, ownToday = feedChoice.atDay == day, over = houseOver, cool = coolHours,
+            fixed = eatRate?.let { r -> if (dayBags <= 0) null else timesBySpeed(feedings, own, r) }))
     /** v102: the house's target: the controller's when it is read, else the programme's */
     fun targetAt(h: Int): Double = houseDay?.getOrNull(h)?.targetC ?: e.tempIdeal
     /** v106: the house the feeding times rest on: the last 3 days at that hour, nothing of today, so the times do not move with each reading or forecast */
@@ -954,16 +1066,6 @@ class OutputData(
     private fun usualTarget(h: Int): Double = houseDay?.getOrNull(h)?.usualTargetC ?: targetAt(h)
     /** the house at an hour as the birds feel it (measured or expected; null: no readings) */
     fun houseFelt(h: Int): Double? = houseDay?.getOrNull(h)?.let { com.example.flock.domain.FeedDecision.feltC(it.houseC, it.rh) }
-    val houseOver: List<Double>? by lazy { if (houseDay == null) null else (0..23).map { h -> max(0.0, (usualFelt(h) ?: 0.0) - usualTarget(h)) } }
-    /** the hours the house is at its target (± the programme's band): the good hours to feed in */
-    val sweetHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
-        (0..23).filter { h -> usualFelt(h)?.let { abs(it - usualTarget(h)) <= band } == true }.toSet() - hotHours }
-    /** v109: the hours no warmer than [sweetHours]: the feedings wait for these */
-    private val coolHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
-        (0..23).filter { h -> usualFelt(h)?.let { it - usualTarget(h) <= band } == true }.toSet() - hotHours }
-    /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
-    val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
-        houseDay?.map { Triple(it.hour, it.usualC ?: it.houseC, it.usualRh ?: it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
     val correction = com.example.flock.domain.FeedCorrection.advise(day, if (e.sampleEntered) bw else null, bwCom, e.fcr, fcrCom)
     val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else dayBags * (1 + correction.pct / 100)
 

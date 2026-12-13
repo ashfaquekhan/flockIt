@@ -391,7 +391,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
                 onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
                 /** v102: a feeding after the first (old time, new time, bags); [nowH]: the hour it is, on the day itself */
-                onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null, nowH: Double? = null) {
+                onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null, nowH: Double? = null,
+                /** v110: the pans of a later feeding, or of yesterday's last, seen empty (day, the feeding's time, the time) */
+                onFeedEmpty: ((Int, String?, String) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -454,6 +456,11 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         add(PLine("Farm factor", vt("×" + Fmt.n(fp.factor.k, 2), PR), "", null,
             refs = listOfNotNull("curves 1.00" to kindColor(I), fp.factor.past?.let { "past " + Fmt.n(it.ratio, 2) to kindColor(E) },
                 fp.factor.now?.let { "7 days " + Fmt.n(it.ratio, 2) to kindColor(E) }), tag = "line_appetite"))
+        // v110: how fast the flock clears its pans, from the Loaded and Empty times
+        d.eatSpeed?.let { s -> val b = d.needBags / 24
+            add(PLine("Eating speed", v(b * s.day, 2, PR), "bags/h", null, refs = listOfNotNull(if (s.nightSeen) "night " + Fmt.n(b * s.night, 2) to kindColor(PR) else null,
+                d.pansSeen.lastOrNull()?.let { "last seen " + Fmt.n(it.bagsPerH, 2) to kindColor(E) }), sub = s.n.toString() + " seen empty", subKind = E, tag = "line_eat_speed"))
+        }
         d.feedForWeight?.let { r ->
             val col = when { r <= 1.05 -> Color(0xFF66BB6A); r <= 1.10 -> Color(0xFFFFB74D); else -> Color(0xFFEF5350) }
             val fwk = if (d.vk == P) P else E
@@ -482,7 +489,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
     SectionCard(GIcon.BAGS, "Feed", "plan") {
         // v102: what comes next, every feeding of the day with its Loaded, the times to slide; then the bags, then how they are given
         NextFeeding(d, o, nowH)
-        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding)
+        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
         FeedTimeline(d, o, nowH, onTimes)
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is

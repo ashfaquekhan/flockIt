@@ -118,7 +118,7 @@ class V102Test {
 
     @Test fun tomorrowIsNotLeftWaiting() {
         val d = today("08:30", "15:50", "15:50=8"); val gap = d.emptyHours(d.daySchedule(2).feeds).last()
-        assertTrue("$gap", gap > 2); val (h, left) = d.tomorrowFirst(2, d.daySchedule(2).feeds, gap); assertTrue("$h $left", left <= 2.0 && h in 4.0..8.5)
+        assertTrue("$gap", gap > 2); val (h, left) = d.tomorrowFirst(2, d.daySchedule(2).feeds, gap); assertTrue("$h $left", left <= 4.0 && h in 4.0..8.5)
         // and the next day itself opens with it
         val n = at(12, 14.0); val rows = n.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "08:30", pansEmptyAt = "14:00", feedings = "08:30=6;14:00=6") else it }
         val t = OutputData(n.flock, n.farm, n.e, rows, emptyList(), null, emptyList(), true, false, FeedChoice())

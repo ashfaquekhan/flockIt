@@ -12,6 +12,8 @@ import com.example.flock.data.FeedTypeEntity
 import com.example.flock.data.FlockDatabase
 import com.example.flock.data.FlockEntity
 import com.example.flock.data.FlockRepository
+import com.example.flock.data.emptiesMoved
+import com.example.flock.data.firstEmpty
 import com.example.flock.data.feedingsWith
 import com.example.flock.data.TaskEntity
 import com.example.flock.network.ForecastResult
@@ -779,7 +781,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                     val ctx = getApplication<android.app.Application>()
                     if (empty != null && empty.isNotBlank()) com.example.flock.notify.FeedCheckNotify.cancel(ctx)
                     // (loaded set again, e.g. for its bags, once the pans were seen: no reminder)
-                    else if (loaded != null && (empty != null || _dailyRows.value.firstOrNull { it.dayNumber == day }?.pansEmptyAt.isNullOrBlank())) {
+                    else if (loaded != null && (empty != null || _dailyRows.value.firstOrNull { it.dayNumber == day }?.firstEmpty().isNullOrBlank())) {
                         val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }
                         val at = com.example.flock.domain.FeedDecision.Check.minutes(loaded)?.let { m ->
                             try { LocalDate.parse(flock.startDate).plusDays(day.toLong()).atStartOfDay(zone).plusMinutes(m.toLong()).toInstant().toEpochMilli() }
@@ -797,8 +799,18 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         val day = _selectedDay.value
         val row = _dailyRows.value.firstOrNull { it.dayNumber == day } ?: return
         busy("Saving the feeding") {
-            repository.setFeedings(_selectedSpreadsheetId.value, flock.flockId, day, row.feedingsWith(old, new, bags), authState.value.email)
+            repository.setFeedings(_selectedSpreadsheetId.value, flock.flockId, day, row.feedingsWith(old, new, bags), authState.value.email, empties = row.emptiesMoved(old, new))
                 .onFailure { _userMessage.value = it.message ?: "Could not save the feeding" }
+        }
+    }
+
+    /** v110: the pans of the feeding at [feeding] (null: the day's first) on [day] seen empty at [empty] ("HH:mm", "none", "" clears) */
+    fun setFeedEmpty(day: Int, feeding: String?, empty: String) {
+        val flock = _activeFlock.value ?: return
+        busy("Saving the feeding check") {
+            repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, null, empty, null, false, authState.value.email, emptyOf = feeding)
+                .onSuccess { if (empty.isNotBlank()) com.example.flock.notify.FeedCheckNotify.cancel(getApplication<android.app.Application>()) }
+                .onFailure { _userMessage.value = it.message ?: "Could not save the feeding check" }
         }
     }
 

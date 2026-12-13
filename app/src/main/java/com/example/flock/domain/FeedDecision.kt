@@ -63,11 +63,17 @@ object FeedReference {
  * feed itself is [FeedNeed] (v106).
  */
 object FeedDecision {
-    /** pans empty longer than this before the next feeding: the birds wanted more. v96: 3 h from day 14, when the crop holds feed for 3–4 h (Svihus 2010, Sacranie 2017) */
+    /**
+     * pans empty longer than this before the next feeding: the birds wanted more (the bags only; how long a feeding may wait is
+     * [FeedSplit.maxGapH]). v110: from day 14 as long as a feeding is ever planned to wait, 4 h and from day 21 6 h (was 3 h): a gap the
+     * plan itself put in the heat is not hunger and must not raise the bags.
+     */
     const val LOWER_GAP_H = 2.0
     const val LOWER_GAP_GROWN_H = 3.0
     const val GROWN_DAY = 14
-    fun lowerGapH(day: Int): Double = if (day >= GROWN_DAY) LOWER_GAP_GROWN_H else LOWER_GAP_H
+    fun lowerGapH(day: Int): Double = if (day >= GROWN_DAY) FeedSplit.maxGapH(day, true) else LOWER_GAP_H
+    /** the hours of a gap that count as hours without eating: those past this */
+    fun idleFromH(day: Int): Double = max(LOWER_GAP_GROWN_H, lowerGapH(day))
     const val ALARM_GAP_H = 4.0
     /** the heat's effect from day 21: intake falls 1.4 % a °C the house runs above its target (Andretta et al. 2021) */
     const val HEAT_PER_C = 0.014
@@ -92,7 +98,9 @@ object FeedDecision {
         val tookH: Double? get() = if (loadedMin == null || emptyMin == null) null else ((emptyMin - loadedMin + 1440) % 1440) / 60.0
         val done: Boolean get() = stillFull || tookH != null
         companion object {
-            fun of(loaded: String, empty: String): Check? {
+            fun of(loaded: String, empties: String): Check? {
+                // v110: the first feeding's; the later ones' stand behind it, each with its feeding's time
+                val empty = empties.split(";").firstOrNull { ">" !in it } ?: ""
                 val l = minutes(loaded); val full = empty.trim().equals("none", true); val e = if (full) null else minutes(empty)
                 return if (l == null && e == null && !full) null else Check(l, e, full)
             }

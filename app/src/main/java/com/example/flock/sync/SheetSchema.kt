@@ -299,7 +299,7 @@ object SheetSchema {
             outTempMin = r.d("OutTempMin"), outTempAvg = r.d("OutTempAvg"), outTempMax = r.d("OutTempMax"),
             outRhMin = r.d("OutRhMin"), outRhAvg = r.d("OutRhAvg"), outRhMax = r.d("OutRhMax"), liftLaps = r.s("LiftLaps"),
             penSideStartFt = r.d("PenSideStartFt"), penSideEndFt = r.d("PenSideEndFt"),
-            feedLoadedAt = clock(r.s("FeedLoadedAt")), pansEmptyAt = clock(r.s("PansEmptyAt")), waterMeterL = r.d("WaterL")
+            feedLoadedAt = clock(r.s("FeedLoadedAt")), pansEmptyAt = empties(r.s("PansEmptyAt")), waterMeterL = r.d("WaterL")
         )
         // The per-variety columns are the bags record when the sheet has them: they set the split and the total.
         val perType = r.usedByCode().filterValues { it > 0 }
@@ -360,6 +360,14 @@ object SheetSchema {
      * v93: a feeding-check time as kept ("HH:mm", "none" or ""): a time typed into the sheet by hand reaches the phone as a
      * day fraction (0.3125 = 07:30) and is turned back into "HH:mm".
      */
+    /** v110: the first feeding's empty time, then each later one's with its feeding's time ("15:50;18:30>01:40") */
+    fun empties(v: String): String {
+        if (">" !in v) return clock(v)
+        val p = v.split(";")
+        return com.example.flock.data.formatEmpties(clock(p.firstOrNull { ">" !in it } ?: ""), p.mapNotNull { x -> val kv = x.split(">")
+            if (kv.size != 2) null else clock(kv[0]).takeIf { it.contains(":") }?.let { it to clock(kv[1]) } }.toMap())
+    }
+
     fun clock(v: String): String {
         val t = v.trim()
         if (t.isEmpty() || t.equals("none", true)) return t.lowercase()

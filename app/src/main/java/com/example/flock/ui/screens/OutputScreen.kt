@@ -136,6 +136,8 @@ fun OutputScreen(
     onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
     /** v102: a feeding after the first: its old time (null: new), its time (null: take it out), its bags */
     onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null,
+    /** v110: the pans of a feeding after the first, or of yesterday's last, seen empty (day, the feeding's time; null: the day's first, the time) */
+    onFeedEmpty: ((Int, String?, String) -> Unit)? = null,
     onUndoFeeding: () -> Unit = {},
     /** the weather at the farm acts on the house and the birds */
     weatherOn: Boolean = false,
@@ -235,8 +237,15 @@ fun OutputScreen(
             val nowH = if (isToday) (now - start) / 3600_000.0 else 0.0
             ((logged - of.toSet()) + (fed + restOfDay(fed, d.daySchedule(d.feedings).feeds, d.dayBags).map { (h, b) -> maxOf(h, nowH + 0.1) to b })
                 .map { (h, b) -> FeedEvent(start + (h * 3600_000).toLong(), b) }).sortedBy { it.t }
-        } else logged + d.daySchedule(d.feedings).feeds.map { h ->
-            FeedEvent(date.atStartOfDay(zone).toInstant().toEpochMilli() + (h * 3600_000).toLong(), d.bagsPerFeeding) }.sortedBy { it.t }
+        } else logged + d.daySchedule(d.feedings).feeds.mapIndexed { k, h ->
+            FeedEvent(date.atStartOfDay(zone).toInstant().toEpochMilli() + (h * 3600_000).toLong(), d.bagsOf(k, d.feedings)) }.sortedBy { it.t }
+    }
+    // v110: "Pans empty?" at the hour the last feeding should run out, for every feeding
+    if (isToday && onFeedEmpty != null) androidx.compose.runtime.LaunchedEffect(d.day, d.poured.size, d.pansOutH) {
+        val out = d.pansOutH; val n = d.poured.size
+        val start = try { java.time.LocalDate.parse(entry.date).atStartOfDay(zone).toInstant().toEpochMilli() } catch (e: Exception) { null }
+        if (out != null && start != null && n > 0 && d.seenEmptyOf(d.e).lastOrNull() == null)
+            com.example.flock.notify.FeedCheckNotify.scheduleAt(ctx.applicationContext, d.day, n, start + (out * 3600_000).toLong())
     }
     val light = LightProgram(d.lightH)
     // the time the page shows: today the clock (until the time slider is moved), another day midday
@@ -354,7 +363,7 @@ fun OutputScreen(
             onEven = { setFeedChoice(feedChoice.copy(even = it)) },
             onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
             onTimes = { t -> setFeedChoice(feedChoice.copy(at = t, atDay = if (t == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck, onLaterFeeding = onLaterFeeding,
-            nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null) } }
+            nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null, onFeedEmpty = onFeedEmpty) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
@@ -426,7 +435,7 @@ fun DayClockSection(
     OutputCard(title = "Day clock", info = "clock") {
         FarmDayClock(d.daySchedule(opt?.feedings ?: d.feedings), farmZone(d.farm),
             amounts = DayAmounts(opt?.bagsPerFeeding, opt?.bagsPerLine, d.waterL / d.waterRefills,
-                if (d.poured.isNotEmpty()) (opt?.feedings ?: d.feedings).let { n -> List(n) { d.bagsOf(it, n) } } else null))
+                if (d.poured.isNotEmpty() || d.eatSpeed != null) (opt?.feedings ?: d.feedings).let { n -> List(d.daySchedule(n).feeds.size) { d.bagsOf(it, n) } } else null))
     }
 }
 

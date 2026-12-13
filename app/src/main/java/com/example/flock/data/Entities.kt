@@ -511,6 +511,25 @@ fun DailyDataEntity.feedingsWith(old: String?, new: String?, bags: Double?): Str
     return formatFeedings(if (new == null || keep == null || keep <= 0) rest else rest + (t(new) to keep))
 }
 
+/**
+ * v110: the hour the pans of each feeding after the first were seen empty, kept behind the first one's in PansEmptyAt, each with its
+ * feeding's time: "15:50;18:30>01:40" (no new column; an earlier version reads the first one). Feeding time -> "HH:mm" or "none".
+ */
+fun DailyDataEntity.laterEmpties(): Map<String, String> = pansEmptyAt.split(";").mapNotNull { p ->
+    val kv = p.split(">"); if (kv.size != 2 || kv[1].isBlank()) null else kv[0].trim().padStart(5, '0') to kv[1].trim() }.toMap()
+/** the first feeding's own part of it */
+fun DailyDataEntity.firstEmpty(): String = pansEmptyAt.split(";").firstOrNull { ">" !in it }?.trim() ?: ""
+fun formatEmpties(first: String, later: Map<String, String>): String =
+    (listOf(first.trim()) + later.toSortedMap().filterValues { it.isNotBlank() }.map { (t, e) -> "$t>$e" }).let { if (it.size == 1) it[0] else it.joinToString(";") }
+/** the empty times with the one of the feeding at [feeding] (null: the first) set to [empty] ("" clears it) */
+fun DailyDataEntity.emptiesWith(feeding: String?, empty: String): String =
+    if (feeding == null) formatEmpties(empty, laterEmpties()) else formatEmpties(firstEmpty(), laterEmpties() + (feeding.trim().padStart(5, '0') to empty.trim()))
+/** v110: a later feeding moved from [old] to [new] (null: taken out) takes its empty time along */
+fun DailyDataEntity.emptiesMoved(old: String?, new: String?): String {
+    val o = old?.trim()?.padStart(5, '0') ?: return pansEmptyAt; val l = laterEmpties(); val was = l[o] ?: return pansEmptyAt
+    return formatEmpties(firstEmpty(), l - o + (if (new == null) emptyMap() else mapOf(new.trim().padStart(5, '0') to was)))
+}
+
 /** Sheet columns to send for a row not yet on the sheet: null = all of them (a row saved before v47), empty = only its bookkeeping. */
 fun DailyDataEntity.dirtyColumns(): Set<String>? = when {
     dirtyFields.isBlank() -> null

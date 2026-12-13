@@ -57,7 +57,9 @@ object DaySchedule {
         /** v102: how far each hour's house (as the birds feel it) is over its target, °C (0: at or under it); null: not known */
         val over: List<Double>? = null,
         /** v109: the hours the house is at its target (or under it): a feeding due in a warmer hour waits for them ([coolHour]) */
-        val cool: Set<Int> = emptySet()
+        val cool: Set<Int> = emptySet(),
+        /** v110: the feedings as worked out from the flock's own eating speed ([FeedSplit]): taken as they are */
+        val fixed: List<Double>? = null
     )
 
     data class Plan(
@@ -203,7 +205,7 @@ object DaySchedule {
         }
         if (light >= 24) for (k in 1 until n) since[k] = since[k].coerceIn(since[k - 1] + 1, max(since[k - 1] + 1, lastBy - (n - 1 - k)))
         // v101: the first one is loaded: the rest follow from it
-        val feeds = if (i.loaded == null) i.own?.takeIf { it.size == n } ?: since.map { q(darkEnd + it) } else {
+        val feeds = if (i.fixed != null) i.fixed.map { wrap(it) } else if (i.loaded == null) i.own?.takeIf { it.size == n } ?: since.map { q(darkEnd + it) } else {
             val l0 = max(0.0, sinceOn(i.loaded, darkEnd, light))
             val first = (i.loadedShare ?: (1.0 / n)).coerceIn(0.0, 1.0)
             /** when [part] of the feed still to be eaten is gone, from [from]: birds kept waiting catch up, the day's feed is eaten by the dark */
@@ -263,7 +265,7 @@ object DaySchedule {
         val uniqueWalks = walks.sorted().fold(mutableListOf<Double>()) { acc, w -> if (acc.none { val d = fwd(it, w); min(d, 24 - d) < 0.75 }) acc += w; acc }
 
         fun order(l: List<Double>) = l.sortedBy { fwd(darkEnd - 1, it) }
-        return Plan(darkStart, darkEnd, if (i.loaded == null) order(feeds) else feeds, order(refills), order(uniqueWalks.filter { inLight(it) || it == q(darkEnd + 0.5) }),
+        return Plan(darkStart, darkEnd, if (i.loaded == null && i.fixed == null) order(feeds) else feeds, order(refills), order(uniqueWalks.filter { inLight(it) || it == q(darkEnd + 0.5) }),
             hotFrom, hotTo, temps)
     }
 }

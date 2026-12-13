@@ -284,6 +284,7 @@ fun MainFlockScreen(
                     onLogFeeding = { bags, at -> if (!closedBatch) viewModel.logFeeding(bags, at) },
                     onFeedCheck = if (closedBatch) null else { l, e, b -> viewModel.setFeedCheck(l, e, b) },
                     onLaterFeeding = if (closedBatch) null else { o, n, b -> viewModel.setLaterFeeding(o, n, b) },
+                    onFeedEmpty = if (closedBatch) null else { day, t, e -> viewModel.setFeedEmpty(day, t, e) },
                     onUndoFeeding = { if (!closedBatch) viewModel.undoLastFeeding() },
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,

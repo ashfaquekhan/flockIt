@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v110 — 2026-12-13 · Feeding times and bags from the flock's own eating speed · no DB change · no sheet change
+- **Eating speed** (More numbers): bags an hour, from every feeding with its Loaded, bags and Empty in the last 7 days; kept as a multiple of
+  the need at the birds' weight, so it grows with them; day and night apart once a night one is seen. None entered: as before.
+- **The bags follow the hours** each feeding has to last, not equal parts. The longest gap goes before the end of the house's warm hours
+  (the last 3 days'), the rest is shared. The day's bags do not change.
+- **Longest gap by age:** none in week 1, 2 h to day 9, 4 h from day 10, 6 h from day 21 while the house is in panting heat (was 2 h, 3 h
+  from day 14). Over it: red. From day 14 such a gap no longer counts as hunger in the bags.
+- **Empty on every feeding**, with the hour it is expected under it (≈); yesterday's last feeding stands on top until it is entered. The
+  "Pans empty?" reminder comes at that hour, night too. Kept in the same sheet column, behind the first one.
+- The first feeding moves back to the usual hour by at most an hour a day; earlier when the night's gap would pass the limit.
+- The pans are set for the day's smallest feeding and stay so through the day.
+
 ## v109 — 2026-12-13 · A feeding due in the heat waits for the cool · no DB change · no sheet change
 - **Next feeding:** due while the house is over its target, it waits for the first hour at the target (the blue line under the bar), up to
   the empty-pans limit (2 h, 3 h from day 14). 13 Dec: pans empty 15:10 at 28.9 °C, target 25.9: now 17:00, it said "Now".

@@ -703,12 +703,13 @@ class FlockRepository(
      * "none" or ""), the bags it took [bags] (v101, kept in the day's feedings) — and the water meter's litres [waterL] (null: leave as it is). Sent to the sheet like any entry.
      */
     suspend fun setFeedCheck(spreadsheetId: String, flockId: String, dayNumber: Int, loadedAt: String?, emptyAt: String?,
-                             waterL: Double?, clearWater: Boolean, userEmail: String, bags: Double? = null): Result<Unit> =
+                             waterL: Double?, clearWater: Boolean, userEmail: String, bags: Double? = null,
+                             /** v110: the feeding [emptyAt] belongs to, by its time (null: the first) */ emptyOf: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             ioLock.withLock {
                 val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
                     ?: return@withLock Result.failure(Exception("Day entry not found"))
-                val row0 = existing.copy(feedLoadedAt = loadedAt ?: existing.feedLoadedAt, pansEmptyAt = emptyAt ?: existing.pansEmptyAt,
+                val row0 = existing.copy(feedLoadedAt = loadedAt ?: existing.feedLoadedAt, pansEmptyAt = if (emptyAt == null) existing.pansEmptyAt else existing.emptiesWith(emptyOf, emptyAt),
                     waterMeterL = if (clearWater) null else waterL ?: existing.waterMeterL,
                     feedings = if (loadedAt == null && bags == null) existing.feedings else existing.feedingsWithLoaded(loadedAt ?: existing.feedLoadedAt, bags))
                 val cols = buildSet {
@@ -729,17 +730,19 @@ class FlockRepository(
         }
 
     /** The feedings poured on a day ("HH:mm=bags;…"), sent to the sheet like any other entry. */
-    suspend fun setFeedings(spreadsheetId: String, flockId: String, dayNumber: Int, feedings: String, userEmail: String, at: Long? = null): Result<Unit> =
+    suspend fun setFeedings(spreadsheetId: String, flockId: String, dayNumber: Int, feedings: String, userEmail: String, at: Long? = null,
+                            /** v110: the empty times that go with them (null: as they are) */ empties: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             ioLock.withLock {
                 val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
                     ?: return@withLock Result.failure(Exception("Day entry not found"))
-                if (existing.feedings == feedings) return@withLock Result.success(Unit)
+                val cols = setOfNotNull(if (existing.feedings != feedings) "feedings" else null, if (empties != null && empties != existing.pansEmptyAt) "pansemptyat" else null)
+                if (cols.isEmpty()) return@withLock Result.success(Unit)
                 val now = System.currentTimeMillis()
-                val row = existing.copy(feedings = feedings, updatedAt = now, updatedBy = userEmail)
-                eventDao.insertAll(com.example.flock.graph.FlockEvents.fromSave(existing, row, setOf("feedings"), userEmail, now, feedingAt = at))
-                saveAndPushDay("Feeding", spreadsheetId, row.copy(dirtyFields = mergeDirtyFields(existing.dirty, existing.dirtyFields, setOf("feedings")),
-                    dirtyBase = SheetSchema.addBase(existing, setOf("feedings"))))
+                val row = existing.copy(feedings = feedings, pansEmptyAt = empties ?: existing.pansEmptyAt, updatedAt = now, updatedBy = userEmail)
+                eventDao.insertAll(com.example.flock.graph.FlockEvents.fromSave(existing, row, cols, userEmail, now, feedingAt = at))
+                saveAndPushDay("Feeding", spreadsheetId, row.copy(dirtyFields = mergeDirtyFields(existing.dirty, existing.dirtyFields, cols),
+                    dirtyBase = SheetSchema.addBase(existing, cols)))
                 sendEvents(spreadsheetId)
                 Result.success(Unit)
             }

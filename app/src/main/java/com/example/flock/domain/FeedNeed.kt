@@ -82,7 +82,7 @@ object FeedNeed {
         return when (FeedDecision.kindOf(c, d.feedings, d.day)) {
             FeedDecision.Kind.LOWER -> {
                 // the hours empty past what the crop holds feed for were hours without eating
-                val idle = ((FeedDecision.gapH(c, d.feedings, d.day) ?: 0.0) - FeedDecision.LOWER_GAP_GROWN_H).coerceIn(0.0, 12.0)
+                val idle = ((FeedDecision.gapH(c, d.feedings, d.day) ?: 0.0) - FeedDecision.idleFromH(d.day)).coerceIn(0.0, 12.0)
                 max(d.pouredKg * 24 / (24 - idle), curve)
             }
             FeedDecision.Kind.UPPER -> min(d.pouredKg, curve)
