@@ -154,6 +154,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O163 | Water rise of 6 % a °C may be too much | 24 flocks differed by about 12 % between the coolest and the warmest months (Pesti 1985). Planned: learn the farm's own ratio from the Water entry. Also open from the review: panting line by weight, gut check, nipple flow. |
 | O164 | The bags set on the slider are on one phone only | Kept with the Auto / By hand pick, for the last day set; the other phone shows the predicted. The bags really used are still entered the next day. |
 | O170 | FIXED v104 · Commercial feed read one chart row early | v99 read day N as row N for the feed on the farm's word (66 g on day 12). Checked on 13 Dec against the batch and the chart: placed 30 Nov 07:30, weighed about 08:00; row 1 is 50 g, the chicks weighed 54 g (September: 67 g) on the morning of day 1; row N's cumulative feed holds row N's ration. So the feed eaten during day N is row N + 1, all morning figures row N; the farm agreed. The settlement's mean age (47) counts from the hatch date, 2 days before the September chicks came (lifts average 44.7 days from arrival): a different count from the chart's. |
+| O177 | H1's place in the house is not known | v107 draws it mid-house, 1.6 ft high. Set it in Batch settings. |
+| O178 | The air before T1 and past T3 is worked out | Straight on from the sensors by at most half their difference. A third probe near the fans would settle it. |
+| O179 | Where the air comes in at low levels is taken as the front | T1 is cooler than T3 the more so the less air moves, which fits. Side inlets, if used, are not drawn. |
 | O175 | The farm's factor rests on one earlier batch | v106: the error sizes (curves 5 %, between batches 7 %, this batch 6 %, 14 % of a day in the lines) are chosen, not fitted. Replay at the end of each batch. November (days 6–11) poured less than the model asks from day 10 on: the pans' Empty times tell which is right. |
 | O176 | The sheet's "Feed plan bags" is still the company's feed at the flock's weight | The Computed tab (19 on day 12) is not the app's Bags to use (17.4). Say if the sheet should carry the app's. |
 | O171 | The pans-empty hours are worked out, not seen | Equal pours, the app's eating rhythm, pans clean at lights on. The feeding check is the real one. |
@@ -180,6 +183,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v107 | Humidity sensor missing on the heat map | The farm's setup is the v86 form with no H line, and only listed H sensors were shown | A sensor with readings is shown whether listed or not, ⚠ when its place is not set |
+| v107 | The house map did not show the sensors' difference (T3 2 to 3 °C over T1 at low air) | It took AvgTemp only; `Sources.sensors` was never filled | `HouseMap.In.airPts / rhPt`; the test replays 12 Dec and checks every reading at its sensor |
+| v107 | "Water carried out" came to 1,181 L an hour (tried, not shipped) | Air moved × a small difference between two humidities, one of them the weather service's | Not shown. Check a worked-out number against what is possible before it goes on the screen |
 | v106 | Bags jumped from day to day and within a day; predicted now under the ideal, now past the company's | Rules stacked on yesterday's pour (hold, +15 %, +5 / +10 %, age limits). 16.1 on 13 Dec was 14 × 1.15, not a need | One product: birds × curve at the weight × the farm's factor. Never tie a day's feed to the day before's pour |
 | v106 | Feeding times moved by themselves | The cooler-hour rule read today's controller readings and the forecast | It reads the last 3 days only; a time moves when something is entered |
 | v106 | 356 pans on 2 ×, 71 on 3 ×, 104 on 4 × | The chip of a feeding that is not safe showed birds a pan, the others pans on | One number on a row of chips: pans on, red when not good |

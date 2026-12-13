@@ -1,43 +1,44 @@
 package com.example.flock.ui.screens
 
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.flock.data.FarmEntity
 import com.example.flock.data.SensorReadingEntity
 import com.example.flock.domain.Probes
+import com.example.flock.domain.Sensors
+import com.example.flock.models.HouseMap
 import com.example.flock.ui.Fmt
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * v86: a temperature on the heat map, one continuous scale: blue 3 °C under the day's least, green in the middle of the
@@ -51,110 +52,169 @@ fun heatColor(t: Double, lo: Double, hi: Double): Color {
     return Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.75f, 0.95f)))
 }
 
+/** v107: humidity on the same scale, wet blue and dry red: the ends 15 points past the ideal range */
+fun humidColor(rh: Double, lo: Double, hi: Double): Color {
+    val mid = (lo + hi) / 2; val half = (hi - lo) / 2 + 15
+    return heatColor((mid - rh) / half * 3.0, 0.0, 0.0)
+}
+
 /**
- * v86: the house's temperature probes. A chip for each probe (tap: on / off; the chip on is the one a tap on the drawing
- * places); the house's side (length × height) coloured between the probes, at the time on the rail or played through the
- * day; under it each probe now, low and high.
+ * v107: the house's air and floor through the day, on the whole house at its true proportions (v86–v106: the side of the house only,
+ * stretched, and only its temperature): temperature, humidity, litter or density; the fans turning as the controller runs them, the
+ * air going from the pads to the fans, and every sensor where it hangs. The slider goes through the day's readings; ▶ plays them.
  */
 @Composable
 fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) {
-    val rs = remember(readings) { readings.filter { it.isReading && it.temps.isNotBlank() }.sortedBy { it.epoch } }
-    if (rs.isEmpty()) return
     val farm = d.farm
-    val L = farm.usableLengthFt
-    val hM = (farm.heightFt * 0.3048).coerceAtLeast(1.5)
-    val withData = remember(rs) { rs.flatMap { Probes.values(it.temps).keys }.toSet() }
-    // v88: the temperature sensors listed in the batch settings (view only here)
-    val probes = remember(farm.sensorSetup, L, withData) { com.example.flock.domain.Sensors.probes(farm.sensorSetup, L, withData) }
-    var playing by remember { mutableStateOf(false) }
-    var frame by remember(rs) { mutableIntStateOf(-1) }
-    LaunchedEffect(playing, rs) {
+    val L = farm.usableLengthFt.coerceAtLeast(20.0); val W = farm.usableWidthFt.coerceAtLeast(10.0); val H = farm.heightFt.takeIf { it > 0 } ?: 8.0
+    val zone = remember(farm.timeZone) { farmZone(farm) }
+    val day0 = remember(atS, zone) { java.time.Instant.ofEpochSecond(atS).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond() }
+    val rs = remember(readings, day0) {
+        readings.filter { it.isReading && (it.temps.isNotBlank() || it.avgTemp != null) && it.epoch in day0 until day0 + 86400 }.sortedBy { it.epoch } }
+    if (rs.isEmpty()) return
+    var layer by rememberSaveable { mutableStateOf(AirLayer.TEMP) }
+    // the time under the finger, seconds of the day; null: the page's own time
+    var slid by remember(day0) { mutableStateOf<Long?>(null) }
+    var playing by remember(day0) { mutableStateOf(false) }
+    val firstS = rs.first().epoch - day0; val lastS = rs.last().epoch - day0
+    LaunchedEffect(playing, day0) {
         if (!playing) return@LaunchedEffect
-        var i = 0
-        while (playing) { frame = i; i = (i + maxOf(1, rs.size / 120)) % rs.size; kotlinx.coroutines.delay(60) }
+        var s = (slid ?: firstS).let { if (it >= lastS - 600) firstS else it }
+        while (true) {
+            slid = s
+            kotlinx.coroutines.delay(150)
+            s += 600
+            if (s > lastS) { slid = lastS; playing = false; break }
+        }
     }
-    val r = if (playing && frame in rs.indices) rs[frame] else rs.lastOrNull { it.epoch <= atS } ?: rs.first()
-    val now = Probes.values(r.temps)
-    val on = probes.filter { it.on && now[it.k] != null }
-    val pts = on.map { Triple(it.lengthFt, it.heightM, now[it.k]!!) }
-    val lo = d.e.tempMin; val hi = d.e.tempMax
+    val r = readingAt(rs, day0 + (slid ?: (atS - day0))) ?: return
+    val rHour = java.time.Instant.ofEpochSecond(r.epoch).atZone(zone).hour
+    // worked out off the screen's thread; the last one stays until the next is ready
+    val first = remember(d) { houseMapOf(d, rHour, ctl = r) }
+    val field by produceState(first, d, r) { value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) { houseMapOf(d, rHour, ctl = r) } }
+    val fans = remember(rs, r, farm.fanCount) { fansAt(rs, r, farm.fanCount) }
+    val padsWet = r.pads.any { it.isDigit() }
+    val now = remember(r) { Probes.values(r.temps) }
+    val seen = remember(rs) { rs.flatMap { Probes.values(it.temps).keys }.toSet() }
+    val probes = remember(farm.sensorSetup, L, seen) { Sensors.probes(farm.sensorSetup, L, seen).filter { it.on } }
+    val hum = remember(farm.sensorSetup, L, rs) { Sensors.humidity(farm.sensorSetup, L, rs.any { it.humidity != null }) }
+    val lo = d.e.tempMin; val hi = d.e.tempMax; val rhLo = d.e.rhMin; val rhHi = d.e.rhMax
+    val P = kindColor(ValueKind.PRESENT); val PR = kindColor(ValueKind.PREDICTED); val dim = Color.White.copy(alpha = 0.55f)
+    val numF = com.example.ui.theme.NumberFont
+    val airy = layer == AirLayer.TEMP || layer == AirLayer.HUMID
+    val mapLayer = if (layer == AirLayer.DENSITY) HouseMap.Layer.DENSITY else HouseMap.Layer.LITTER
 
-    SectionCard(GIcon.TEMP, "House heat map", null) {
-        // the probes now (display only; they are set in "Probes" below)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            probes.filter { it.on }.forEach { p ->
-                Column(Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp).testTag("probe_${p.k}"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("T${p.k}", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    Text(now[p.k]?.let { Fmt.n(it, 1) } ?: "—", style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
-                        color = now[p.k]?.let { heatColor(it, lo, hi) } ?: Color.White)
-                }
-            }
-        }
-        // the house's side: front on the left, floor at the bottom; tap places the picked probe
-        Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("heat_map")) {
-            val padL = 6.dp.toPx(); val padB = 16.dp.toPx(); val w = size.width - 2 * padL; val h = size.height - padB - 4.dp.toPx()
-            val nx = 60; val ny = 12
-            val cw = w / nx; val ch = h / ny
-            for (i in 0 until nx) for (j in 0 until ny) {
-                val t = Probes.idw(pts, (i + 0.5) * L / nx, (j + 0.5) * hM / ny) ?: continue
-                drawRect(heatColor(t, lo, hi).copy(alpha = 0.75f), Offset(padL + i * cw, h - (j + 1) * ch), Size(cw + 0.5f, ch + 0.5f))
-            }
-            drawRect(Color.White.copy(alpha = 0.6f), Offset(padL, 0f), Size(w, h), style = Stroke(1.dp.toPx()))
-            // the barricades
-            listOf(d.penStartFt, d.barricadeFtNow).filter { it > 0.5 && it < L - 0.5 }.forEach { b ->
-                val x = padL + (b / L * w).toFloat(); drawLine(Color.White, Offset(x, h * 0.55f), Offset(x, h), 2.dp.toPx())
-            }
-            val paint = android.graphics.Paint().apply { isAntiAlias = true; textSize = 10.dp.toPx(); color = Color.White.toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
-            probes.filter { it.on }.forEach { p ->
-                val x = padL + (p.lengthFt / L * w).toFloat(); val y = (h - p.heightM / hM * h).toFloat()
-                drawCircle(Color.Black, 6.dp.toPx(), Offset(x, y)); drawCircle(Color.White, 6.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
-                val right = x > padL + w * 0.75f
-                paint.textAlign = if (right) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
-                drawContext.canvas.nativeCanvas.drawText("T${p.k} " + (now[p.k]?.let { Fmt.n(it, 1) } ?: "—"), if (right) x - 8.dp.toPx() else x + 8.dp.toPx(), y - 6.dp.toPx(), paint)
-            }
-            paint.color = Color.White.copy(alpha = 0.6f).toArgb(); paint.textAlign = android.graphics.Paint.Align.LEFT
-            drawContext.canvas.nativeCanvas.drawText("0", padL, size.height - 2.dp.toPx(), paint)
-            paint.textAlign = android.graphics.Paint.Align.RIGHT
-            drawContext.canvas.nativeCanvas.drawText(Fmt.i(L.roundToIntSafe()) + " ft", padL + w, size.height - 2.dp.toPx(), paint)
-        }
+    val scene = remember(field, layer, fans, padsWet, probes, hum, now, r) {
+        val f = field; val lim = f.limits(mapLayer); val (low, most) = if (airy) 0.0 to 1.0 else f.range(mapLayer)
+        fun airAt(x: Double) = if (layer == AirLayer.HUMID) humidColor(f.rh(x), rhLo, rhHi) else heatColor(f.airC(x), lo, hi)
+        val cells = (0 until 60).map { a -> val x = (a + 0.5) / 60 * L
+            if (airy) airAt(x).let { c -> List(1) { c } } else (0 until 26).map { b -> val v = f.value(mapLayer, x, (b + 0.5) / 26 * W)
+                // the colour says good or past the most; the shade, from the least to the most on this floor, shows the pattern
+                heatColor(v, lim, low).let { c -> val a = (0.3 + 0.7 * ((v - low) / max(1e-6, most - low)).coerceIn(0.0, 1.0)).toFloat(); Color(0.06f + (c.red - 0.06f) * a, 0.07f + (c.green - 0.07f) * a, 0.06f + (c.blue - 0.06f) * a) } } }
+        HouseScene(L, W, H, farm.fanCount, farm.padAreaFt2, listOf(d.penStartFt, d.barricadeFtNow).filter { it > 0.5 && it < L - 0.5 }, cells, airy,
+            (0..20).map { airAt(L * it / 20) }, fans, padsWet,
+            probes.map { p -> Post("T${p.k} " + (now[p.k]?.let { Fmt.n(it, 1) } ?: "—"), p.lengthFt, p.heightM, now[p.k]?.let { heatColor(it, lo, hi) } ?: Color.White, 22f) } +
+                listOfNotNull(hum?.let { h -> Post("H1 " + (r.humidity?.let { num(it, 0) + " %" } ?: "—"), h.lengthFt, h.heightM, r.humidity?.let { humidColor(it, rhLo, rhHi) } ?: Color.White, 40f) }))
+    }
+    var t by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
+
+    SectionCard(GIcon.TEMP, "House air", null) {
+        PickChips(AirLayer.values().map { it.name to it.label }, layer.name, { layer = AirLayer.valueOf(it) }, "air_layer")
+        HouseIso(scene) { t }
+        FanRow(farm.fanCount.coerceIn(0, 24), fans) { t }
+        // the day on a line: coloured where it has readings, by the house's temperature then
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val t = java.time.Instant.ofEpochSecond(r.epoch).atZone(java.time.ZoneId.systemDefault())
-            Text(if (playing) "❚❚" else "▶", style = MaterialTheme.typography.titleMedium, color = Color.White,
-                modifier = Modifier.padding(end = 10.dp).clickable { playing = !playing }.testTag("heat_play"))
-            Text(String.format("%02d:%02d", t.hour, t.minute), style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White)
+            Text(if (playing) "❚❚" else "▶", style = MaterialTheme.typography.titleLarge, color = Color.White,
+                modifier = Modifier.clickable { playing = !playing }.padding(end = 12.dp, top = 6.dp, bottom = 6.dp).testTag("heat_play"))
+            val tm = java.time.Instant.ofEpochSecond(r.epoch).atZone(zone)
+            Text(String.format(java.util.Locale.US, "%02d:%02d", tm.hour, tm.minute), style = MaterialTheme.typography.titleMedium.copy(fontFamily = numF),
+                color = Color.White, modifier = Modifier.testTag("heat_time"))
+            Canvas(Modifier.weight(1f).padding(start = 10.dp).height(44.dp).testTag("heat_slider")
+                .pointerInput(day0, firstS, lastS) {
+                    val pad = 10.dp.toPx()
+                    fun at(x: Float) = (((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * 86400).toLong().coerceIn(firstS, lastS)
+                    detectHorizontalDragGestures(onDragStart = { playing = false; slid = at(it.x) }) { ch, _ -> ch.consume(); slid = at(ch.position.x) }
+                }
+                .pointerInput(day0, firstS, lastS) {
+                    val pad = 10.dp.toPx()
+                    detectTapGestures { o -> playing = false; slid = (((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * 86400).toLong().coerceIn(firstS, lastS) }
+                }) {
+                val pad = 10.dp.toPx(); val w = size.width - 2 * pad; val y = size.height * 0.4f
+                fun x(s: Long) = pad + s / 86400f * w
+                drawLine(Color.White.copy(alpha = 0.25f), Offset(pad, y), Offset(pad + w, y), 4.dp.toPx())
+                val step = max(1, rs.size / 96)
+                for (q in rs.indices step step) {
+                    val a = rs[q]; val b = rs[min(rs.size - 1, q + step)]
+                    if (b.epoch - a.epoch <= 3600) drawLine(a.avgTemp?.let { heatColor(it, lo, hi) } ?: Color.White, Offset(x(a.epoch - day0), y), Offset(x(b.epoch - day0), y), 4.dp.toPx())
+                }
+                val paint = Paint().apply { isAntiAlias = true; textSize = 9.5f * density; typeface = com.example.ui.theme.AppFonts.mono
+                    color = Color.White.copy(alpha = 0.6f).toArgb(); textAlign = Paint.Align.CENTER }
+                for (h in 0..24 step 6) drawContext.canvas.nativeCanvas.drawText(h.toString(), x(h * 3600L), size.height - 2.dp.toPx(), paint)
+                drawCircle(Color.White, 9.dp.toPx(), Offset(x(r.epoch - day0), y))
+            }
         }
-        KeyLine(heatColor(lo - 3, lo, hi) to "< " + Fmt.n(lo, 1), heatColor((lo + hi) / 2, lo, hi) to "ideal", heatColor(hi + 3, lo, hi) to "> " + Fmt.n(hi, 1))
-        // each probe: where it hangs, now, the day's low and high
-        val dayVals = remember(rs) { (1..Probes.COUNT).associateWith { k -> rs.mapNotNull { Probes.values(it.temps)[k] } } }
-        Column(Modifier.fillMaxWidth().testTag("probe_table"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val dim = Color.White.copy(alpha = 0.55f)
-            Row { listOf("", "ft", "high ft", "now", "low", "high").forEachIndexed { i, s -> Text(s, style = MaterialTheme.typography.labelSmall, color = dim, modifier = Modifier.weight(if (i == 0) 0.8f else 1f)) } }
-            probes.filter { it.on }.forEach { p ->
-                val v = dayVals[p.k].orEmpty()
+        // what the house does to the air: outside, then at the front, the middle and the fans
+        val small = MaterialTheme.typography.labelSmall; val big = MaterialTheme.typography.titleSmall.copy(fontFamily = numF)
+        Column(Modifier.fillMaxWidth().testTag("air_way"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val xs = listOf(0.0, L / 2, L)
+            Row { listOf("", "outside", "front", "middle", "fans").forEachIndexed { i, s -> Text(s, style = small, color = dim, modifier = Modifier.weight(if (i == 0) 0.7f else 1f), maxLines = 1) } }
+            listOf(Triple("°C", 1, listOf(field.i.sources.outsideC) + xs.map { field.airC(it) }), Triple("% RH", 0, listOf(field.i.sources.outsideRh) + xs.map { field.rh(it) })).forEachIndexed { k, (u, dec, vs) ->
                 Row {
-                    listOf("T${p.k}", Fmt.i(p.lengthFt.roundToIntSafe()), Fmt.n(p.heightM * 3.28084, 1), now[p.k]?.let { Fmt.n(it, 1) } ?: "—",
-                        v.minOrNull()?.let { Fmt.n(it, 1) } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 1) } ?: "—").forEachIndexed { i, s ->
-                        val c = if (i >= 3) s.toDoubleOrNull()?.let { heatColor(it, lo, hi) } ?: Color.White else Color.White
-                        Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = c, modifier = Modifier.weight(if (i == 0) 0.8f else 1f))
-                    }
+                    Text(u, style = small, color = dim, modifier = Modifier.weight(0.7f))
+                    vs.forEachIndexed { i, x -> Text(x?.let { num(it, dec) } ?: "—", style = big, color = if (i == 0 && r.gpsTemp != null) P else PR,
+                        modifier = Modifier.weight(1f).testTag((if (k == 0) "way_c_" else "way_rh_") + i), maxLines = 1) }
                 }
             }
-            // v88: the humidity sensors listed in the batch settings: H1 is the controller's Humidity, the rest have no data yet
-            val hum = rs.mapNotNull { it.humidity }
-            com.example.flock.domain.Sensors.parse(farm.sensorSetup).filter { it.kind == 'H' && it.on }.forEach { h ->
-                val v = if (h.n == 1) hum else emptyList()
-                val nowH = if (h.n == 1) r.humidity else null
-                Row(Modifier.testTag("hum_${h.n}")) {
-                    listOf(h.name, Fmt.i(h.lengthFt.roundToIntSafe()), Fmt.n(h.heightM * 3.28084, 1), nowH?.let { Fmt.n(it, 0) + " %" } ?: "—",
-                        v.minOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—", v.maxOrNull()?.let { Fmt.n(it, 0) + " %" } ?: "—").forEachIndexed { i, s ->
-                        Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White,
-                            modifier = Modifier.weight(if (i == 0) 0.8f else 1f))
-                    }
-                }
-            }
+        }
+        Column(Modifier.fillMaxWidth().testTag("air_facts"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val cross = W * H
+            Fact("Air moved", Fmt.i(Math.round(fans.avgCfm).toInt()) + " cfm", P)
+            Fact("Air speed, fans on", Fmt.i(Math.round(fans.runCfm / cross).toInt()) + " ft/min", P)
+            if (fans.avgCfm > 1) Fact("House air changed in", Math.round(L * cross / fans.avgCfm * 60).let { s -> "${s / 60} min ${s % 60} s" }, PR)
+            Fact("Heater", when (r.heaterOn) { 1 -> "on"; 0 -> "off"; else -> "—" }, P)
+            Fact("Pads", if (r.pads.isBlank()) "—" else if (padsWet) "wet" else "dry", P)
+            if (!airy) field.range(mapLayer).let { (a, b) -> val dec = if (layer == AirLayer.LITTER) 0 else 2
+                Fact(if (layer == AirLayer.LITTER) "⚠ Litter moisture" else "⚠ Density", num(a * mapLayer.show, dec) + "–" + num(b * mapLayer.show, dec) + (if (layer == AirLayer.LITTER) " %" else " kg/ft²"), PR) }
+        }
+        when (layer) {
+            AirLayer.TEMP -> KeyLine(heatColor(lo - 3, lo, hi) to "< " + Fmt.n(lo, 1), heatColor((lo + hi) / 2, lo, hi) to "ideal", heatColor(hi + 3, lo, hi) to "> " + Fmt.n(hi, 1))
+            AirLayer.HUMID -> KeyLine(humidColor(rhLo - 15, rhLo, rhHi) to "< " + num(rhLo, 0) + " %", humidColor((rhLo + rhHi) / 2, rhLo, rhHi) to "ideal", humidColor(rhHi + 15, rhLo, rhHi) to "> " + num(rhHi, 0) + " %")
+            else -> { val l = field.limits(mapLayer); fun f(x: Double) = num(x * mapLayer.show, if (layer == AirLayer.LITTER) 0 else 2)
+                KeyLine(TrendGood to "≤ " + f(l.ideal), TrendAverage to "to " + f(l.most), TrendBad to "> " + f(l.most)) }
+        }
+        // each sensor: where it hangs, now, the day's low and high; ⚠: the farm has not set its place
+        Column(Modifier.fillMaxWidth().testTag("probe_table"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row { listOf("", "ft", "high ft", "now", "low", "high").forEachIndexed { i, s -> Text(s, style = small, color = dim, modifier = Modifier.weight(if (i == 0) 0.8f else 1f)) } }
+            probes.forEach { p -> val v = remember(rs, p.k) { rs.mapNotNull { Probes.values(it.temps)[p.k] } }
+                SensorLine("T${p.k}", farm.sensorSetup, p.lengthFt, p.heightM, listOf(now[p.k], v.minOrNull(), v.maxOrNull()), 1, "", "probe_${p.k}") { heatColor(it, lo, hi) } }
+            hum?.let { h -> val v = remember(rs) { rs.mapNotNull { it.humidity } }
+                SensorLine("H1", farm.sensorSetup, h.lengthFt, h.heightM, listOf(r.humidity, v.minOrNull(), v.maxOrNull()), 0, " %", "hum_1") { humidColor(it, rhLo, rhHi) } }
+            // H2 … have no column in the sheet yet
+            Sensors.parse(farm.sensorSetup).filter { it.kind == 'H' && it.on && it.n != 1 }.forEach { h ->
+                SensorLine(h.name, farm.sensorSetup, h.lengthFt, h.heightM, listOf(null, null, null), 0, " %", "hum_${h.n}") { Color.White } }
         }
     }
 }
 
-private fun Double.roundToIntSafe(): Int = Math.round(this).toInt()
+/** [Fmt.n] shows one decimal at the least; percents here are whole */
+private fun num(x: Double, dec: Int): String = if (dec == 0) Fmt.i(Math.round(x).toInt()) else Fmt.n(x, dec)
+
+@Composable
+private fun SensorLine(name: String, setup: String, ft: Double, highM: Double, v: List<Double?>, dec: Int, unit: String, tag: String, col: (Double) -> Color) {
+    Row(Modifier.testTag(tag)) {
+        val cells = listOf((if (Sensors.placed(setup, name)) "" else "⚠ ") + name, Fmt.i(Math.round(ft).toInt()), Fmt.n(highM * 3.28084, 1)) + v.map { x -> x?.let { num(it, dec) + unit } ?: "—" }
+        cells.forEachIndexed { i, s ->
+            Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = v.getOrNull(i - 3)?.let(col) ?: Color.White,
+                modifier = Modifier.weight(if (i == 0) 0.8f else 1f), maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun Fact(name: String, value: String, color: Color) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color, maxLines = 1)
+    }
+}

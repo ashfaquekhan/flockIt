@@ -51,7 +51,9 @@ object HouseMap {
         /** v71: the litter's own warmth over the air (the litter model's temperature − the house air), and the floor's range */
         val litterWarmC: Double = 0.0, val floorLowC: Double = 28.0, val floorHighC: Double = 32.0,
         /** true when the house air above is the controller's reading (the map's level measured, its spread modelled) */
-        val measured: Boolean = false
+        val measured: Boolean = false,
+        /** v107: the house's own sensors at this time: (ft from the front, °C) of each temperature probe, (ft, % RH) of the humidity one */
+        val airPts: List<Pair<Double, Double>> = emptyList(), val rhPt: Pair<Double, Double>? = null
     )
 
     /** Where a layer's colour turns: up to [ideal] it is fine, to [most] past the ideal, beyond it past the most. */
@@ -95,8 +97,32 @@ object HouseMap {
         private fun rhOf(c: Double, w: Double) = (w * 101325 / (0.622 + w) / psat(c) * 100).coerceIn(5.0, 100.0)
         private val wMid = wOf(i.houseC, i.houseRh)
 
-        fun airC(xFt: Double): Double = blend(SensorReading.Kind.AIR_C, xFt, i.widthFt / 2, i.houseC + riseC * (along(xFt) - 0.5))
+        // v107: the sensors' own air. Two or more along the house: the straight line through them (least squares), past the first and the
+        // last by no more than half of what lies between them, and never past the outside air; one: the model's slope through it
+        private val pts = i.airPts.sortedBy { it.first }
+        private val fit: Pair<Double, Double>? = run {
+            if (pts.isEmpty()) return@run null
+            val mx = pts.map { it.first }.average(); val mt = pts.map { it.second }.average()
+            val sxx = pts.sumOf { (it.first - mx).pow(2) }
+            val slope = if (pts.last().first - pts.first().first >= 30.0) pts.sumOf { (it.first - mx) * (it.second - mt) } / sxx
+                else riseC / (end - start) * (if (fansAtBack) 1 else -1)
+            (mt - slope * mx) to slope
+        }
+        fun airC(xFt: Double): Double {
+            val f = fit ?: return blend(SensorReading.Kind.AIR_C, xFt, i.widthFt / 2, i.houseC + riseC * (along(xFt) - 0.5))
+            fun on(x: Double) = f.first + f.second * x
+            val t = on(xFt)
+            if (pts.size < 2 || xFt in pts.first().first..pts.last().first) return t
+            val near = on(if (xFt < pts.first().first) pts.first().first else pts.last().first)
+            val half = kotlin.math.abs(on(pts.last().first) - on(pts.first().first)) / 2
+            val past = near + (t - near).coerceIn(-half, half)
+            val out = i.sources.outsideC ?: return past
+            return if (near >= out) max(past, out) else min(past, out)
+        }
+        // v107: the water in the air (kg a kg) at the humidity sensor, or the house's average
+        private val wAtSensor = i.rhPt?.let { (x, rh) -> wOf(airC(x), rh) - riseW * (along(x) - 0.5) } ?: wMid
         fun rh(xFt: Double): Double {
+            if (fit != null) return rhOf(airC(xFt), wAtSensor + riseW * (along(xFt) - 0.5))
             val c = i.houseC + riseC * (along(xFt) - 0.5)
             return blend(SensorReading.Kind.RH_PCT, xFt, i.widthFt / 2, rhOf(c, wMid + riseW * (along(xFt) - 0.5)))
         }

@@ -493,6 +493,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
         FeedPourTable(d, o, pat)
+        PatternGlance(d, o)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -816,9 +817,11 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
                 uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
     }) {
         PickChips(listOf("air" to "Air", "fans" to "Fans", "litter" to "Litter"), view, { view = it }, "air_view")
-        FarmIso(iso, iv, zoomable = false, layer = layer)
+        // v107: with a controller the house is drawn once, in the card above, on its readings; without one the modelled house stands here
+        val drawnAbove = dayCtl.any { it.isReading }
+        if (!drawnAbove) FarmIso(iso, iv, zoomable = false, layer = layer)
         if (iv == IsoView.FANS) FanBank(iso)
-        if (layer != null && map != null) LayerKey(map, layer)
+        if (!drawnAbove && layer != null && map != null) LayerKey(map, layer)
         LineList(lines)
         if (view == "litter") LitterSideView(l, d.litterTemp.second)
     }

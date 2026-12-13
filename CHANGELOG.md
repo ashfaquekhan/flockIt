@@ -8,6 +8,21 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v107 — 2026-12-13 · Glance a pan pattern for any bags; the whole house's air on the sensors' own readings · no DB change · no sheet change
+- **Glance a pattern** (Feed, under the pans): a slider over the bags that changes nothing in the day's plan. For those bags, 2 ×, 3 × and
+  4 × each show their pattern, pans on, bags a feeding and birds a pan; red when not good. Green on the line: from the fewest bags that
+  are good with the picked number of feedings (min safe) to the most these birds take (max safe). It starts at the day's bags; tap
+  ideal, predicted, com or yours to start there. Each number of feedings has its own min.
+- **House air** (was "House heat map"): the whole house from a corner at its true proportions (was: its side, stretched), two fingers to
+  zoom. Temp, Humidity, Litter, Density; a slider over the day's readings and ▶. The fans by number as the controller runs them, with
+  their timer; the air drawn from the pads to the fans at its own speed (times 20); outside → front → middle → fans in °C and % RH.
+- **Every sensor that reads is shown.** H1 was missing: the farm's setup had no line for it; now it stands mid-house with ⚠ until its
+  place is set in Batch settings. A listed probe that is silent no longer hides one that reads on another wire.
+- **Real data:** the house map took only the controller's average; now the air goes through each probe's own reading (T1 and T3), and
+  the humidity is H1's water in air of the temperature at each place. Between the sensors a straight line; the ends are worked out.
+  The same map feeds the farm window. Litter and density stay worked out (birds, weight, barricades, air).
+- With a controller the second house drawing in the Air card is gone (it had posts "where sensors would stand").
+
 ## v106 — 2026-12-13 · The day's feed rebuilt from the ground up; times that stay put; pans on every chip · no DB change · no sheet change
 - **Bags to use = live birds × what a bird of the flock's weight eats × the farm's factor**, nothing on top (`domain/FeedNeed`). Gone: hold
   yesterday's bags, +15 % a day at most, +5 / +10 % after an empty pan, the 5 % margin. They hung today's bags on yesterday's: 13 Dec

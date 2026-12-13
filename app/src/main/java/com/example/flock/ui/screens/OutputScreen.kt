@@ -759,6 +759,10 @@ fun houseMapOf(d: OutputData, hour: Int, params: com.example.flock.models.ModelP
     val houseRh = ctl?.humidity ?: h?.air?.rhPct ?: d.e.rhIdeal
     val airCfm = ctl?.airM3h?.let { it * com.example.flock.domain.Ventilation.M3H_TO_CFM } ?: (fans * d.fanCfm)
     val litter = litterOf(d, hour, ctl)
+    // v107: each sensor's own reading where it hangs (before: only the controller's average of them)
+    val now = ctl?.let { com.example.flock.domain.Probes.values(it.temps) }.orEmpty()
+    val airPts = com.example.flock.domain.Sensors.probes(d.farm.sensorSetup, d.farm.usableLengthFt, now.keys).filter { it.on }.mapNotNull { p -> now[p.k]?.let { p.lengthFt to it } }
+    val rhPt = ctl?.humidity?.let { rh -> com.example.flock.domain.Sensors.humidity(d.farm.sensorSetup, d.farm.usableLengthFt, true)?.let { it.lengthFt to rh } }
     return com.example.flock.models.HouseMap.field(com.example.flock.models.HouseMap.In(
         lengthFt = d.farm.usableLengthFt, widthFt = d.farm.usableWidthFt, penStartFt = d.penStartFt, penEndFt = d.barricadeFtNow,
         drinkerYFt = lines.filter { it.value == 'D' }.map { (it.index + 0.5) * d.lineGapFt },
@@ -769,7 +773,7 @@ fun houseMapOf(d: OutputData, hour: Int, params: com.example.flock.models.ModelP
         litterMoistPct = litter.moisturePct, litterWarmC = litter.tempC - houseC, floorLowC = d.litterTemp.first, floorHighC = d.litterTemp.third,
         measured = ctl?.avgTemp != null,
         densityIdeal = d.space.targetKgM2, densityMost = d.farm.densityCapDefault, rhIdeal = d.e.rhMax, rhMost = d.e.rhMax + 10,
-        sources = com.example.flock.models.Sources(sky?.outC, sky?.outRh), params = params))
+        sources = com.example.flock.models.Sources(ctl?.gpsTemp ?: sky?.outC, ctl?.gpsRh ?: sky?.outRh), params = params, airPts = airPts, rhPt = rhPt))
 }
 
 /** The day as the models saw it: what was entered, the weather, and what was projected — one line a day in the model log. */

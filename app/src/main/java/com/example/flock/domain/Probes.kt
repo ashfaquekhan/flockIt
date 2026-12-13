@@ -98,8 +98,21 @@ object Sensors {
     fun probes(setup: String, houseFt: Double, reading: Set<Int>): List<Probes.Probe> {
         val t = parse(setup).filter { it.kind == 'T' }
         return if (t.isEmpty()) Probes.resolve("", houseFt, reading).filter { it.on }
-        else t.map { Probes.Probe(it.n, it.on, it.lengthFt.coerceIn(0.0, houseFt), it.heightM) }
+        else {
+            val listed = t.map { Probes.Probe(it.n, it.on, it.lengthFt.coerceIn(0.0, houseFt), it.heightM) }
+            // v107: one listed is silent while another that is not listed reads (T2 listed, the wire is on T3): that one is shown too
+            val silent = listed.any { it.on && it.k !in reading }
+            listed + if (silent) Probes.resolve("", houseFt, reading).filter { it.on && listed.none { l -> l.k == it.k } } else emptyList()
+        }
     }
+
+    /** v107: the humidity sensor the controller reads (H1): as listed; not listed but reading: mid-house, [Probes.DEFAULT_HEIGHT_M]; null: switched off or none */
+    fun humidity(setup: String, houseFt: Double, reads: Boolean): Sensor? {
+        val h = parse(setup).firstOrNull { it.kind == 'H' && it.n == 1 }
+        return if (h != null) h.takeIf { it.on }?.copy(lengthFt = h.lengthFt.coerceIn(0.0, houseFt)) else if (reads) Sensor('H', 1, true, houseFt / 2, Probes.DEFAULT_HEIGHT_M) else null
+    }
+    /** v107: where the sensor hangs was set by the farm */
+    fun placed(setup: String, name: String): Boolean = parse(setup).any { it.name == name }
 }
 
 /**
