@@ -388,7 +388,7 @@ fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.fa
 @Composable
 fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
-                onEven: ((Boolean) -> Unit)? = null, onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
+                onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
                 onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
                 /** v102: a feeding after the first (old time, new time, bags); [nowH]: the hour it is, on the day itself */
                 onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null, nowH: Double? = null,
@@ -515,8 +515,6 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
             "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") + opt.pansOn(d.feederLines) + " pans") },
             bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
-        if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
-            { onEven(it == "even") }, "pans_style")
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
         FeedPourTable(d, o, pat)

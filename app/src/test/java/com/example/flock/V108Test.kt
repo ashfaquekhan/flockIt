@@ -81,7 +81,7 @@ class V108Test {
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState()).padding(14.dp)) {
             com.example.flock.ui.screens.BirdsSection(d, view, null, true, {}, 8)
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(8.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> }, onBags = {}, onEven = {}, onTimes = {})
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(8.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> }, onBags = {}, onTimes = {})
             com.example.flock.ui.screens.LiftSection(d, view, null)
             com.example.flock.ui.screens.TrendsSection(d)
             com.example.flock.ui.screens.StockBlock(d)

@@ -125,7 +125,7 @@ object SpacePlan {
         val lines = max(1, i.feederLines)
         // a pan holds its share of the line's fill less the tube
         val tube = i.bagsShutLine.coerceIn(0.0, i.bagsFullLine * 0.9)
-        val pansPerBag = max(1, i.pansPerLine) / max(0.05, i.bagsFullLine - tube) * i.reach.coerceIn(0.1, 1.0)
+        val pansPerBag = max(1, i.pansPerLine) / max(0.05, i.bagsFullLine - tube)
         val n = max(1, i.pansPerLine)
         /** the first pan inside a floor starting at [startFt], and the pans up to [endFt] (pans counted from the hopper) */
         fun firstPan(startFt: Double) = if (startFt <= i.lineStartFt) 0 else ceil((startFt - i.lineStartFt) / i.panSpacingFt).toInt().coerceIn(0, n - 1)
@@ -141,8 +141,8 @@ object SpacePlan {
             val perLine = PanSeries.openOf(inPen, on, off)
             val open = max(1, lines * perLine)
             val a = ((if (penFt >= i.houseLenFt - 0.5) i.houseLenFt else penFt) - startFt).coerceAtLeast(10.0) * i.widthFt
-            // v81: the tubes stay full between feedings (their fill is poured once), so a feeding fills the open pans
-            val fill = open / pansPerBag
+            // v113: the tubes (when entered) and the open pans, with what the birds eat on the way and the last of the pour in the hopper
+            val fill = (lines * tube + open / pansPerBag) / i.reach.coerceIn(0.1, 1.0)
             // the farm's feedings while each pour still reaches the last open pan, else fewer
             val wanted = max(1, i.feedingsWanted)
             val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill - 1e-9 } ?: 1

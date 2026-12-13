@@ -94,7 +94,7 @@ object FeedSplit {
 
     /**
      * [left] bags over the pours at [times] (the last lasts to [end]). Each is what is eaten until the next one, less its gap; never
-     * under [least] as long as no gap goes past [maxGap] for it. More feed than the hours can take is shared as the hours are.
+     * under [least] (feed that stops short of the sensor leaves the far pans empty all day) unless a gap goes over an hour past [maxGap] for it. More feed than the hours can take is shared as the hours are.
      */
     fun pours(times: List<Double>, end: Double, left: Double, rate: (Double) -> Double, warm: Warm?, maxGap: Double, least: Double = 0.0): List<Double> {
         val n = times.size; if (n == 0) return emptyList(); if (left <= 0) return List(n) { 0.0 }
@@ -106,7 +106,7 @@ object FeedSplit {
         if (low.isEmpty() || least * n > left) return b
         val c = b.toMutableList(); val rest = left - least * low.size; val high = b.indices.filter { it !in low }; val hs = high.sumOf { b[it] }
         low.forEach { c[it] = least }; high.forEach { c[it] = b[it] * rest / hs }
-        val most = max(maxGap, g.max()) + 0.25
+        val most = max(maxGap, g.max()) + 1.0
         return if (c.any { it < least - 1e-9 } || emptyHours(times, end, c, rate).any { it > most }) b else c
     }
 

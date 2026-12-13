@@ -2,11 +2,12 @@ package com.example.flock.domain
 
 /**
  * v95: how many birds may share a feed pan (33 cm across). Cobb 2021: 45–65 birds a pan; Ross: 45–80, fewer for bigger birds.
- * The limit is where both agree: 65, down to 45 for birds of 3.5 kg. Chicks get no higher number: with the pans empty every
- * chick comes at once, and neither breeder gives one.
+ * v113: Ross's 80 for birds to 1 kg (76 and the [OVER] 5 %), Cobb's 65 from 2 kg, 45 from 3.5 kg. Before, 65 for small birds too: 1 on · 1 off
+ * (71 a pan), the series the farm's 10 bags fill, was refused for one they do not.
  */
 object PanSpace {
     const val DIAMETER_CM = 33.0
+    const val MOST_SMALL = 76.0
     const val MOST = 65.0
     const val MOST_HEAVY = 45.0
     /** a share this far over the limit is still taken (the series of open pans go in steps) */
@@ -15,7 +16,8 @@ object PanSpace {
     const val LEAST_KG = 0.30
 
     fun maxBirds(weightG: Double): Double = when {
-        weightG <= 2000 -> MOST
+        weightG <= 1000 -> MOST_SMALL
+        weightG <= 2000 -> MOST_SMALL - (MOST_SMALL - MOST) * (weightG - 1000) / 1000
         weightG >= 3500 -> MOST_HEAVY
         else -> MOST - (MOST - MOST_HEAVY) * (weightG - 2000) / 1500
     }

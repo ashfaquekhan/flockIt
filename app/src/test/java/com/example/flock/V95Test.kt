@@ -83,7 +83,7 @@ class V95Test {
     }
 
     @Test fun noPanIsCrowded() {
-        assertEquals(65.0, PanSpace.maxBirds(300.0), 0.0); assertEquals(45.0, PanSpace.maxBirds(3600.0), 0.0); assertEquals(55.0, PanSpace.maxBirds(2750.0), 1e-9)
+        assertEquals(76.0, PanSpace.maxBirds(300.0), 0.0); assertEquals(65.0, PanSpace.maxBirds(2000.0), 0.0); assertEquals(45.0, PanSpace.maxBirds(3600.0), 0.0); assertEquals(55.0, PanSpace.maxBirds(2750.0), 1e-9)
         // the ideal floor grows to the whole house by day 11 and stays there (nothing lifted)
         for (n in 1..28) assertTrue("floor day $n", if (n >= 11) at(n).idealFloorFt == 299.0 else at(n).idealFloorFt <= at(n + 1).idealFloorFt + 1e-6)
         val out = StringBuilder("day bw live bags floorFt pansInFloor | auto2 auto3 auto4 (open/line birds/pan ok why) | pick\n")

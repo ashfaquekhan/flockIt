@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v113 — 2026-12-13 · The farm's way of setting the pans: the line's own bags, regular patterns, 90 % in at the sensor · no DB change · no sheet change
+- **"Bags to fill 1 line" as entered** (4): with some pans off, the open pans take their share of it. v81–v112 took a worked-out tube (1 bag) off the 4,
+  so the pans seemed to take 3: 3 on · 1 off read 8.9 bags for the house where it takes 12. "Pans shut" stays optional: entered, the tube
+  is added to every feeding's fill; left empty, it is not used.
+- **90 % in at the sensor:** the pattern is the most pans whose fill, with what the birds eat while the line runs, is 90 % of the feeding.
+  The rest waits in the hopper and is pulled as the sensor pan empties. Too few pans for the birds that way: up to 95 %.
+- **Regular patterns only** (N on · 1 off, 1 on · N off), the pans off spaced evenly. The Spread / Even chips are gone.
+- **Birds a pan:** up to 80 for birds to 1 kg (Ross: 45–80, fewer for bigger birds), 65 at 2 kg as before, 45 from 3.5 kg.
+- The two feedings are evened out when the smaller one would stop short of the sensor. The day's bags do not change.
+- The farm, day 13–14: 1 on · 1 off, 224 pans, 71 birds a pan, from 9.3 bags a feeding.
+
 ## v112 — 2026-12-13 · The feed gets to the sensor: spare feed in the pan pattern · no DB change · no sheet change
 - Farm, day 13: 10 bags with 3 on · 1 off stopped short of the sensor. Those pans alone take 8.9 bags, and the pattern could be picked with
   nothing to spare (it even allowed 3 % too little). Feed eaten while the line runs was not counted.

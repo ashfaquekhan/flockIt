@@ -136,7 +136,7 @@ class V106Test {
         val d = at(13, c = FeedChoice(even = true))
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> }, onBags = {}, onEven = {}, onTimes = {})
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> }, onBags = {}, onTimes = {})
         } } }
         rule.mainClock.advanceTimeBy(1800)
         d.feedOptions.withIndex().filter { !it.value.manual }.forEach { (i, o) -> rule.onNodeWithTag("feedings_pick_$i").assertTextContains("${o.pansOn(4)} pans", substring = true) }

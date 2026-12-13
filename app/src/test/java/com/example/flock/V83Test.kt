@@ -91,12 +91,11 @@ class V83Test {
         val needs = d.needsAt(12.0, d.plannedFeedings)
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, needs, onBarricades = { _, _, _, _ -> }, onEven = {})
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1800)
         rule.onNodeWithTag("feed_auto", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_manual", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("pans_style_even", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feedings_pick_${d.pickedOption}", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }

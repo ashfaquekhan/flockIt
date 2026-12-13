@@ -87,7 +87,7 @@ class V84Test {
         val needs = d.needsAt(12.0, d.plannedFeedings)
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, needs, onBarricades = { _, _, _, _ -> }, onEven = {})
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, needs, onBarricades = { _, _, _, _ -> })
         } } }
         rule.mainClock.advanceTimeBy(1500)
         rule.onNodeWithTag("line_walk_feed", useUnmergedTree = true).assertExists()

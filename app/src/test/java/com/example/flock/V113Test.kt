@@ -28,11 +28,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** v112: the feed gets to the sensor: a pour leaves room for what the birds eat while the line runs and a spare. */
+/** v112, v113: the feed gets to the sensor: the line's own bags, what the birds eat while it runs, 90 % in when the sensor stops it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
-class V112Test {
+class V113Test {
     @get:Rule val rule = createComposeRule()
     private val farm = FarmEntity(spreadsheetId = "S", lengthFt = 320.0, widthFt = 40.0, usableLengthFt = 299.0, usableWidthFt = 39.0,
         feederLines = 4, feederLineBags = 4, densityCapDefault = 38.97, pansPerFeederLine = 112, sensorPansPerLine = 2, panSpacingFt = 2.5, lineFillBags = 4.0, feederMoveMin = 19.0, feedBagKg = 60.0,
@@ -62,21 +62,25 @@ class V112Test {
 
     @Test fun theFarmsTenBags() {
         val d = day13(20.0)
-        // 3 on, 1 off: the pans alone take 8.9 bags, so 10 left next to nothing to eat on the way
+        // 4 bags fill a line: 3 on, 1 off takes 3 of them, 12 for the house, so 10 could not get to the sensor
         val p = d.patterns.first { it.on == 3 && it.off == 1 }
         println("PROBE 3:1 " + p.openPerLine + " fill %.2f reach %.2f share %.3f eaten %.3f".format(d.bagsToFill(p.openPerLine), d.bagsToReach(p.openPerLine), d.reachShare, com.example.flock.domain.LineReach.eatenShare(d.needBags, 4, 4.0, 19.0)))
-        assertEquals(8.9, d.bagsToFill(p.openPerLine), 0.1); assertTrue(d.bagsToReach(p.openPerLine) > 10.0)
+        assertEquals(12.0, d.bagsToFill(p.openPerLine), 1e-9); assertTrue(d.bagsToReach(p.openPerLine) > 13.0)
+        assertEquals("1 on · 1 off", day13(21.0).chosen.pattern.label); assertTrue(day13(21.0).chosen.safe)
+        // what is in when the sensor stops it: the pans' fill and what the birds ate, 90 % of the least pour for it
+        val b = d.bagsToReach(56); assertEquals(0.9 * b, d.bagsToFill(56) + b * com.example.flock.domain.LineReach.eatenShare(d.needBags, 4, 4.0, 19.0), 1e-9)
         for (b in listOf(14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 24.0, 28.0)) { val x = day13(b)
             println("PROBE $b " + x.feedOptions.map { o -> "${o.feedings}x${if (o.manual) "h" else "a"} %.1f ${o.pattern.label} ${o.pattern.openPerLine} %.0f a pan need %.1f ${if (o.safe) "ok" else "no"}".format(o.bagsPerLine * 4, o.pattern.birdsPerPan, x.bagsToReach(o.pattern.openPerLine)) }.take(3) + " ★" + x.feedOptions[x.recommendedOption].let { "${it.feedings}${it.manual}" })
-            x.feedOptions.filter { !it.manual && it.safe }.forEach { assertTrue("$b ${it.feedings}", x.bagsToReach(it.pattern.openPerLine) <= it.bagsPerLine * 4 + 1e-6) }
+            x.feedOptions.filter { !it.manual && it.safe }.forEach { assertTrue("$b ${it.feedings}", x.bagsToReach(it.pattern.openPerLine, com.example.flock.domain.LineReach.IN_MOST) <= it.bagsPerLine * 4 + 1e-6) }
+            assertTrue(x.feedOptions.filter { !it.manual && it.safe }.all { com.example.flock.domain.PanSeries.isEven(it.pattern.on, it.pattern.off) })
             assertEquals("the bags stay", b, x.dayBags, 1e-9) }
     }
 
     @Test fun hungrierBirdsAndSlowerLinesNeedMore() {
         val r = com.example.flock.domain.LineReach
         assertTrue(r.share(40.0, 4, 4.0, 19.0) < r.share(19.0, 4, 4.0, 19.0)); assertTrue(r.share(19.0, 4, 4.0, 40.0) < r.share(19.0, 4, 4.0, 19.0))
-        assertEquals(1 - r.SPARE, r.share(0.0, 4, 4.0, 19.0), 1e-9)
-        for (n in 7..16) { val x = at(n); x.feedOptions.filter { !it.manual && it.safe }.forEach { assertTrue("day $n", x.bagsToReach(it.pattern.openPerLine) <= it.bagsPerLine * 4 + 1e-6) } }
+        assertEquals(r.IN, r.share(0.0, 4, 4.0, 19.0), 1e-9)
+        for (n in 7..16) { val x = at(n); x.feedOptions.filter { !it.manual && it.safe }.forEach { assertTrue("day $n", x.bagsToReach(it.pattern.openPerLine, com.example.flock.domain.LineReach.IN_MOST) <= it.bagsPerLine * 4 + 1e-6) } }
         println("PROBE days " + (7..16).map { n -> at(n, mapOf(d12, d13)).let { x -> "$n %.1f ".format(x.dayBags) + x.chosen.let { "${it.feedings}${if (it.manual) "h" else "a"} ${it.pattern.label} ${it.pattern.openPerLine} ${it.safe}" } } })
     }
 
@@ -84,6 +88,6 @@ class V112Test {
         val d = at(14, mapOf(d12, 13 to Triple("05:50", "15:10", "05:50=10;17:00=10"))); rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(4.0, d.plannedFeedings), nowH = 4.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { _, _, _ -> }) } } }
-        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_to_sensor", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v112_to_sensor.png")
+        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_to_sensor", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v113_to_sensor.png")
     }
 }
