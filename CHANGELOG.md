@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v111 — 2026-12-13 · The no-feed hours marked on the feeding bar · no DB change · no sheet change
+- **No feed 13:00–17:00** (the farm, day 13): a hatched window on the feeding bar and its hours under it. It is the peak of the house's heat,
+  as long as the pans may stand empty at the age: none in week 1, 2 h to day 9, 4 h from day 10, 6 h from day 21 in panting heat.
+- From the sensors of the last 3 days at each hour; today's readings, and the forecast for the hours to come, change an hour only when they
+  are at least 0.5 °C past the line, and move the window only when its end shifts by 2 h or more. No sensors: the outside air of the forecast against the target. Neither, or the same heat all day: none.
+- The plan's feedings keep out of it; a time slid into it turns red. Pans that run out in it wait for its end. Pans that run out in the warm
+  hours before it start it then, when the house is cooler by its end; while the heat still rises they are filled at once.
+
 ## v110 — 2026-12-13 · Feeding times and bags from the flock's own eating speed · no DB change · no sheet change
 - **Eating speed** (More numbers): bags an hour, from every feeding with its Loaded, bags and Empty in the last 7 days; kept as a multiple of
   the need at the birds' weight, so it grows with them; day and night apart once a night one is seen. None entered: as before.

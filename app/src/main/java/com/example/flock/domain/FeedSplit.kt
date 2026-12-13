@@ -52,16 +52,30 @@ object FeedSplit {
         return t
     }
 
-    /** the house's warm stretch round its hottest hour: from its first hour over the target to the first hour back at it */
-    data class Warm(val from: Double, val to: Double)
-    fun warm(over: List<Double>?, cool: Set<Int>): Warm? {
-        if (over == null || over.size != 24 || cool.isEmpty()) return null
-        val top = over.indices.maxByOrNull { over[it] } ?: return null
-        if (top in cool) return null
-        var a = top; while (a > 0 && a - 1 !in cool) a--
-        var b = top; while (b < 24 && b !in cool) b++
-        return if (b >= 24 || a >= b) null else Warm(a.toDouble(), b.toDouble())
+    /** the house's warm stretch round its hottest hour [top], up to its first cooler hour */
+    data class Warm(val from: Double, val to: Double, val top: Double = from)
+    private const val PEAK = 0.4
+    private const val FLAT_C = 1.0
+    /**
+     * how far over the target ([over], 24 hours) an hour must be to count as warm: past the programme's band, and in the upper part of the
+     * day's own swing, so on a day that runs warm all through it is still the peak that counts. Null: no peak, every hour much the same.
+     */
+    fun warmFrom(over: List<Double>, band: Double): Double? = if (over.max() - over.min() < FLAT_C) null else max(band, over.min() + PEAK * (over.max() - over.min()))
+    fun warm(over: List<Double>, hours: Set<Int>): Warm? {
+        val top = hours.maxByOrNull { over[it] } ?: return null
+        var a = top; while (a > 0 && a - 1 in hours) a--
+        var b = top; while (b < 24 && b in hours) b++
+        return if (b > 22) null else Warm(a.toDouble(), b.toDouble(), top.toDouble())
     }
+
+    /**
+     * v111: the hours no feed is given in: the end of the warm stretch with its hottest hour in it, as long as the pans may stand
+     * empty at this age ([maxGap]; none in week 1). Pans that run out in them wait for their end, which is never longer than allowed; pans that run out before are filled then.
+     */
+    fun noFeed(warm: Warm?, maxGap: Double): Warm? = if (warm == null || maxGap < 1) null
+        else max(warm.from, min(warm.to - maxGap, warm.top)).let { Warm(it, min(warm.to, it + maxGap), warm.top) }
+    /** the hour [h], or the end of the no-feed hours when it falls in them */
+    fun outOf(zone: Warm?, h: Double): Double = if (zone != null && h % 24 >= zone.from - 1e-6 && h % 24 < zone.to - 1e-6) h - h % 24 + zone.to else h
 
     /** the gap before the end of each stretch [times]k … next (last: [end]): the warm one as long as allowed, the rest by the stretches' lengths */
     private fun gaps(times: List<Double>, end: Double, left: Double, rate: (Double) -> Double, warm: Warm?, maxGap: Double): DoubleArray {
@@ -112,21 +126,17 @@ object FeedSplit {
             for (i in j until n) out[i] = warm.to + (end - warm.to) * (i - j) / (n - j)
         }
         val by = max(lastBy, first)
-        for (i in 1 until n) out[i] = min(q(out[i]), by - (n - 1 - i) * APART_H)
+        for (i in 1 until n) out[i] = min(q(outOf(warm, out[i])), by - (n - 1 - i) * APART_H)
         for (i in 1 until n) out[i] = max(out[i], out[i - 1] + APART_H)
         return out.toList()
     }
 
     /**
      * The hour of the next feeding once its pans run out at [empty], planned for [planned]: the plan's hour when that wait is allowed;
-     * still eating then: when they run out; a longer wait: the first hour at the target within [maxGap], the end of it when the heat is
-     * passing, now while it is still rising ([DaySchedule.coolHour]).
+     * still eating then, or a longer wait: when they run out. Never in the no-feed hours ([noFeed], v111): at their end.
      */
-    fun next(empty: Double, planned: Double, cool: (Double) -> Boolean, over: (Double) -> Double, maxGap: Double): Double = when {
-        empty >= planned -> empty
-        planned - empty <= maxGap + 1e-9 -> planned
-        else -> DaySchedule.coolHour(empty, cool, over, 1e9, maxGap) ?: empty
-    }
+    fun next(empty: Double, planned: Double, zone: Warm?, maxGap: Double): Double =
+        outOf(zone, if (empty < planned && planned - empty <= maxGap + 1e-9) planned else empty)
 
     /**
      * Hours empty before each of [times] (the first: 0), then after the last until [end]. [seen]: the hour the pans of a pour were seen empty;

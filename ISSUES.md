@@ -162,6 +162,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O171 | The pans-empty hours are worked out, not seen | Equal pours, the app's eating rhythm, pans clean at lights on. The feeding check is the real one. |
 | O172 | The bags of the first feeding do not teach the appetite | v101: they set the rest of the day's feedings only. How fast 8.5 bags were eaten says how much the birds eat only through the app's eating rhythm, which is not confirmed on the farm. Compare on a closed batch. |
 | O177 | FIXED v110 · How long to wait for the cool was the limit's choice | `FeedSplit.maxGapH`: 0 h in week 1, 2 h to day 9, 4 h from day 10 (Fondevila 2019), 6 h from day 21 in panting heat. A wait the plan makes no longer counts as hunger. |
+| O185 | The no-feed hours without sensors are the outside's | v111: pads and fans are not counted; a farm with no controller may see them too long or too warm. |
 | O180 | The flock's speed at night is not known | v110 takes the day's speed until a night pour is seen empty (Empty on yesterday's last feeding). |
 | O181 | The eating speed grows with the birds' need | v110 scales it by the need for their weight. Two checks so far: 1.09 and 1.07 bags/h on days 12 and 13 while the need rose 10 %, so it may grow slower: day 13's pans were expected empty at 14:08, they were at 15:10. |
 | O182 | "Eaten so far" and the hungry / thirsty likelihoods still spread the day's feed evenly | They do not know the hours the pans stood empty (v110 uses the speed for times, bags and pans only). |
@@ -189,6 +190,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v111 (test) | On a day 1 °C warmer all through, the no-feed hours fell at 17:00–21:00, past the hottest ones; 1.5 °C warmer gave none | An hour was warm when over the target by a fixed band, so the warm stretch ran into the night and its end was taken | `FeedSplit.warmFrom`: warm = the upper part of the day's own swing, and the hottest hour always in it. Rule: try a day shifted as a whole. |
 | v110 | 13 Dec: second feeding planned for about 18:30, the pans were empty at 15:10; nights left empty for hours without a word | The day's feed counted as eaten evenly over 24 h. The birds clear 1.08 bags an hour, 17–18 h for a day's bags | `domain/FeedSplit`: the speed from the Loaded and Empty times, the gaps placed by age and heat, the bags by the hours each pour lasts. Rule: a rate seen on the farm before one assumed. |
 | v110 (test) | NullPointerException in OutputData's constructor | `feedOptions` is worked out while the page's numbers are set up and asked for lazies declared further down | Those lazies moved above it. Anything the feed options use must stand before them. |
 | v109 | "Now" for the next feeding at 28.9 °C with the target 25.9 | `sweetHour` weighed an hour empty as 0.3 °C and moved only for a 0.3 °C gain: waiting from 15:10 to the cool gained about 0.2, so it stayed | `DaySchedule.coolHour`: the first hour at the target inside the empty-pans limit, no weighing; `V109Test` replays the controller's 10–13 Dec |

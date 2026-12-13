@@ -59,7 +59,9 @@ object DaySchedule {
         /** v109: the hours the house is at its target (or under it): a feeding due in a warmer hour waits for them ([coolHour]) */
         val cool: Set<Int> = emptySet(),
         /** v110: the feedings as worked out from the flock's own eating speed ([FeedSplit]): taken as they are */
-        val fixed: List<Double>? = null
+        val fixed: List<Double>? = null,
+        /** v111: the hours no feed is given in: a feeding the plan sets in them goes to their end */
+        val noFeed: FeedSplit.Warm? = null
     )
 
     data class Plan(
@@ -205,7 +207,7 @@ object DaySchedule {
         }
         if (light >= 24) for (k in 1 until n) since[k] = since[k].coerceIn(since[k - 1] + 1, max(since[k - 1] + 1, lastBy - (n - 1 - k)))
         // v101: the first one is loaded: the rest follow from it
-        val feeds = if (i.fixed != null) i.fixed.map { wrap(it) } else if (i.loaded == null) i.own?.takeIf { it.size == n } ?: since.map { q(darkEnd + it) } else {
+        val out = (if (i.fixed != null) i.fixed.map { wrap(it) } else if (i.loaded == null) i.own?.takeIf { it.size == n } ?: since.map { q(darkEnd + it) } else {
             val l0 = max(0.0, sinceOn(i.loaded, darkEnd, light))
             val first = (i.loadedShare ?: (1.0 / n)).coerceIn(0.0, 1.0)
             /** when [part] of the feed still to be eaten is gone, from [from]: birds kept waiting catch up, the day's feed is eaten by the dark */
@@ -244,7 +246,14 @@ object DaySchedule {
                 at += t.coerceIn(lo, max(lo, if (mine != null) lightLen - 0.5 else hi)); raw += q(darkEnd + at.last())
             }
             raw
+        }).toMutableList()
+
+        if (i.noFeed != null && i.fixed == null && i.own == null) for (k in (if (i.loaded == null) 1 else 1 + i.later.size) until out.size) {
+            val t = FeedSplit.outOf(i.noFeed, out[k])
+            // room for the next one: else it stays
+            if (t != out[k] && (k == out.size - 1 || fwd(out[k], out[k + 1]) > t - out[k] + 0.99)) out[k] = t
         }
+        val feeds: List<Double> = out
 
         // refills: before the birds wake, before the heat, then evenly through the light hours
         val k = i.refills.coerceIn(1, 12)

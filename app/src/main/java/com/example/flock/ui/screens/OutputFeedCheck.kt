@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,6 +63,8 @@ import kotlin.math.roundToInt
 private val Red = Color(0xFFEF5350)
 private val Amber = Color(0xFFFFB74D)
 private val Sweet = Color(0xFF4FC3F7)
+/** v111: the hours no feed is given in */
+private val NoFeed = Color(0xFFFF8A65)
 private fun hhmm(h: Double): String { val m = ((h * 60).roundToInt() % 1440 + 1440) % 1440; return String.format("%02d:%02d", m / 60, m % 60) }
 /** v103: how long, in words ("7 h 20 m"): as "7:20 h" it read as a time of day */
 private fun hm(h: Double): String { val m = (h * 60).roundToInt(); return listOfNotNull(if (m >= 60) "${m / 60} h" else null, if (m % 60 > 0 || m < 60) "${m % 60} m" else null).joinToString(" ") }
@@ -257,6 +260,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
         val l = f.mapIndexed { k, h -> if (k >= fed) h else p?.get(k) ?: if (k == 0) d.firstH else h }
         return if (l.zipWithNext().all { (a, b) -> b > a }) l else f }
     val check = d.checkOf(d.e)
+    fun inZone(h: Double) = d.noFeed?.let { h % 24 >= it.from && h % 24 < it.to - 1e-6 } == true
     Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("day_plan")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (onTimes != null && fed < feeds.size) "Slide the times" else "Feed in the pans", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
@@ -308,7 +312,17 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
             // due and not loaded yet, its pans seen empty
             if (nowH != null && check?.tookH != null && fed == 1 && feeds.size > 1 && nowH > feeds[1]) part(feeds[1], nowH - feeds[1], Red)
             for (q in 0 until 24) if (q in d.hotHours) part(q.toDouble(), 1.0, Amber, bot + 3f * px, 4f * px)
-                else if (q in d.sweetHours) part(q.toDouble(), 1.0, Sweet, bot + 3f * px, 4f * px)
+                else if (q in d.sweetHours && !inZone(q.toDouble())) part(q.toDouble(), 1.0, Sweet, bot + 3f * px, 4f * px)
+            // v111: the no-feed hours: a hatched window over the bar, taller than it
+            d.noFeed?.let { z ->
+                val y0 = top - 7f * px; val y1 = bot + 7f * px
+                fun window(a: Double, b: Double) { val xa = pad + (a / 24).toFloat() * w; val xb = pad + (b / 24).toFloat() * w
+                    drawRect(NoFeed.copy(alpha = 0.22f), Offset(xa, y0), Size(xb - xa, y1 - y0))
+                    clipRect(xa, y0, xb, y1) { var q = xa - (y1 - y0); while (q < xb) { drawLine(NoFeed.copy(alpha = 0.75f), Offset(q, y1), Offset(q + (y1 - y0), y0), 1.2f * px); q += 7f * px } }
+                    drawRect(NoFeed, Offset(xa, y0), Size(xb - xa, y1 - y0), style = Stroke(1.5f * px)) }
+                val a = s(z.from); val b = a + (z.to - z.from)
+                window(a, min(24.0, b)); if (b > 24) window(0.0, b - 24)
+            }
             drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(pad, top), Size(w, h), CornerRadius(2f * px), style = Stroke(px))
             val p = android.graphics.Paint().apply { isAntiAlias = true; textSize = 12f * px; typeface = com.example.ui.theme.AppFonts.mono; textAlign = android.graphics.Paint.Align.CENTER; color = dim.toArgb() }
             val c = drawContext.canvas.nativeCanvas
@@ -319,7 +333,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 p.color = Color.White.toArgb(); c.drawText("now", x(n), bot + 36f * px, p) }
             var lastX = -1e9f; var up = false
             feeds.forEachIndexed { k, f ->
-                val xx = x(f); val done = k < fed; val col = if (done) seen else pr
+                val xx = x(f); val done = k < fed; val col = if (done) seen else if (inZone(f)) Red else pr
                 up = xx - lastX < 46f * px && !up; lastX = xx
                 val cy = top - 12f * px
                 drawLine(col, Offset(xx, cy), Offset(xx, bot), 2f * px)
@@ -328,6 +342,10 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 c.drawText(hhmm(f), xx.coerceIn(pad + 8f * px, pad + w - 8f * px), cy - (if (up) 29f else 15f) * px, p)
             }
         }
+        d.noFeed?.let { z -> Row(Modifier.padding(bottom = 4.dp).testTag("no_feed"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.width(18.dp).height(12.dp).background(NoFeed.copy(alpha = 0.4f)).border(1.dp, NoFeed))
+            Text("No feed " + hhmm(z.from) + "–" + hhmm(z.to), style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = NoFeed, maxLines = 1, softWrap = false)
+        } }
         KeyLine(*listOfNotNull(if (fed > 0) seen to "in pans" else null, pr.copy(alpha = 0.5f) to "expected", if (gaps.any { it >= 0.5 }) Red to "empty" else null,
             if (d.sweetHours.isNotEmpty()) Sweet to "at target" else null, if (d.hotHours.isNotEmpty()) Amber to "hot" else null).toTypedArray())
     }
