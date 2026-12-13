@@ -259,6 +259,8 @@ fun NippleLineView(heightIn: Double, pressureIn: Double?) {
 /** [key]: one of the flock's main numbers (v76) — first, and highlighted */
 private data class BookCol(val title: String, val width: Int, val key: Boolean = false, val cell: (OutputData, com.example.flock.data.DailyDataEntity) -> V)
 
+/** v108: the book's columns that are carried from day to day */
+private val CARRIED = setOf("Live", "Mort %", "SoD", "Tot mort", "Tot lifted", "Tot lift kg", "Livab %", "Lame in pen")
 /** v76: the book's highlight for the main columns */
 private val BOOK_KEY = Color(0xFFFFC94D)
 
@@ -398,8 +400,11 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
                     Text(r.dayNumber.toString() + if (lifting) " L" else "", Modifier.width((44 * fs).dp).clickable { touch(r.dayNumber, -1) }.padding(top = 5.dp, bottom = 5.dp), style = mono,
                         color = if (lifting) kindColor(PR) else Color.White, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Row(Modifier.weight(1f).horizontalScroll(h)) {
+                        // v108: the day shown before its deaths are in: its counts are the day before's (white), its own deaths blank
+                        val carried = r.dayNumber == d.day && d.mk != P
                         cols.forEachIndexed { i, c ->
-                            val x = c.cell(d, r)
+                            val x = c.cell(d, r).let { if (!carried || c.title.startsWith("House") || c.title.startsWith("Out")) it
+                                else if (c.title == "Mort") blank else if (it.kind == P && c.title in CARRIED) it.copy(kind = ValueKind.EARLIER) else it }
                             val lit = pick == r.dayNumber to i
                             Text(x.text, Modifier.width((c.width * fs).dp)
                                 .background(if (lit) Color.White.copy(alpha = 0.22f) else if (pick?.second == i) Color.White.copy(alpha = 0.06f)

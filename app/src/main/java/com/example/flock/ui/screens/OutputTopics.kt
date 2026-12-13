@@ -55,6 +55,7 @@ import kotlin.math.roundToInt
 import kotlin.math.ceil
 
 private val P = ValueKind.PRESENT
+private val E = ValueKind.EARLIER      // v108: entered before the day shown
 private val PR = ValueKind.PREDICTED
 private val I = ValueKind.IDEAL
 private val C = ValueKind.COMMERCIAL
@@ -185,7 +186,7 @@ fun StockBlock(d: OutputData) {
     OutputCard(title = "Feed store", info = "stock") {
         if (f.godownBags > 0) {
             FillBar(d.stockBagsTotal / f.godownBags, Color.White.copy(alpha = 0.7f))
-            Param("Godown", "bags", v(d.stockBagsTotal, 2, P, "In store"), v(f.godownBags, 1, MX, "Holds"), v(d.godownFree, 2, P, "Free"))
+            Param("Godown", "bags", v(d.stockBagsTotal, 2, E, "In store"), v(f.godownBags, 1, MX, "Holds"), v(d.godownFree, 2, E, "Free"))
         }
         val maxBags = d.stockCodes.maxOfOrNull { max(d.recByCode[it] ?: 0.0, d.stockBags(it)) } ?: 0.0
         val unit = listOf(1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0).firstOrNull { maxBags / it <= 20 } ?: 200.0
@@ -193,7 +194,7 @@ fun StockBlock(d: OutputData) {
         Text("All types, bags", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal))
         StockRow(d.recBagsTD, d.usedBagsTD, d.stockBagsTotal)
         val canL = f.dieselCanL
-        Param("Diesel", "L", v(d.e.dieselCansUsed * canL, 1, P, "Today"), v(d.dieselTD * canL, 1, P, "Till date"))
+        Param("Diesel", "L", v(d.e.dieselCansUsed * canL, 1, if (d.e.dieselCansUsed > 0) P else E, "Today"), v(d.dieselTD * canL, 1, E, "Till date"))
     }
 }
 
@@ -208,7 +209,7 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$code · ${ft?.name ?: "Feed"}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
             Text(Fmt.n(stock, 2), style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal),
-                color = if (stock < 0) StatusCrit else kindColor(P))
+                color = if (stock < 0) StatusCrit else kindColor(E))
         }
         if (rec > 0 || used > 0) SackStrip(max(0.0, stock) / unit, kotlin.math.min(used, rec) / unit, Color.White.copy(alpha = 0.8f))
         StockRow(rec, used, stock)
@@ -220,9 +221,9 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
 private fun StockRow(rec: Double, used: Double, stock: Double) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // v81: in store first, then used, then received
-        StockChip(Icons.Filled.Inventory2, "In store", v(stock, 2, if (stock < 0) MX else P), Modifier.weight(1f))
-        StockChip(Icons.Filled.Upload, "Used", v(used, 2, P), Modifier.weight(1f))
-        StockChip(Icons.Filled.Download, "Received", v(rec, 2, P), Modifier.weight(1f))
+        StockChip(Icons.Filled.Inventory2, "In store", v(stock, 2, if (stock < 0) MX else E), Modifier.weight(1f))
+        StockChip(Icons.Filled.Upload, "Used", v(used, 2, E), Modifier.weight(1f))
+        StockChip(Icons.Filled.Download, "Received", v(rec, 2, E), Modifier.weight(1f))
     }
 }
 

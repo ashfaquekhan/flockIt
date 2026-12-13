@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v108 — 2026-12-13 · Green only for today's entries · no DB change · no sheet change
+- **Green = entered on the day shown, or the controller's reading at the time shown.** A value from a day before, and the batch's facts
+  (placed, received, stock, barricades as set, light), are white (`ValueKind.EARLIER`).
+- **Birds, before the day's entry:** the projection leads (yellow), the last value entered stands under it with its day ("day 12 · 398.9").
+  After the entry it is as before: the entry in green, its projection under it.
+- The arrow and the bar compare the day's own number: before the entry they set yesterday's weight against today's company weight.
+- Flock book: the row of a day whose deaths are not in shows its carried counts white and its deaths blank (was a green 0).
+
 ## v107 — 2026-12-13 · Glance a pan pattern for any bags; the whole house's air on the sensors' own readings · no DB change · no sheet change
 - **Glance a pattern** (Feed, under the pans): a slider over the bags that changes nothing in the day's plan. For those bags, 2 ×, 3 × and
   4 × each show their pattern, pans on, bags a feeding and birds a pan; red when not good. Green on the line: from the fewest bags that

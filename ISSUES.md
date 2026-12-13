@@ -183,6 +183,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v108 | Many numbers green with nothing entered that day | "The present leads" (v60) showed the last entry of any day in green, its day only in small | Green is tied to the day shown; `V108Test` draws day 13 without entries and fails on any green text |
+| v108 | Weight read 19 % behind the company every morning | Day 12's weighing compared with day 13's chart | Before the entry the projection is compared |
 | v107 | Humidity sensor missing on the heat map | The farm's setup is the v86 form with no H line, and only listed H sensors were shown | A sensor with readings is shown whether listed or not, ⚠ when its place is not set |
 | v107 | The house map did not show the sensors' difference (T3 2 to 3 °C over T1 at low air) | It took AvgTemp only; `Sources.sensors` was never filled | `HouseMap.In.airPts / rhPt`; the test replays 12 Dec and checks every reading at its sensor |
 | v107 | "Water carried out" came to 1,181 L an hour (tried, not shipped) | Air moved × a small difference between two humidities, one of them the weather service's | Not shown. Check a worked-out number against what is possible before it goes on the screen |

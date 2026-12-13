@@ -77,10 +77,12 @@ import kotlin.math.abs
  * PRESENT = logged / measured, PREDICTED ("Projected") = estimated because nothing was logged,
  * IDEAL = Ross 308 breed objective, COMMERCIAL = the company's all-branches standard.
  */
-enum class ValueKind { PRESENT, PREDICTED, IDEAL, COMMERCIAL, MIN, MAX, NEUTRAL }
+/** PRESENT (green): entered on the day shown, or the controller's reading at the time shown. EARLIER (white, v108): entered, but on a day before, or a fact of the batch. */
+enum class ValueKind { PRESENT, EARLIER, PREDICTED, IDEAL, COMMERCIAL, MIN, MAX, NEUTRAL }
 
 fun kindColor(k: ValueKind): Color = when (k) {
     ValueKind.PRESENT -> ValuePresent
+    ValueKind.EARLIER -> Color(0xFFE8EAED)
     ValueKind.PREDICTED -> ValuePredicted
     ValueKind.IDEAL -> ValueIdeal
     ValueKind.COMMERCIAL -> ValueCommercial
@@ -91,6 +93,7 @@ fun kindColor(k: ValueKind): Color = when (k) {
 
 fun kindWash(k: ValueKind): Color = when (k) {
     ValueKind.PRESENT -> ValuePresentWash
+    ValueKind.EARLIER -> Color(0xFF26292E)
     ValueKind.PREDICTED -> ValuePredictedWash
     ValueKind.IDEAL -> ValueIdealWash
     ValueKind.COMMERCIAL -> ValueCommercialWash
@@ -101,6 +104,7 @@ fun kindWash(k: ValueKind): Color = when (k) {
 
 fun kindTag(k: ValueKind): String = when (k) {
     ValueKind.PRESENT -> "Present"
+    ValueKind.EARLIER -> "Earlier"
     ValueKind.PREDICTED -> "Projected"
     ValueKind.IDEAL -> "Ideal"
     ValueKind.COMMERCIAL -> "Commercial"
