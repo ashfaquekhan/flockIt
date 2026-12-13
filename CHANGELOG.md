@@ -8,6 +8,24 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v106 — 2026-12-13 · The day's feed rebuilt from the ground up; times that stay put; pans on every chip · no DB change · no sheet change
+- **Bags to use = live birds × what a bird of the flock's weight eats × the farm's factor**, nothing on top (`domain/FeedNeed`). Gone: hold
+  yesterday's bags, +15 % a day at most, +5 / +10 % after an empty pan, the 5 % margin. They hung today's bags on yesterday's: 13 Dec
+  was given 16.1, 21 and 18.4 bags for the same birds. Now 19.1 before the weighing.
+  - Weight: all the weighings along the breed's growth, not the last one alone. A weighing 5 % off moves the bags by under 1.
+  - Eats at that weight: the middle of Ross 308 AP and Cobb500 2022.
+  - Farm factor (0.85–1.15): feed poured ÷ those curves, from the curves, the farm's earlier batches at the same weight, and the last 7
+    days added up, each by how sure it is. Feeding checks count in their direction only. "More numbers" shows the three.
+  - Replayed on September (days 5–33): the bags changed by +1 to +15 % from one day to the next (v105: −31 to +48 %); against the next
+    3 days' feed 10.9 % off (v105: 12.8 %). On November so far it asks for more than was poured: 12.0 % off (v105: 8.3 %).
+- **Min and max** are the breeds' curves at the flock's weight, 15 % either side (they were of the age). The marks stand in the order of
+  their bags, min and max with them.
+- **Feeding times stay put through the day:** they rest on the last 3 days' house at each hour. They moved with each controller
+  reading and forecast. The usual first feeding is the middle of the last 7 loadings (3 before).
+- **2 ×, 3 ×, 4 × all show pans on** (384, 224, 152), red when the pans are crowded, too far or short of feed. 3 × and 4 × showed
+  birds a pan beside the pans of 2 ×.
+- What the birds have eaten so far is worked out from the same number (it had a forecast of its own).
+
 ## v105 — 2026-12-13 · The bags after a feeding check count the real second feeding · no DB change · no sheet change
 - **Hours the pans stood empty** run to the second feeding as it was loaded (12 Dec: empty 15:50, fed 18:30 = 2 h 40 m, +5 %). They ran to
   the plan's 12 h after the first (4 h 40 m, +10 % and no limit on the rise): 13 Dec asked for 21 bags, now 18.4.

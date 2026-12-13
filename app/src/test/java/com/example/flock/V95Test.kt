@@ -21,7 +21,6 @@ import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,13 +58,10 @@ class V95Test {
         val d = at(11)
         assertTrue("feed for weight ${d.feedForWeight}", d.feedForWeight!! > 1.05)
         assertTrue("day 11 ${d.dayBags}", d.dayBags in 15.0..16.2)
-        assertNull(d.feedPlan.limit.takeIf { it == "hold" })
         // before and after yesterday's feed is entered the number stays put
         val before = at(12); val after = at(12, 14.0)
         assertEquals(before.dayBags, after.dayBags, 0.5)
         assertTrue("a day not entered is not a day without feed: ${before.feedForWeight}", before.feedForWeight!! > 1.0)
-        // never more than 5 % over the need unless a check asks for more (or yesterday's pour is held)
-        for (n in 1..11) at(n).feedPlan.let { p -> if (p.limit == null && p.raise == 0.0) assertTrue("day $n", p.pourKg <= p.needKg * 1.05 + 1e-6) }
     }
 
     @Test fun idealCurvesAreTheBreedersTables() {

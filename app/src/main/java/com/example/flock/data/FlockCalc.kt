@@ -165,6 +165,30 @@ object FlockCalc {
         }
     }
 
+    /**
+     * v106: the days of a batch as the feed model reads them ([com.example.flock.domain.FeedNeed]): the weighing, the birds that ate,
+     * the feed poured (entered with the next day's entry) and the feeding check. [rows] after [compute], in day order.
+     */
+    fun feedDays(rows: List<DailyDataEntity>, masses: Map<Int, Mass>, kgOf: Map<String, Double>, bagKg: Double, zone: java.time.ZoneId,
+                 feedings: (Int) -> Int = { if (it <= 7) 4 else 2 },
+                 check: (DailyDataEntity) -> com.example.flock.domain.FeedDecision.Check? = { com.example.flock.domain.FeedDecision.Check.of(it.feedLoadedAt, it.pansEmptyAt) },
+                 /** the feed of a day whose next entry is not in yet (kg; 0: not known) */
+                 notEntered: (DailyDataEntity) -> Double = { 0.0 }): List<com.example.flock.domain.FeedNeed.Day> {
+        val by = rows.associateBy { it.dayNumber }
+        return rows.map { r ->
+            val poured = by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 } ?: notEntered(r)
+            com.example.flock.domain.FeedNeed.Day(r.dayNumber, r.avgWeight?.takeIf { it > 0 },
+                r.filledSamples().sumOf { it.second } + PhysiologicalEngine.parseWeights(r.indivWeights).size, eaters(r, zone), poured, check(r), feedings(r.dayNumber),
+                masses[r.dayNumber]?.takeIf { it.liftedToday > 0 }?.let { it.avgAfterKg * 1000 })
+        }
+    }
+
+    /** v106: an earlier batch of the farm, for the feed model */
+    fun feedPast(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kgOf: Map<String, Double>): com.example.flock.domain.FeedNeed.Past {
+        val (r, m) = computeAll(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows.sortedBy { it.dayNumber }, kgOf)
+        return com.example.flock.domain.FeedNeed.past(feedDays(r, m.associateBy { it.day }, kgOf, if (farm.feedBagKg > 0) farm.feedBagKg else 50.0, zoneOf(farm)))
+    }
+
     /** Hour of the day (farm time) of an epoch-ms moment; null when not known. */
     private fun hourOf(ms: Long, zone: java.time.ZoneId): Double? = if (ms <= 0) null else
         java.time.Instant.ofEpochMilli(ms).atZone(zone).let { it.hour + it.minute / 60.0 }

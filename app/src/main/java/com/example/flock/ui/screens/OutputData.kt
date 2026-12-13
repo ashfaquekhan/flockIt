@@ -90,7 +90,9 @@ class OutputData(
     /** v93: the mean °C the house ran above its target on this day, from the controller's readings (null: none) */
     val houseHeatC: Double? = null,
     /** v98: the house through the day from the controller: measured, then expected (null: too few readings) */
-    val houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null
+    val houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null,
+    /** v106: the farm's earlier batches, for the feed ([com.example.flock.domain.FeedNeed]) */
+    val feedPast: List<com.example.flock.domain.FeedNeed.Past> = emptyList()
 ) {
     val day = e.dayNumber
     val breed = flock?.breed ?: "Ross308"
@@ -570,31 +572,7 @@ class OutputData(
 
     /** The plan in whole bags — never more than that (15.27 needed → 16). */
     val chartBags: Double = if (giveBags > 0) ceil(giveBags - 1e-6) else 0.0
-    /** Each past day's plan against what was then entered as used (kg, whole house). */
-    val intakeHistory: List<com.example.flock.domain.IntakeForecast.Day> = rows.filter { it.dayNumber in 0 until day }.mapNotNull { r ->
-        val next = byDay[r.dayNumber + 1] ?: return@mapNotNull null
-        val eaten = usedKg(next)
-        // v63: against the plan for the birds that ate it (on a lifting day the stored plan is for the birds left)
-        val planned = com.example.flock.data.FlockCalc.planEatenKg(r, farmZone)
-        if (eaten <= 0 || planned <= 0) null else com.example.flock.domain.IntakeForecast.Day(r.dayNumber, planned, eaten)
-    }
-    val carrySdKg = com.example.flock.data.FlockCalc.carrySdKg(farm)
-    val intake: com.example.flock.domain.IntakeForecast.Result = com.example.flock.domain.IntakeForecast.forecast(intakeHistory, giveKg, carrySdKg)
-    val intakeAdvice: com.example.flock.domain.IntakeForecast.Advice = com.example.flock.domain.IntakeForecast.advise(intake, bagKg, chartBags)
-    /**
-     * Bags to pour today: the plan, corrected by the flock's own appetite and the feed still in the lines once
-     * there are enough entries to learn from — never more than a quarter away from the plan.
-     */
-    /**
-     * v74: the bags the birds need today, as they are (not rounded up): the plan (company feed for the flock's weight, the
-     * birds alive, the heat) and, once learned, the flock's own appetite less the feed still in the lines — never more than a
-     * quarter away from the plan. The auto feeder pours the same each day once its tubes are full.
-     */
-    /** v74–v92: the old plan — the company's feed for the flock's weight, corrected by the bags entered (kept as a reference) */
-    val oldNeedBags: Double get() = if (giveBags <= 0) 0.0 else (if (intake.learning) giveBags
-        else (intake.load / bagKg).coerceIn(giveBags * 0.75, giveBags * 1.25)).coerceIn(ageFeedMinBags, max(ageFeedMinBags, ageFeedMaxBags))
-
-    // ------------------------------- v93: the feed decision (domain/FeedDecision) -------------------------------
+    // ------------------------------- the feed today (v106: domain/FeedNeed) -------------------------------
     /** a day's own weight (g): weighed, else the flock's curve */
     private fun weightOf(r: DailyDataEntity): Double = r.avgWeight ?: PhysiologicalEngine.bwFromDay(r.weightAge, breed)
     /** v102: the pans' empty time of [r] is after the moment it was saved */
@@ -614,34 +592,21 @@ class OutputData(
             ?.let { c -> c.copy(nextMin = c.loadedMin?.let { l -> com.example.flock.data.parseFeedings(it.feedings)
                 .mapNotNull { f -> com.example.flock.domain.FeedDecision.Check.minutes(f.first) }.filter { m -> m > l }.minOrNull() }
                 ?: pinnedTimes(checkFeedings)?.getOrNull(1)?.let { h -> (h * 60).roundToInt() }) } }
-    /** the checked days so far: the feed poured on a day is entered with the next day's entry */
-    val decisionDays: List<com.example.flock.domain.FeedDecision.Day> by lazy {
-        rows.filter { it.dayNumber < day }.mapNotNull { r ->
-            val next = byDay[r.dayNumber + 1] ?: return@mapNotNull null
-            val kg = usedKg(next); if (kg <= 0) return@mapNotNull null
-            val birds = (eatersOn(r.dayNumber) ?: r.inHouse.toDouble()).takeIf { it > 0 } ?: return@mapNotNull null
-            com.example.flock.domain.FeedDecision.Day(r.dayNumber, kg, birds, weightOf(next), checkOf(r))
-        }
-    }
     /** the feedings a day the check counts with: the farm's pick (the plan's own [feedings] rests on the pour, so not that) */
     // v98: not picked: the plan's usual (by hand 4 × in week 1, the lines 2 × after)
     val checkFeedings: Int get() = feedChoice.times ?: if (day <= 7) 4 else 2
-    val appetite: com.example.flock.domain.FeedDecision.Appetite by lazy { com.example.flock.domain.FeedDecision.appetite(decisionDays, checkFeedings) }
-    /** the last pour entered (kg): yesterday's (today's entry), else the day before's */
-    // v105: between the two, yesterday's feedings as they were loaded, once all of them are in
-    val lastPourKg: Double? get() = usedKg(e).takeIf { it > 0 }
-        ?: byDay[day - 1]?.let { com.example.flock.data.parseFeedings(it.feedings) }?.takeIf { it.size >= checkFeedings }?.sumOf { it.second * bagKg }?.takeIf { it > 0 }
-        ?: byDay[day - 1]?.let { usedKg(it) }?.takeIf { it > 0 }
-    /** the weight the birds grow to by the end of today (g): today's weight carried on the breed's growth */
-    val weightNextG: Double get() = bw * com.example.flock.domain.FeedReference.rossWeight(day + 1.0) / com.example.flock.domain.FeedReference.rossWeight(day.toDouble()).coerceAtLeast(1.0)
-    val feedPlan: com.example.flock.domain.FeedDecision.Plan by lazy {
-        com.example.flock.domain.FeedDecision.plan(day, (live - mortToday / 2.0).coerceAtLeast(0.0), weightNextG, appetite, houseHeatC, lastPourKg,
-            (day - 3 until day).map { checkOf(byDay[it]) }, checkFeedings, bagKg)
+    /**
+     * v106: the day's feed: the birds × what birds of their weight eat × the farm's factor. It rests on what was entered only (weighings,
+     * birds, bags, feeding checks, the earlier batches), so it moves when something is entered and not in between. Yesterday's feed counts
+     * as it was loaded until it is entered (v105).
+     */
+    val feedPlan: com.example.flock.domain.FeedNeed.Plan by lazy {
+        val days = com.example.flock.data.FlockCalc.feedDays(sortedRows.filter { it.dayNumber <= day }, massByDay, kgMap, bagKg, farmZone,
+            { if (feedChoice.times != null && it >= day - 1) feedChoice.times else if (it <= 7) 4 else 2 }, { checkOf(it) },
+            { r -> com.example.flock.data.parseFeedings(r.feedings).takeIf { r.dayNumber < day && it.size >= checkFeedings }?.sumOf { it.second * bagKg } ?: 0.0 })
+        com.example.flock.domain.FeedNeed.plan(day, if (live <= 0) 0.0 else eatersOn(day) ?: live.toDouble(), days, feedPast)
     }
-    /** v93: today's pour — the feed decision; the age's span (Ross × 0.85–1.6) stays the outer bound */
-    val needBags: Double by lazy {
-        if (live <= 0) 0.0 else (feedPlan.pourKg / bagKg).coerceIn(ageFeedMinBags, max(ageFeedMinBags, ageFeedMaxBags))
-    }
+    val needBags: Double by lazy { feedPlan.needKg / bagKg }
     /** v93: feed poured to date against what birds eat to reach today's weight (1.00 = as the breeds) */
     val feedForWeight: Double? by lazy {
         // v95: up to the last day whose feed is entered, at that day's weight (a day not entered yet is not a day without feed)
@@ -797,6 +762,8 @@ class OutputData(
     }
     /** v78: a young flock whose bags are too few to run the lines as often as the age needs: fed by hand (v82: the plan's pick) */
     val manualFeeding: Boolean get() = floorPlan == null && chosen.manual
+    /** v106: the feeder lines don't do with this option (the chips name its pans in red; before, "71 a pan" stood beside "356 pans") */
+    fun notGood(o: FeedOption): Boolean = autoWhyNot(o) != null
     /** v82: why an auto option is not safe: the walk even with every pan on, or the bags too few for the pans the birds need */
     fun autoWhyNot(o: FeedOption): String? = if (o.safe) null
         else if (o.manual) (if (com.example.flock.domain.PanSpace.crowded(o.pattern.birdsPerPan, bw)) Fmt.i(o.pattern.birdsPerPan.roundToInt()) + " a pan" else null)
@@ -867,16 +834,11 @@ class OutputData(
      * the tubes and stays in them, uneaten — in whole bags.
      */
     val autoPourBags: Double get() = if (dayBags <= 0) 0.0 else dayBags + tubeBagsAll
-    /**
-     * v75: what birds of this age can eat, a bird a day (g): the breed's feed for the age × the age's span × the weather.
-     * Week 1 is never cut (chicks eat to appetite; trays and paper waste some): 1.0–1.6 ×; days 8–21 0.85–1.25 ×; then
-     * 0.85–1.20 × (the company's chart runs up to about 1.2 × the breed). The bags to use stay inside it.
-     */
-    val ageFeedSpan: Pair<Double, Double> get() = when { day <= 7 -> 1.0 to 1.6; day <= 21 -> 0.85 to 1.25; else -> 0.85 to 1.20 }
-    val ageFeedMinG: Double get() = idealPerBird * ageFeedSpan.first   // v97: the weather no longer moves the limits
-    val ageFeedMaxG: Double get() = idealPerBird * ageFeedSpan.second
-    val ageFeedMinBags: Double get() = ageFeedMinG * live / 1000.0 / bagKg
-    val ageFeedMaxBags: Double get() = ageFeedMaxG * live / 1000.0 / bagKg
+    /** v106: the least and the most birds of the flock's weight take (g a bird, bags): the breeds' curves at that weight, 15 % either side. Before: of its age. */
+    val feedMinG: Double get() = feedPlan.minG
+    val feedMaxG: Double get() = feedPlan.maxG
+    val feedMinBags: Double get() = feedMinG * live / 1000.0 / bagKg
+    val feedMaxBags: Double get() = feedMaxG * live / 1000.0 / bagKg
     val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
     val bagsPerLinePerFeeding: Double = dayBags / max(1, feedings) / feederLines
     /** The rounding up to whole bags. */
@@ -954,9 +916,9 @@ class OutputData(
         val t = if (lastGap > 0) clampFirst(feeds.first(), feeds.first() - lastGap) else feeds.first()
         return t to max(0.0, lastGap - (feeds.first() - t))
     }
-    /** v102: the hour the farm gives the first feeding: the middle one of the last three days' loadings */
+    /** v102: the hour the farm gives the first feeding: the middle one of the last week's loadings (v106; three days before) */
     val usualFirstH: Double by lazy {
-        (day - 3 until day).mapNotNull { byDay[it] }.mapNotNull { com.example.flock.domain.FeedDecision.Check.minutes(it.feedLoadedAt) }.sorted()
+        (day - 7 until day).mapNotNull { byDay[it] }.mapNotNull { com.example.flock.domain.FeedDecision.Check.minutes(it.feedLoadedAt) }.sorted()
             .let { if (it.isEmpty()) com.example.flock.domain.DaySchedule.FIRST_FEED_H else it[it.size / 2] / 60.0 }
     }
     /** the hour the day's eating is counted from: a quarter before the first feeding (lights never off), as the plan's lights on */
@@ -973,15 +935,18 @@ class OutputData(
             later = poured.drop(1).map { (h, b) -> h to b?.let { if (dayBags > 0) it / dayBags else null } }, ownToday = feedChoice.atDay == day, over = houseOver))
     /** v102: the house's target: the controller's when it is read, else the programme's */
     fun targetAt(h: Int): Double = houseDay?.getOrNull(h)?.targetC ?: e.tempIdeal
+    /** v106: the house the feeding times rest on: the last 3 days at that hour, nothing of today, so the times do not move with each reading or forecast */
+    private fun usualFelt(h: Int): Double? = houseDay?.getOrNull(h)?.let { com.example.flock.domain.FeedDecision.feltC(it.usualC ?: it.houseC, it.usualRh ?: it.rh) }
+    private fun usualTarget(h: Int): Double = houseDay?.getOrNull(h)?.usualTargetC ?: targetAt(h)
     /** the house at an hour as the birds feel it (measured or expected; null: no readings) */
     fun houseFelt(h: Int): Double? = houseDay?.getOrNull(h)?.let { com.example.flock.domain.FeedDecision.feltC(it.houseC, it.rh) }
-    val houseOver: List<Double>? by lazy { if (houseDay == null) null else (0..23).map { h -> max(0.0, (houseFelt(h) ?: 0.0) - targetAt(h)) } }
+    val houseOver: List<Double>? by lazy { if (houseDay == null) null else (0..23).map { h -> max(0.0, (usualFelt(h) ?: 0.0) - usualTarget(h)) } }
     /** the hours the house is at its target (± the programme's band): the good hours to feed in */
     val sweetHours: Set<Int> by lazy { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
-        (0..23).filter { h -> houseFelt(h)?.let { abs(it - targetAt(h)) <= band } == true }.toSet() - hotHours }
+        (0..23).filter { h -> usualFelt(h)?.let { abs(it - usualTarget(h)) <= band } == true }.toSet() - hotHours }
     /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
     val hotHours: Set<Int> by lazy { com.example.flock.domain.HouseDay.hotHours(day, bw,
-        houseDay?.map { Triple(it.hour, it.houseC, it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
+        houseDay?.map { Triple(it.hour, it.usualC ?: it.houseC, it.usualRh ?: it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
     val correction = com.example.flock.domain.FeedCorrection.advise(day, if (e.sampleEntered) bw else null, bwCom, e.fcr, fcrCom)
     val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else dayBags * (1 + correction.pct / 100)
 
@@ -1296,8 +1261,8 @@ class OutputData(
         } catch (ex: Exception) { null }
     }
     val weighedDay: Int? = lastWeighing?.dayNumber
-    /** What the flock is expected to eat today (kg): the plan × its own appetite once that is known. */
-    val likelyEatKg: Double = if (intake.learning) giveKg else intake.mean
+    /** What the flock is expected to eat today (kg): v106: the feed plan's need, the one number (before, a second forecast of its own). */
+    val likelyEatKg: Double get() = feedPlan.needKg
     /** Deaths to expect today from the flock's own recent days (× the weather's effect when the switch is on). */
     val expectedDeaths: Double get() = (proj[day]?.deaths ?: (comDailyPct * (live + mortToday) / 100.0)) * envMortF
 
@@ -1354,7 +1319,7 @@ class OutputData(
         val rows2 = com.example.flock.data.FlockCalc.compute(f, farm, com.example.flock.data.ConfigEntity(),
             sortedRows.map { if (it.dayNumber == day) bare else it }, kgMap)
         val e2 = rows2.firstOrNull { it.dayNumber == day } ?: return@lazy null
-        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice, houseHeatC, houseDay).warm()
+        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice, houseHeatC, houseDay, feedPast).warm()
     }
 
     /**

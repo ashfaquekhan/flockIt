@@ -91,9 +91,6 @@ class V96Test {
         val a = Check.of("07:00", "12:30"); val b = Check.of("07:00", "11:30")
         assertEquals(listOf(Kind.LOWER, Kind.EXACT), listOf(13, 14).map { FeedDecision.kindOf(a, 3, it) })
         assertEquals(listOf(Kind.LOWER, Kind.LOWER), listOf(13, 14).map { FeedDecision.kindOf(b, 3, it) })
-        val A0 = FeedDecision.Appetite(0.0, 0.0025, 3)
-        // yesterday's check counts by yesterday's age
-        assertEquals(listOf(0.05, 0.0), listOf(14, 15).map { FeedDecision.plan(it, 15000.0, 560.0, A0, null, null, listOf(a), 3, 60.0).raise })
     }
 
     @Config(qualifiers = "w360dp-h1500dp-xhdpi") @Test fun theSliderMovesTheBagsAndThePans() {

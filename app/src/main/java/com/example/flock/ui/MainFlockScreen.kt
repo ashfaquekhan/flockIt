@@ -94,6 +94,7 @@ fun MainFlockScreen(
     val pastSensors by viewModel.pastSensors.collectAsState()
     val dayClimate by viewModel.dayClimate.collectAsState()
     val crowdCap by viewModel.crowdCap.collectAsState()
+    val feedPast by viewModel.feedPast.collectAsState()
     val latestSensor by viewModel.latestSensor.collectAsState()
     // v69: once a farm has controller readings, the farm watch (alarms) runs, also with the app closed
     val hasSensor = latestSensor != null
@@ -288,6 +289,7 @@ fun MainFlockScreen(
                     flockEvents = flockEvents,
                     sensors = daySensors,
                     houseDay = houseDay,
+                    feedPast = feedPast,
                     dayClimate = dayClimate,
                     crowdCap = crowdCap,
                     syncStatus = syncStatus,
@@ -318,7 +320,7 @@ fun MainFlockScreen(
                     // the day clock sits under the tasks
                     footer = {
                         com.example.flock.ui.screens.DayClockSection(activeFlock, farm, currentDayEntry, dailyRows, feedTypes, weather, hourly,
-                            isTodayShown, weatherOn, houseDay)
+                            isTodayShown, weatherOn, houseDay, feedPast ?: emptyList())
                     }
                 )
             }

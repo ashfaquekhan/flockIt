@@ -41,8 +41,7 @@ class V75Test {
         for (n in listOf(3, 10, 30)) {
             val rows = KgfFlock.computed(n)
             val d = OutputData(KgfFlock.flock, KgfFlock.farm, rows.last(), rows, KgfFlock.feedTypes, null, emptyList(), false, false)
-            assertTrue("day $n: ${d.needBags} in ${d.ageFeedMinBags}–${d.ageFeedMaxBags}", d.needBags >= d.ageFeedMinBags - 1e-9 && d.needBags <= d.ageFeedMaxBags + 1e-9)
-            if (n <= 7) assertEquals(1.0, d.ageFeedSpan.first, 0.0)     // week 1 is never cut below the breed
+            assertTrue("day $n: ${d.needBags} in ${d.feedMinBags}–${d.feedMaxBags}", d.needBags >= d.feedMinBags - 1e-9 && d.needBags <= d.feedMaxBags + 1e-9)
         }
     }
 }

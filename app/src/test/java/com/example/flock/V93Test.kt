@@ -59,62 +59,13 @@ class V93Test {
         assertEquals("06:15", back!!.feedLoadedAt); assertEquals("none", back.pansEmptyAt); assertEquals(4200.0, back.waterMeterL!!, 0.0)
     }
 
-    private fun day(n: Int, kgPerBird: Double, w: Double, c: Check?) = FeedDecision.Day(n, kgPerBird * 10000, 10000.0, w, c)
-
-    @Test fun appetiteLearnsOnlyFromChecks() {
-        // bags poured 25 % above the reference, but no check: nothing learned
-        val ref = FeedReference.at(300.0).midG / 1000
-        val noCheck = FeedDecision.appetite(listOf(day(8, ref * 1.25, 300.0, null), day(9, ref * 1.25, 300.0, null)), 3)
-        assertEquals(0.0, noCheck.a, 0.0); assertEquals(0, noCheck.used)
-        // pans still full by the next feeding: the birds ate less than poured → appetite goes down only
-        val full = FeedDecision.appetite(listOf(day(8, ref * 1.25, 300.0, Check.of("07:00", "none"))), 3)
-        assertEquals(0.0, full.a, 0.0)   // 1.25 is above the prior: an upper bound above says nothing
-        val fullLow = FeedDecision.appetite(listOf(day(8, ref * 0.9, 300.0, Check.of("07:00", "none"))), 3)
-        assertTrue(fullLow.a < 0)
-        // eaten on time: an exact reading pulls toward it
-        val exact = FeedDecision.appetite(listOf(day(8, ref * 1.08, 300.0, Check.of("07:00", "14:00"))), 3)
-        assertTrue(exact.a > 0 && exact.a < kotlin.math.ln(1.08))
-        // a wild entry (ten times) is left out
-        val wild = FeedDecision.appetite(listOf(day(8, ref * 10, 300.0, Check.of("07:00", "14:00"))), 3)
-        assertEquals(0, wild.used)
-    }
-
-    private val A0 = FeedDecision.Appetite(0.0, 0.0025, 3)
-
-    @Test fun planHoldsCutsAndRaises() {
-        val ful = Check.of("07:00", "none"); val early = Check.of("07:00", "08:30"); val ok = Check.of("07:00", "14:00")
-        val birds = 15000.0; val w = 300.0
-        val need = birds * FeedReference.at(w).midG / 1000
-        // poured 30 % more yesterday, no evidence: hold flat
-        val hold = FeedDecision.plan(9, birds, w, A0, null, need * 1.3, listOf(ok, ok, ok), 3, 60.0)
-        assertEquals("hold", hold.limit); assertEquals(need * 1.3, hold.pourKg, 1e-6)
-        // three days still full: cut, 5 % at most
-        val cut = FeedDecision.plan(9, birds, w, A0, null, need * 1.3, listOf(ful, ful, ful), 3, 60.0)
-        assertEquals("cut", cut.limit); assertEquals(need * 1.3 * 0.95, cut.pourKg, 1e-6)
-        // pans empty 4.5 h early (3 feedings): +10 %, warning, the 15 % rise cap does not apply
-        val alarm = FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, early), 3, 60.0)
-        assertTrue(alarm.alarm); assertEquals(0.10, alarm.raise, 0.0); assertNull(alarm.limit)
-        // rise capped at 15 % without the alarm
-        val rise = FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, ok), 3, 60.0)
-        assertEquals("rise", rise.limit); assertEquals(need * 0.5 * 1.15, rise.pourKg, 1e-6)
-        // v95: yesterday under the need: today it rises to the need (feed given in past days never holds it)
-        val up = FeedDecision.plan(9, birds, w, A0, null, need * 0.95, listOf(ok, ok, ok), 3, 60.0)
-        assertNull(up.limit); assertTrue(up.pourKg >= need && up.pourKg <= need * 1.05 + 1e-6)
-        // whole bags with the carry
-        assertEquals(Math.round(rise.pourKg / 60.0 + 0.4).toInt(), FeedDecision.plan(9, birds, w, A0, null, need * 0.5, listOf(ok, ok, ok), 3, 60.0, carryBags = 0.4).bags)
-    }
-
     @Test fun heatOnlyFromDay21() {
         val r = listOf(Triple(0L, 30.0, 60.0), Triple(1800L, 30.0, 60.0), Triple(3600L, 30.0, 60.0), Triple(5400L, 30.0, 60.0))
         val ex = FeedDecision.heatExcessC(r) { 26.0 }!!
         assertEquals(4.0, ex, 1e-9)
-        val young = FeedDecision.plan(14, 10000.0, 500.0, A0, ex, null, emptyList(), 3, 60.0)
-        assertEquals(1.0, young.heatF, 0.0)
-        val old = FeedDecision.plan(25, 10000.0, 1400.0, A0, ex, null, emptyList(), 3, 60.0)
         assertEquals(1 - 0.014 * 4, FeedDecision.heatFactor(25, ex), 1e-9); assertEquals(1.0, FeedDecision.heatFactor(20, ex), 0.0)
-        // v97: not confirmed on the farm: the bags stay on the weight and the curves, however hot
-        assertFalse(FeedDecision.HEAT_CONFIRMED); assertEquals(1.0, old.heatF, 0.0)
-        assertEquals(FeedDecision.plan(25, 10000.0, 1400.0, A0, null, null, emptyList(), 3, 60.0).pourKg, old.pourKg, 1e-9)
+        // v97: not confirmed on the farm: the bags stay on the weight and the curves, however hot (v106: the feed model does not take it at all)
+        assertFalse(FeedDecision.HEAT_CONFIRMED)
     }
 
     @Test fun feedForWeightAndWater() {

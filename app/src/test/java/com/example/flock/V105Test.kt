@@ -9,8 +9,6 @@ import com.example.flock.domain.FeedDecision
 import com.example.flock.ui.screens.FeedChoice
 import com.example.flock.ui.screens.OutputData
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,23 +34,19 @@ class V105Test {
     private fun gap(d: OutputData) = FeedDecision.gapH(d.checkOf(d.byDay[12]), d.checkFeedings, 12)!!
 
     @Test fun theHoursEmptyEndAtTheRealSecondFeeding() {
-        // 12 Dec: loaded 08:30, empty 15:50, fed again 18:30 = 2 h 40 m empty: 5 % more, not the 10 % of over 4 h (12 h apart: 4 h 40 m)
+        // 12 Dec: loaded 08:30, empty 15:50, fed again 18:30 = 2 h 40 m empty (12 h apart: 4 h 40 m)
         val d = day13("08:30=8;18:30=8")
         assertEquals(18.5 - (15 + 50 / 60.0), gap(d), 1e-9)
-        assertEquals(0.05, d.feedPlan.raise, 0.0); assertTrue(!d.feedPlan.alarm)
-        // fed again at once: no raise; not entered: the plan's 12 h, or the farm's own time
-        assertEquals(0.0, day13("08:30=8;16:30=8").feedPlan.raise, 0.0)
+        // not entered: the plan's 12 h, or the farm's own time
         assertEquals(12 - 7 - 20 / 60.0, gap(day13("08:30=8")), 1e-9)
         assertEquals(17.0 - (15 + 50 / 60.0), gap(day13("08:30=8", c = FeedChoice(times = 2, at = listOf(8.5, 17.0)))), 1e-9)
     }
 
     @Test fun yesterdaysPourIsWhatWasLoaded() {
-        // 8 + 8 loaded: the rise (15 % a day at most) counts from 16 bags, the same before and after the morning's entry
+        // 8 + 8 loaded: the day's bags are the same before and after the morning's entry of them
         val d = day13("08:30=8;18:30=8"); val e = day13("08:30=8;18:30=8", 16.0)
-        assertEquals(16.0 * 60, d.lastPourKg!!, 1e-9); assertEquals(d.lastPourKg!!, e.lastPourKg!!, 1e-9)
-        assertEquals(16 * 1.15, d.needBags, 0.01); assertEquals(d.needBags, e.needBags, 0.01)
-        // only one of the two loaded: not the day's bags, the day before's count
-        assertEquals(14.0 * 60, day13("08:30=8").lastPourKg!!, 1e-9)
-        assertNull(day13("").feedPlan.raise.takeIf { it > 0.10 })
+        assertEquals(d.needBags, e.needBags, 1e-9)
+        // only one of the two loaded: not the day's bags, the day is left out until its entry
+        assertEquals(day13("").feedPlan.factor.now!!.ratio, day13("08:30=8").feedPlan.factor.now!!.ratio, 1e-9)
     }
 }

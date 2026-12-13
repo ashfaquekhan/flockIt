@@ -90,7 +90,7 @@ class FeedPlanTest {
         for (need in listOf(9.2, 12.0, 15.01, 18.28, 23.7, 31.5, 44.0)) {
             val d = plan(15, need, 600.0, 15200, shed)
             assertEquals(need, d.dayBags, 1e-9)
-            assertTrue(d.needBags >= d.ageFeedMinBags - 1e-9 && d.needBags <= d.ageFeedMaxBags + 1e-9)
+            assertTrue(d.needBags >= d.feedMinBags - 1e-9 && d.needBags <= d.feedMaxBags + 1e-9)
             d.feedOptions.forEach { o ->
                 assertEquals(d.dayBags, o.bagsPerFeeding * o.feedings, 1e-9)
                 if (o.safe) assertTrue("series filled to the end of the line", o.pattern.openPerLine <= o.canFill * 1.03 + 1e-9)

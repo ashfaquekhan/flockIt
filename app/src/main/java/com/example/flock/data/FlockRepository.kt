@@ -411,6 +411,14 @@ class FlockRepository(
     /** Every flock of a farm, closed ones too (v74: the farm's own crowding cap is learned from them). */
     suspend fun allFlocks(spreadsheetId: String): List<FlockEntity> = withContext(Dispatchers.IO) { flockDao.getAllFlocksList(spreadsheetId) }
 
+    /** v106: the batches of the farm that started before [flock], as the feed model reads them */
+    suspend fun feedPast(spreadsheetId: String, flock: FlockEntity): List<com.example.flock.domain.FeedNeed.Past> = withContext(Dispatchers.IO) {
+        val farm = farmDao.getFarm(spreadsheetId) ?: return@withContext emptyList()
+        val kgOf = feedTypeDao.getFeedTypes(spreadsheetId).associate { it.code to it.bagKg }
+        flockDao.getAllFlocksList(spreadsheetId).filter { it.flockId != flock.flockId && !it.deleted && it.startDate < flock.startDate }
+            .map { f -> FlockCalc.feedPast(f, farm, dailyDataDao.getDailyDataList(spreadsheetId, f.flockId), kgOf) }.filter { it.days.isNotEmpty() }
+    }
+
     suspend fun dayRows(spreadsheetId: String, flockId: String): List<DailyDataEntity> =
         withContext(Dispatchers.IO) { dailyDataDao.getDailyDataList(spreadsheetId, flockId) }
 

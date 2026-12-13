@@ -146,6 +146,8 @@ fun OutputScreen(
     sensors: List<com.example.flock.data.SensorReadingEntity> = emptyList(),
     /** v98: the house through the day, measured and expected */
     houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null,
+    /** v106: the farm's earlier batches for the feed (null: still being read, the page waits for them) */
+    feedPast: List<com.example.flock.domain.FeedNeed.Past>? = emptyList(),
     latestSensor: com.example.flock.data.SensorReadingEntity? = null,
     /** v73: each day's house and outside air from the controller, by flock day (the flock book's highs) */
     dayClimate: Map<Int, com.example.flock.data.DayClimate> = emptyMap(),
@@ -189,11 +191,12 @@ fun OutputScreen(
         com.example.flock.domain.FeedDecision.heatExcessC(readingsOfBatch(sensors, flock?.flockId).first
             .mapNotNull { r -> r.avgTemp?.let { t -> Triple(r.epoch, t, r.humidity) } }) { ep -> sensors.firstOrNull { it.epoch == ep }?.targetTemp }
     }
-    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay) {
+    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, feedPast) {
+        val past = feedPast ?: return@produceState
         // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
         if (value != null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
-            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay).warm()
+            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, past).warm()
         }
     }
     val wantDay = entry.dayNumber
@@ -406,13 +409,14 @@ fun OutputScreen(
 fun DayClockSection(
     flock: FlockEntity?, farm: FarmEntity, entry: DailyDataEntity?, dailyRows: List<DailyDataEntity>, feedTypes: List<FeedTypeEntity>,
     weather: WeatherResult?, hourly: List<HourPoint>, isToday: Boolean, weatherOn: Boolean,
-    houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null
+    houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null,
+    feedPast: List<com.example.flock.domain.FeedNeed.Past> = emptyList()
 ) {
     if (entry == null) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val choice = remember(flock) { com.example.flock.network.ViewPrefs.feedChoice(ctx, flock?.flockId ?: "none") }
-    val d = remember(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice, houseDay) {
-        OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice, houseDay = houseDay)
+    val d = remember(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice, houseDay, feedPast) {
+        OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, choice, houseDay = houseDay, feedPast = feedPast)
     }
     val opt = d.chosen
     OutputCard(title = "Day clock", info = "clock") {

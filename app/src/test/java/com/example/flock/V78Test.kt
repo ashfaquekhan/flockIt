@@ -58,7 +58,7 @@ class V78Test {
 
     @Test fun theBagsSitInsideTheAgesRange() {
         for (n in listOf(2, 8, 15, 25)) { val d = at(n)
-            assertTrue("day $n", d.dayBags >= d.ageFeedMinBags - 1e-9 && d.dayBags <= d.ageFeedMaxBags + 1e-9)
+            assertTrue("day $n", d.dayBags >= d.feedMinBags - 1e-9 && d.dayBags <= d.feedMaxBags + 1e-9)
             assertTrue(d.comBags == null || d.comBags!! > 0)
         }
     }

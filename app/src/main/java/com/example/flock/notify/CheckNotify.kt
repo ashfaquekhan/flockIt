@@ -20,7 +20,10 @@ object CheckNotify {
         val rows = db.dailyDataDao().getDailyDataList(sid, f.flockId).sortedBy { it.dayNumber }
         val today = java.time.LocalDate.now().toString()
         val row = (day?.let { d -> rows.firstOrNull { it.dayNumber == d } }) ?: rows.filter { it.date <= today }.maxByOrNull { it.dayNumber } ?: return null
-        return OutputData(f, farm, row, rows, db.feedTypeDao().getFeedTypes(sid), null, emptyList(), true)
+        val types = db.feedTypeDao().getFeedTypes(sid)
+        val past = flocks.filter { it.flockId != f.flockId && it.startDate < f.startDate }.map { p ->
+            com.example.flock.data.FlockCalc.feedPast(p, farm, db.dailyDataDao().getDailyDataList(sid, p.flockId), types.associate { it.code to it.bagKg }) }
+        return OutputData(f, farm, row, rows, types, null, emptyList(), true, feedPast = past.filter { it.days.isNotEmpty() })
     }
 
     /** the lines a notification carries: the checks due at [w] and, by age, those not done */

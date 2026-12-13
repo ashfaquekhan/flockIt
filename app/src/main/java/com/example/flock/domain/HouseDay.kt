@@ -9,7 +9,9 @@ package com.example.flock.domain
  */
 object HouseDay {
     data class Reading(val epoch: Long, val houseC: Double, val rh: Double?, val outC: Double?, /** v102: the controller's target */ val targetC: Double? = null)
-    data class Hour(val hour: Int, val houseC: Double, val rh: Double, val outC: Double?, val measured: Boolean, val targetC: Double? = null)
+    data class Hour(val hour: Int, val houseC: Double, val rh: Double, val outC: Double?, val measured: Boolean, val targetC: Double? = null,
+        /** v106: the last 3 days' house, humidity and target at this hour, nothing of today in it: the feeding times rest on it, so they stay put through the day */
+        val usualC: Double? = null, val usualRh: Double? = null, val usualTargetC: Double? = null)
     const val DAYS_BACK = 3
     private const val LIVE_H = 3
     private const val FADE_H = 6.0
@@ -43,11 +45,15 @@ object HouseDay {
         val target = readings.filter { it.targetC != null }
         fun targetAt(h: Int): Double? = target.filter { r -> java.time.Instant.ofEpochSecond(r.epoch).atZone(zone).let { it.toLocalDate() == date && it.hour == h } }
             .takeIf { it.isNotEmpty() }?.map { it.targetC!! }?.average() ?: target.maxByOrNull { it.epoch }?.targetC
+        val start = date.atStartOfDay(zone).toEpochSecond()
+        val usualTarget = target.filter { it.epoch < start }.maxByOrNull { it.epoch }?.targetC
+        fun usual(x: Hour) = past.filterKeys { it.second == x.hour }.values.let { p -> x.copy(usualC = p.takeIf { it.isNotEmpty() }?.map { it.houseC }?.average(),
+            usualRh = p.mapNotNull { it.rh }.takeIf { it.isNotEmpty() }?.average(), usualTargetC = usualTarget) }
         return (0 until 24).map { h ->
             val tg = targetAt(h)
-            today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true, tg) }
+            (today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true, tg) }
                 ?: expected(h)?.copy(targetC = tg)?.let { x -> if (last != null && h > last) x.copy(houseC = x.houseC + off * (1 - (h - last) / FADE_H).coerceAtLeast(0.0)) else x }
-                ?: return null
+                ?: return null).let { usual(it) }
         }
     }
 

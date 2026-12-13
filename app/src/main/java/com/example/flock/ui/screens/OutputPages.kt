@@ -103,7 +103,7 @@ class PLine(
 object Unconfirmed {
     val NAMES = setOf(
         "Walk to feed",          // the walk limits by age (O138)
-        "Appetite",              // v93: the check's 2 h / 4 h, +5 / +10 %, 3 days, 5 % are engineering choices (O153)
+        "Farm factor",              // v93: the check's 2 h / 4 h, +5 / +10 %, 3 days, 5 % are engineering choices (O153)
         "Pans",                  // v95: the limit is the breeders'; the least feed a hand pour gives a pan is not published (O139)
         "Feed for the heat",     // the feed effect of the house air is a model
         "Air inlet",             // inlet speed from the pressure with a set discharge coefficient
@@ -176,7 +176,7 @@ fun SectionCard(icon: GIcon, title: String, info: String?, modifier: Modifier = 
 /** A row of choices, the chosen one white, and a small word under each when given. */
 @Composable
 fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (String) -> Unit, tagPrefix: String, subs: Map<String, String> = emptyMap(),
-              icons: Map<String, GIcon> = emptyMap()) {
+              icons: Map<String, GIcon> = emptyMap(), /** v106: the chips whose small text is red */ bad: Set<String> = emptySet()) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (key, label) ->
             val on = key == current
@@ -187,7 +187,7 @@ fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (Strin
                     icons[key]?.let { GameIcon(it, 18.dp); Spacer(Modifier.width(4.dp)) }
                     Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false)
                 }
-                subs[key]?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false) }
+                subs[key]?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (key in bad) (if (on) Color(0xFFC62828) else kindColor(MX)) else if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -354,12 +354,12 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     val e2 = d.e.copy(penStartFt = fromFt, broodingLength = if (toFt >= L - 0.5) 0.0 else toFt,
         penSideStartFt = sideFromFt, penSideEndFt = if (sideToFt >= W - 0.5) 0.0 else sideToFt,
         occupiedFt2 = (toFt - fromFt).coerceAtLeast(10.0) * (sideToFt - sideFromFt).coerceAtLeast(4.0))
-    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC, d.houseDay)
+    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC, d.houseDay, d.feedPast)
 }
 
 /** v96: the day with [bags] given instead of the plan's: the feedings, the lines and the pans for them. */
 fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.farm, d.e, d.rows, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn,
-    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC, d.houseDay)
+    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC, d.houseDay, d.feedPast)
 
 /**
  * Feed and floor: the first and last barricade (set here, from this day on), how many feedings, the whole house with
@@ -428,15 +428,13 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         add(PLine("Walk to feed", v(U.ft(walk), 1, PR), "ft", rangeTrend(walk, null, lim.maxM),
             refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(walk), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
             tag = "line_walk_feed", extra = { WalkFeedDrawing(d, pat) }))
-        // v93: the need at the flock's weight (Ross and Cobb), the flock's own appetite from the checked days, feed for weight, water
+        // v106: the need at the flock's weight (Ross and Cobb) and the farm's factor with what it comes from; feed for weight, water
         val fp = d.feedPlan
-        add(PLine("Need per bird", v(fp.needPerBirdG, 1, PR), "g", null, refs = listOf("Ross " + Fmt.n(fp.ref.rossG, 1) to kindColor(I),
-            "Cobb " + Fmt.n(fp.ref.cobbG, 1) to kindColor(I)), sub = Fmt.i(d.weightNextG.roundToInt()) + " g by tonight", subKind = PR, tag = "line_need"))
-        add(PLine("Appetite", vt("×" + Fmt.n(fp.appetite.k, 2), if (fp.appetite.used > 0) P else PR), "", null,
-            refs = listOf("${fp.appetite.used} checked days" to kindColor(PR)) + fp.recentChecks.mapIndexed { i, k ->
-                (when (k) { com.example.flock.domain.FeedDecision.Kind.UPPER -> "full"; com.example.flock.domain.FeedDecision.Kind.LOWER -> "empty early"
-                    com.example.flock.domain.FeedDecision.Kind.EXACT -> "on time"; null -> "—" }) to (if (k == com.example.flock.domain.FeedDecision.Kind.LOWER)
-                    kindColor(MX) else kindColor(PR)) }, tag = "line_appetite"))
+        add(PLine("Need per bird", v(fp.perBirdG, 1, PR), "g", null, refs = listOf("Ross " + Fmt.n(fp.ref.rossG, 1) to kindColor(I),
+            "Cobb " + Fmt.n(fp.ref.cobbG, 1) to kindColor(I)), sub = Fmt.i(fp.weight.g.roundToInt()) + " g this morning", subKind = PR, tag = "line_need"))
+        add(PLine("Farm factor", vt("×" + Fmt.n(fp.factor.k, 2), PR), "", null,
+            refs = listOfNotNull("curves 1.00" to kindColor(I), fp.factor.past?.let { "past " + Fmt.n(it.ratio, 2) to kindColor(P) },
+                fp.factor.now?.let { "7 days " + Fmt.n(it.ratio, 2) to kindColor(P) }), tag = "line_appetite"))
         d.feedForWeight?.let { r ->
             val col = when { r <= 1.05 -> Color(0xFF66BB6A); r <= 1.10 -> Color(0xFFFFB74D); else -> Color(0xFFEF5350) }
             add(PLine("Feed for weight", vt("×" + Fmt.n(r, 2), P), "", null, refs = listOf((when { r <= 1.05 -> "ok"; r <= 1.10 -> "check pans"; else -> "waste?" }) to col,
@@ -469,11 +467,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
         // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
-        val fp = d.feedPlan; val picked = d.bagsPicked != null
+        val picked = d.bagsPicked != null
         ParamLine(PLine("Bags to use", v(d.dayBags, 1, if (picked) P else PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
-            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird" +
-                (if (picked) "" else (when (fp.limit) { "hold" -> " · held"; "cut" -> " · −5 %"; "rise" -> " · +15 % max"; else -> "" }) +
-                    (if (fp.raise > 0) " · +" + Math.round(fp.raise * 100) + " % pans empty" else "")),
+            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird",
             subKind = if (picked) P else PR, tag = "feed_conclusion"))
         if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
@@ -490,8 +486,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         }
         val times = d.feedOptions.withIndex().filter { it.value.manual == o.manual }
         PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
-            "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") +
-                (d.autoWhyNot(opt) ?: ((if (opt.manual) "max " else "") + opt.pansOn(d.feederLines) + " pans"))) })
+            "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") + opt.pansOn(d.feederLines) + " pans") },
+            bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
         if (onEven != null) PickChips(listOf("spread" to "Spread", "even" to "Even"), if (d.feedChoice.even) "even" else "spread",
             { onEven(it == "even") }, "pans_style")
         // v95: the lines can't feed these birds without crowding the pans — by hand
@@ -1062,7 +1058,8 @@ data class BagMark(val name: String, val bags: Double, val color: Color, val pla
 fun bagMarksOf(d: OutputData): List<BagMark> {
     val mid = listOfNotNull(BagMark("ideal", d.idealBags, kindColor(I)), d.comBags?.let { BagMark("com", it, kindColor(C)) },
         BagMark("predicted", d.needBags, kindColor(PR), plan = true)).filter { it.bags > 0 }.sortedBy { it.bags }
-    return listOf(BagMark("min", d.ageFeedMinBags, kindColor(MN))) + mid + BagMark("max", d.ageFeedMaxBags, kindColor(MX))
+    // v106: in the order of their bags: the company's chart may lie past the most birds of this weight take
+    return (mid + BagMark("min", d.feedMinBags, kindColor(MN)) + BagMark("max", d.feedMaxBags, kindColor(MX))).sortedBy { it.bags }
 }
 
 /**

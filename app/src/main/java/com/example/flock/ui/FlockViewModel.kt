@@ -156,6 +156,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     private val _dayClimate = MutableStateFlow<Map<Int, com.example.flock.data.DayClimate>>(emptyMap())
     val dayClimate: StateFlow<Map<Int, com.example.flock.data.DayClimate>> = _dayClimate.asStateFlow()
     /** v74: the farm's own crowding cap (kg/m²), learned from its earlier flocks; null until one shows it */
+    /** v106: the feed of the farm's batches before this one (null: still being read) */
+    private val _feedPast = MutableStateFlow<List<com.example.flock.domain.FeedNeed.Past>?>(null)
+    val feedPast: StateFlow<List<com.example.flock.domain.FeedNeed.Past>?> = _feedPast.asStateFlow()
     private val _crowdCap = MutableStateFlow<Double?>(null)
     val crowdCap: StateFlow<Double?> = _crowdCap.asStateFlow()
 
@@ -450,6 +453,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
 
             // the event log
             launch { repository.eventsFlow(spreadsheetId, flockId).collect { _flockEvents.value = it } }
+            // v106: what the farm's earlier batches ate at each weight
+            _feedPast.value = null
+            launch(kotlinx.coroutines.Dispatchers.IO) { _feedPast.value = runCatching { repository.feedPast(spreadsheetId, flock) }.getOrDefault(emptyList()) }
             // v74: the density at which deaths doubled in this farm's earlier flocks (the lowest of them)
             launch(kotlinx.coroutines.Dispatchers.IO) {
                 val farm = runCatching { repository.getFarm(spreadsheetId) }.getOrNull() ?: _farm.value
