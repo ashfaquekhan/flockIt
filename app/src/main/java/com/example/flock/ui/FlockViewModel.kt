@@ -81,6 +81,10 @@ data class DailyInputs(
     val entered: Set<String> = emptySet(),
     /** when what was entered happened (epoch ms) — the weighing, the lifting; null = now */
     val at: Long? = null,
+    /** v119: when the birds were weighed (epoch ms), its own time; null: [at] */
+    val weighAt: Long? = null,
+    /** v119: the weights saved on their own: the day's other entries stay as saved */
+    val weightsOnly: Boolean = false,
     /** the front barricade, ft from the front wall (null: unchanged; 0: none) */
     val penStartFt: Double? = null
 )
@@ -659,8 +663,14 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                 dayNumber = day,
                 userEmail = userEmail,
                 entered = inputs.entered,
-                at = inputs.at
+                at = inputs.at,
+                weighAt = inputs.weighAt
             ) { existing ->
+                // v119: the weights on their own, at their own time; nothing else of the day is touched
+                if (inputs.weightsOnly) return@saveDayEntry existing.copy(
+                    w1 = inputs.w1, n1 = inputs.n1, w2 = inputs.w2, n2 = inputs.n2, w3 = inputs.w3, n3 = inputs.n3,
+                    w4 = inputs.w4, n4 = inputs.n4, w5 = inputs.w5, n5 = inputs.n5,
+                    indivWeights = inputs.indivWeights, moreSamples = inputs.moreSamples, locCount = inputs.locCount)
                 // nothing locks (v47): every value is as on the page; feed used not touched keeps what is there
                 val keepW = false
                 val keepF = "F" !in inputs.entered
@@ -711,8 +721,9 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             result.onSuccess {
-                EntryDrafts.clear(getApplication(), EntryDrafts.key(sid, flock.flockId, day))
-                _userMessage.value = "Saved Day $day"
+                // v119: saving the weights alone keeps what is typed in the rest of the page
+                if (!inputs.weightsOnly) EntryDrafts.clear(getApplication(), EntryDrafts.key(sid, flock.flockId, day))
+                _userMessage.value = if (inputs.weightsOnly) "Weights saved · day $day" else "Saved Day $day"
                 // v86: the checks after the entry (weight, mortality, feed, what is due by age today)
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.example.flock.notify.CheckNotify.afterEntry(getApplication(), sid, flock.flockId, day) } }
                 onSuccess()

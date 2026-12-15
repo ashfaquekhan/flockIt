@@ -244,9 +244,10 @@ fun EntriesScreen(
         // the sheet (another phone's) is never put back to an old one by a stale draft
         val loaded = currentValues()
         // Unsaved draft typed earlier (on a saved day only what stays open there: notes, feed received and the lifting).
-        val keepOpen = setOf("rec1", "rt1", "rec2", "rt2", "rec3", "rt3", "notes", "noteNew", "lift", "liftKg")
+        val keepOpen = setOf("rec1", "rt1", "rec2", "rt2", "rec3", "rt3", "notes", "noteNew", "lift", "liftKg", "indiv", "locs") +
+            (1..com.example.flock.data.MAX_LOCATIONS).flatMap { listOf("w$it", "n$it") }
         val d = EntryDrafts.load(context, draftKey).let { all ->
-            if (!unlocked && (entry?.updatedAt ?: 0L) > 0 && entry?.savedGroups().orEmpty().isNotEmpty()) all.filterKeys { it in keepOpen } else all
+            if (!unlocked && (entry?.updatedAt ?: 0L) > 0 && entry?.savedGroups().orEmpty().any { it != "W" }) all.filterKeys { it in keepOpen } else all
         }
         locs.forEachIndexed { i, l -> d["w${i + 1}"]?.let { l.w = it }; d["n${i + 1}"]?.let { l.n = it } }
         d["indiv"]?.let { singles = it }
@@ -273,21 +274,23 @@ fun EntriesScreen(
     val isHardLocked = lockStatus.isFuture || readOnly
     val openDay = !lockStatus.isFuture && !readOnly
     // the lifting has its own save (v57) and stays open on a locked day, like the notes
-    val dayLocked = openDay && !unlocked && (entry?.updatedAt ?: 0L) > 0 && saved.isNotEmpty()
-    val weightsEnabled = openDay && !dayLocked
+    // v119: the weights have their own save and time too: open on a locked day, and saved alone they do not lock it
+    val dayLocked = openDay && !unlocked && (entry?.updatedAt ?: 0L) > 0 && saved.any { it != "W" }
+    val weightsEnabled = openDay
     val mortEnabled = openDay && !dayLocked
     val feedEnabled = openDay && !dayLocked
     val othersEnabled = !isHardLocked && !dayLocked
     val zone = remember(farm?.timeZone) { try { java.time.ZoneId.of(farm?.timeZone ?: "Asia/Kolkata") } catch (e: Exception) { java.time.ZoneId.systemDefault() } }
     val dayIso = entry?.date.orEmpty()
-    // the time the day's data was first entered (its weighing, else — a day saved before times were kept — its save on
-    // that same date): a save again keeps it unless another is picked at Save. The lifting keeps its own time (v57).
-    val savedAtMs = (entry?.weighedAt ?: 0L).takeIf { it > 0 }
-        ?: entry?.updatedAt?.takeIf { it > 0 && saved.isNotEmpty() }?.takeIf { ms ->
+    // the time the day's other entries were saved (its save on that same date): a save again keeps it unless another is
+    // picked. The weighing (v119) and the lifting (v57) keep their own times.
+    val savedAtMs = entry?.updatedAt?.takeIf { it > 0 && saved.any { g -> g != "W" } }?.takeIf { ms ->
             java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString() == dayIso }
-    val savedHHmm = savedAtMs?.let { ms ->
-        java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().let { String.format("%02d:%02d", it.hour, it.minute) }
-    }
+    fun hhmmOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().let { String.format("%02d:%02d", it.hour, it.minute) }
+    val savedHHmm = savedAtMs?.let { hhmmOf(it) }
+    // v119: the weighing's own time, as saved
+    val weighedMs = (entry?.weighedAt ?: 0L).takeIf { it > 0 }
+    val weighedHHmm = weighedMs?.let { hhmmOf(it) }
     var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); nowTick = System.currentTimeMillis() } }
     val nowHHmm = java.time.Instant.ofEpochMilli(nowTick).atZone(zone).toLocalTime().let { String.format("%02d:%02d", it.hour, it.minute) }
@@ -304,6 +307,10 @@ fun EntriesScreen(
         return t.coerceAtMost(System.currentTimeMillis())
     }
     fun entryAt(): Long? = momentOf(pickedAt, savedAtMs, shownHHmm)
+    // v119: when the birds were weighed: as saved, else now (a past day 08:00), unless picked
+    var weighPicked by remember(draftKey) { mutableStateOf<String?>(null) }
+    val weighHHmm = weighPicked ?: weighedHHmm ?: if (isToday) nowHHmm else "08:00"
+    fun weighAt(): Long? = momentOf(weighPicked, weighedMs, weighHHmm)
     // the lifting's own time: as saved, else now (today) or 20:00 (a past day: the trucks are loaded in the evening)
     val laps = remember(entry?.liftLaps, entry?.birdsLifted, entry?.weightLifted, entry?.liftedAt) { entry?.lapsShown(zone).orEmpty() }
     var liftPicked by remember(draftKey) { mutableStateOf<String?>(null) }
@@ -379,11 +386,38 @@ fun EntriesScreen(
                     if (feedEnabled && feedUse.any { it.bags.trim().toNum() != null }) add("F")
                 },
                 at = entryAt(),
+                weighAt = weighAt(),
                 penStartFt = penFrontFt.toNum()?.coerceAtLeast(0.0) ?: entry?.penStartFt?.let { 0.0 }
             )
         )
         pickedAt = null
+        weighPicked = null
         unlocked = false
+    }
+    /** v119: the weights alone, at their own time; the rest of the page stays as typed */
+    fun weightInputs(): List<Any?> = listOf(
+        (0 until 5).map { locs.getOrNull(it)?.w?.toNum() to locs.getOrNull(it)?.n?.toCount() },
+        com.example.flock.data.formatMoreSamples(locs.drop(5).map { it.w.toNum() to it.n.toCount() }),
+        PhysiologicalEngine.parseWeights(singles).joinToString(", ") { it.fmt() })
+    fun savedWeights(): List<Any?> = entry?.let { e -> listOf(
+        listOf(e.w1 to e.n1, e.w2 to e.n2, e.w3 to e.n3, e.w4 to e.n4, e.w5 to e.n5), e.moreSamples,
+        PhysiologicalEngine.parseWeights(e.indivWeights).joinToString(", ") { it.fmt() }) } ?: emptyList()
+    fun doSaveWeights() {
+        val at = weighAt()
+        onSave(DailyInputs(
+            w1 = locs.getOrNull(0)?.w?.toNum(), n1 = locs.getOrNull(0)?.n?.toCount(),
+            w2 = locs.getOrNull(1)?.w?.toNum(), n2 = locs.getOrNull(1)?.n?.toCount(),
+            w3 = locs.getOrNull(2)?.w?.toNum(), n3 = locs.getOrNull(2)?.n?.toCount(),
+            w4 = locs.getOrNull(3)?.w?.toNum(), n4 = locs.getOrNull(3)?.n?.toCount(),
+            w5 = locs.getOrNull(4)?.w?.toNum(), n5 = locs.getOrNull(4)?.n?.toCount(),
+            moreSamples = com.example.flock.data.formatMoreSamples(locs.drop(5).map { it.w.toNum() to it.n.toCount() }),
+            locCount = locs.size,
+            indivWeights = PhysiologicalEngine.parseWeights(singles).joinToString(", ") { it.fmt() },
+            mortality = null, feedBagsUsed = 0.0, feedUsedType = "", birdsLifted = 0, weightLifted = 0.0, lameSeparated = 0,
+            feedRecB1 = 0.0, feedTypeB1 = "", feedRecB2 = 0.0, feedTypeB2 = "", feedRecB3 = 0.0, feedTypeB3 = "",
+            broodingLength = null, actualFans = null, actualFanTime = null, outTemp = null, outRH = null, notes = "",
+            at = at, weighAt = at, weightsOnly = true))
+        weighPicked = null
     }
     val scrollState = rememberScrollState()
 
@@ -501,6 +535,19 @@ fun EntriesScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            // v119: the weights' own time and save, apart from the day's other entries
+            val weightsChanged = entry != null && (liveSampleRes.hasSample || "W" in saved) && weightInputs() != savedWeights()
+            if (openDay && entry != null) {
+                com.example.flock.ui.components.TimeStepper(weighHHmm,
+                    if (weighPicked == null && weighedHHmm != null) "weighed at, as saved" else if (weighPicked == null && isToday) "weighed at, now" else "weighed at",
+                    "weigh_time") { t -> weighPicked = if (isToday && t > nowHHmm) nowHHmm else t }
+                HoldButton(
+                    label = if (weighedHHmm != null) "Hold to update the weights" else "Hold to save the weights",
+                    onComplete = { doSaveWeights() },
+                    enabled = weightsChanged || (weighPicked != null && weighedHHmm != null && weighPicked != weighedHHmm),
+                    icon = Icons.Default.Check, height = 48, tag = "weights_hold"
                 )
             }
         }
@@ -751,7 +798,7 @@ fun EntriesScreen(
         // now) and saved; a locked day saves its notes and feed received at once, its time unchanged
         // v115: the time of the entries stands here (as first saved, else now; a past day 08:00), no popup
         if (openDay && !dayLocked) com.example.flock.ui.components.TimeStepper(shownHHmm,
-            if (pickedAt == null && savedHHmm != null) "time, as first saved" else if (pickedAt == null && isToday) "time, now" else "time",
+            if (pickedAt == null && savedHHmm != null) "time, as saved" else if (pickedAt == null && isToday) "time, now" else "time",
             "entry_time") { t -> pickedAt = if (isToday && t > nowHHmm) nowHHmm else t }
         HoldButton(
             label = if (dayLocked) "Hold to save notes and feed received"

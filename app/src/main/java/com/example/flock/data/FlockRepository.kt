@@ -600,6 +600,8 @@ class FlockRepository(
         userEmail: String,
         entered: Set<String> = emptySet(),
         at: Long? = null,
+        /** v119: when the birds were weighed, its own time (null: [at]) */
+        weighAt: Long? = null,
         updateAction: (DailyDataEntity) -> DailyDataEntity
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val flock = flockDao.getFlockById(spreadsheetId, flockId)
@@ -624,6 +626,7 @@ class FlockRepository(
             val liftChanged = "birdslifted" in changed || "weightlifted" in changed
             val now = System.currentTimeMillis()
             val stamp = at?.takeIf { it in 1..(now + 60_000) } ?: now
+            val weighStamp = weighAt?.takeIf { it in 1..(now + 60_000) } ?: stamp
             val groups = existing.savedGroups().toMutableSet().apply {
                 if (hasSample) add("W") else remove("W")
                 if ("M" in entered) add("M")
@@ -631,7 +634,7 @@ class FlockRepository(
             }
             val stamped = modified.copy(
                 // when the weights were taken: the time-based projections start from here
-                weighedAt = if (!hasSample) 0L else if (weightsChanged || existing.weighedAt == 0L) stamp else existing.weighedAt,
+                weighedAt = if (!hasSample) 0L else if (weightsChanged || existing.weighedAt == 0L || (weighAt != null && weighStamp != existing.weighedAt)) weighStamp else existing.weighedAt,
                 // the lifting keeps its own time (v57: saved with [saveLifting]); this save's time never becomes the lifting's
                 liftedAt = if (modified.birdsLifted <= 0) 0L else if (liftChanged) stamp else existing.liftedAt,
                 sampleEntered = hasSample,

@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v119 — 2026-12-15 · Weights entered or updated at their own time · no DB change · no sheet change
+- **Weight samples have their own time and Save**, like the lifting: "weighed at" (as saved; today now, a past day 08:00 until moved) and
+  "Hold to save the weights" under the samples. Saving them leaves mortality, feed and the rest of the page as saved or as typed.
+- **Open on a saved, locked day:** the weights can be entered later in the day or corrected without unlocking it; weights saved alone do not
+  lock the day.
+- **The day's Save** keeps both times: the weighing at "weighed at", the other entries at the time over the Save button ("time, as saved"
+  = when they were last saved that day). Moving only "weighed at" and saving moves the weighing's time.
+
 ## v118 — 2026-12-15 · Golden feeding times; the day's bags split by the farm on one slider · no DB change · no sheet change
 - **The feeding times stay:** worked out once for the day from the flock's eating speed up to yesterday, the usual house and the bags, and
   kept. Loading an hour early or late is entered as it was; Loaded and Empty no longer move the feedings after it. Pans standing empty too

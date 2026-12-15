@@ -611,20 +611,52 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(700)
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
         rule.mainClock.advanceTimeBy(300)
-        assertEquals(at, got?.at)
+        // v119: the day's other entries keep the time they were saved at (08:16); the weighing its own (08:15)
+        assertEquals(at + 60_000, got?.at); assertEquals(at, got?.weighAt)
+        rule.onNodeWithTag("weigh_time").assertTextEquals("08:15")
+        rule.onNodeWithTag("w1_input").assertIsEnabled()
         // unlocked, the entries open again
         rule.onNodeWithTag("unlock_day").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("mortality_input").assertIsEnabled()
         rule.onAllNodesWithText("Unlocked", substring = true)[0].assertExists()
         // updating it: after the hold the time offered is the one first saved (08:15), and that is what is saved
         got = null
-        rule.onAllNodesWithText("as first saved", substring = true)[0].assertExists()
-        rule.onNodeWithTag("entry_time").assertTextEquals("08:15")
+        rule.onAllNodesWithText("time, as saved", substring = true)[0].assertExists()
+        rule.onNodeWithTag("entry_time").assertTextEquals("08:16")
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
         rule.mainClock.advanceTimeBy(400)
-        assertEquals(at, got?.at)
+        assertEquals(at + 60_000, got?.at); assertEquals(at, got?.weighAt)
+    }
+    /** v119: the weights have their own Save and time, open on a locked day; the rest of the day is left as saved. */
+    @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun weightsSavedOnTheirOwn() {
+        val r = rows(11)
+        val at = java.time.LocalDate.now().atTime(8, 15).atZone(java.time.ZoneId.of(farm.timeZone)).toInstant().toEpochMilli()
+        val saved = r.last().copy(savedFields = "M,F", updatedAt = at, weighedAt = 0L, w1 = null, n1 = null)
+        var got: com.example.flock.ui.DailyInputs? = null
+        rule.mainClock.autoAdvance = false
+        rule.setContent { MyApplicationTheme { Dash(0) { EntriesScreen(saved, 11, "30 Sep", "29 Sep", feedTypes, lock, "k119", listOf(50), emptyList(), { got = it }, {}, farm = farm, isToday = false) } } }
+        rule.mainClock.advanceTimeBy(1000)
+        // the morning's entries locked, the weights open with their own time (a past day: 08:00 until moved)
+        rule.onNodeWithTag("mortality_input").assertIsNotEnabled()
+        rule.onNodeWithTag("w1_input").assertIsEnabled()
+        rule.onNodeWithTag("weigh_time").assertTextEquals("08:00")
+        rule.onNodeWithTag("w1_input").performTextInput("1300")
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithTag("weigh_time").performScrollTo()
+        rule.onRoot().captureRoboImage("src/test/screenshots/v119_weights_own_save.png")
+        rule.onNodeWithTag("weights_hold").performScrollTo()
+        rule.onNodeWithTag("weights_hold").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.onNodeWithTag("weights_hold").performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(300)
+        val g = got!!
+        assertTrue(g.weightsOnly); assertEquals(1300.0, g.w1!!, 0.0); assertEquals(50, g.n1)
+        val eight = java.time.LocalDate.parse(saved.date).atTime(8, 0).atZone(java.time.ZoneId.of(farm.timeZone)).toInstant().toEpochMilli()
+        assertEquals(eight, g.weighAt)
+        // the page stays locked for the rest: weights alone never lock or unlock the day
+        rule.onNodeWithTag("mortality_input").assertIsNotEnabled()
     }
     /**
      * v57: the lifting has its own Save and time, open on a locked day; the day's Save leaves it alone; once saved, the
@@ -654,7 +686,7 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(1200)
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
         rule.mainClock.advanceTimeBy(300)
-        assertEquals(0, got?.birdsLifted); assertEquals(at, got?.at)
+        assertEquals(0, got?.birdsLifted); assertEquals(at + 60_000, got?.at); assertEquals(at, got?.weighAt)
         // the lifting's Save: its own time (a past day: 20:00), then the reminder
         rule.onNodeWithTag("lift_time").assertTextEquals("20:00")
         rule.onNodeWithTag("lift_hold").performScrollTo()
