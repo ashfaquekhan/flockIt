@@ -708,6 +708,17 @@ class OutputData(
         if (poured.size >= total || dayBags - poured.sumOf { it.second ?: (dayBags / total) } < 0.25) return out
         // the hours of the plan the feed poured already lasts past are left out; one more feeding at least
         val from = if (pins != null) poured.size else { val o = seen ?: pansOutH ?: 0.0; (poured.size until total).firstOrNull { plan[it] >= o - 0.5 } ?: (total - 1) }
+        // v116: the feedings picked stay as many: the next when its pans run out, those after it spread from it on (before, one the poured feed
+        // lasted past was dropped and its bags went into the next, so "3 more" gave 2 and a pour too big for the pans)
+        if (pins == null && from > poured.size) {
+            val lo = out.last() + com.example.flock.domain.FeedSplit.APART_H
+            val t0 = max(com.example.flock.domain.FeedSplit.next(seen ?: (Math.round((pansOutH ?: plan[from]) * 4) / 4.0), plan[from], noFeed, maxGapH), lo)
+            val k = total - poured.size
+            val left = max(0.0, dayBags - poured.sumOf { it.second ?: (dayBags / total) })
+            val rest = com.example.flock.domain.FeedSplit.times(k, t0, left, r, noFeed, maxGapH, 24 + steady(poured[0].first))
+            rest.forEachIndexed { j, t -> out += if (j == 0) t0.coerceAtMost(max(23.75, out.last() + 0.25)) else max(t, out.last() + com.example.flock.domain.FeedSplit.APART_H).coerceAtMost(max(23.75, out.last() + 0.25)) }
+            return out
+        }
         for (j in from until total) {
             val lo = out.last() + com.example.flock.domain.FeedSplit.APART_H; val p = plan[j]
             val t = if (j > from || (pins != null && (feedChoice.atDay == day || seen == null || seen >= p))) p
@@ -731,7 +742,9 @@ class OutputData(
         if (m == 0) return split(t, dayBags)
         val all by lazy { split(t, dayBags) }
         val done = poured.take(m).mapIndexed { k, p -> p.second ?: all[k] }
-        return done + split(t.drop(m), max(0.0, dayBags - done.sum()))
+        // v116: once feed is in, what is left of the day is shared evenly: one pan setting does for every feeding left, and the farm sees it before
+        val k = t.size - m
+        return done + List(k) { max(0.0, dayBags - done.sum()) / k }
     }
     // (here, before the feed options: they ask for these while the page's numbers are being set up)
     /** v102: the day's first feeding: the farm's usual hour, earlier when last night's pans ran empty long before it */
@@ -788,6 +801,15 @@ class OutputData(
     // v96: or the bags the farm set on the slider for this day: the feedings, lines, pans and times follow them
     val bagsPicked: Double? get() = feedChoice.bags?.takeIf { feedChoice.bagsDay == day && it > 0 }
     val dayBags: Double get() = bagsPicked ?: needBags
+    /** v114: the bags of the feedings loaded so far, as entered; null: none yet, or one without its bags */
+    val loadedSum: Double? get() = poured.takeIf { it.isNotEmpty() && it.all { p -> p.second != null } }?.sumOf { it.second!! }
+    /** v114: the day's feed is loaded: every feeding of the plan, or its bags (the plan adds no feeding for a quarter bag) */
+    val allLoaded: Boolean get() = loadedSum?.let { poured.size >= feedings || it >= dayBags - 0.25 } == true
+    /**
+     * v114: the day's bags for every total (bags, kg, g a bird): what was loaded once it all is, the plan's until then.
+     * [dayBags] stays the plan: the pans were set for it and do not move after the feed is in.
+     */
+    val totalBags: Double get() = if (allLoaded) loadedSum!! else dayBags
 
     // ------------------------------- lifting: where the flock's meat is -------------------------------
     /** The meat balance for every day: lifted, live, dead; FCR on what was produced; both cFCRs. */
@@ -983,6 +1005,37 @@ class OutputData(
     /** the option the farm feeds by (v83: the farm's pick) */
     fun choiceOf(i: Int): FeedChoice = feedOptions[i.coerceIn(0, feedOptions.size - 1)].let { feedChoice.copy(hand = it.manual, times = it.feedings, at = feedChoice.at?.takeIf { a -> a.size == it.feedings }) }
     val chosen: FeedOption = feedOptions[pickedOption]
+
+    // ------------------------------- v116: each feeding its own pans; what is left of the day, the farm's way -------------------------------
+    /**
+     * v116: the pans for one feeding of [bags] (all lines) by the feeder lines: the most pans, safe for these birds, with 90 % of it in when
+     * the feed reaches the sensor (the rest the hopper gives once the sensor clears); too few for that, the fewest safe pans as long as 95 %
+     * gets there; null: so few bags can't feed these birds by the lines. Grown or lifted birds: the floor plan's pans.
+     */
+    fun panFor(bags: Double): PanPattern? = floorPlan?.let { patternOf(it) }
+        ?: patterns.filter { safe(it) && bagsToReach(it.openPerLine) <= bags + 1e-6 }.maxByOrNull { it.openPerLine }
+        ?: patterns.filter { safe(it) }.minByOrNull { it.openPerLine }?.takeIf { bagsToReach(it.openPerLine, com.example.flock.domain.LineReach.IN_MOST) <= bags + 1e-6 }
+    /** v116: the least one feeding by the lines takes for these birds (the fewest safe pans, 95 % in); null: no pans safe */
+    val leastFeedingBags: Double? get() = patterns.filter { safe(it) }.minByOrNull { it.openPerLine }?.let { bagsToReach(it.openPerLine, com.example.flock.domain.LineReach.IN_MOST) }
+    /** v116: what is left of the day's bags after the feedings loaded */
+    val restBags: Double get() = if (poured.isEmpty()) dayBags else max(0.0, dayBags - poured.indices.sumOf { bagsOf(it, max(feedings, poured.size)) })
+    /** v116: one way to give what is left: [feedings] more, [each] bags each, its pans (null: too few bags for the lines), the hours, the pick */
+    data class RestOption(val feedings: Int, val each: Double, val pattern: PanPattern?, val hours: List<Double>, val gapOver: Boolean, val pick: Int)
+    /**
+     * v116: once a feeding is in, what is left as 1, 2 or 3 more feedings by the lines, shared evenly, each with the pans it takes (so they can
+     * be set before), the hours they fall at and whether the pans would stand empty too long between them.
+     */
+    val restOptions: List<RestOption> by lazy {
+        if (poured.isEmpty() || dayBags <= 0) return@lazy emptyList()
+        val left = restBags; if (left < 0.5) return@lazy emptyList()
+        (1..3).mapNotNull { n ->
+            val total = poured.size + n
+            val pick = feedOptions.indexOfFirst { !it.manual && it.feedings == total }.takeIf { it >= 0 } ?: return@mapNotNull null
+            val each = left / n; if (each < 0.5) return@mapNotNull null
+            val feeds = daySchedule(total).feeds
+            RestOption(n, each, panFor(each), feeds.drop(poured.size), emptyHours(feeds).drop(poured.size).any { it > maxGapH + 0.25 }, pick)
+        }
+    }
 
     /**
      * v82, what decides the feedings and the pans (the plan chart): the day's bags fill [budget] pans a line a day (once the

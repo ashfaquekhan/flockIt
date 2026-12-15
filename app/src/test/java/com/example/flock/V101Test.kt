@@ -134,23 +134,23 @@ class V101Test {
         } } }
         fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600) }
         rule.mainClock.advanceTimeBy(500)
-        // saved untouched: no bags are made up
-        tap("feedcheck_loaded"); tap("feedcheck_save"); assertNull(saved!!.third); assertTrue(saved!!.first!!.contains(":"))
-        // + starts at the plan's number (8.0), then half bags
-        tap("feedcheck_loaded"); tap("feedcheck_bags_more"); tap("feedcheck_bags_more")
+        // v115: what stands there is what is saved: the plan's number, in half bags
+        val half = Math.round(d.bagsOf(0, 2) * 2) / 2.0
+        tap("feedcheck_loaded"); tap("feedcheck_save"); assertEquals(half, saved!!.third!!, 0.0); assertTrue(saved!!.first!!.contains(":"))
+        tap("feedcheck_loaded"); tap("feedcheck_bags_n_more"); tap("feedcheck_bags_n_more")
         rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("src/test/screenshots/v101_loaded_dialog.png")
-        tap("feedcheck_save"); assertEquals(8.5, saved!!.third!!, 0.0)
+        tap("feedcheck_save"); assertEquals(half + 1, saved!!.third!!, 0.0)
         // Empty is there once the first one is loaded
         rule.onNodeWithTag("feedcheck_empty", useUnmergedTree = true).assertDoesNotExist()
         // entered: on the buttons and on the day plan
         d = OutputData(d.flock, d.farm, d.e.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5"), d.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5") else it }, emptyList(), null, emptyList(), false, false, FeedChoice())
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithTag("feedcheck_bags", useUnmergedTree = true).assertTextEquals("8.5 bags")
-        rule.onNodeWithTag("feedcheck_took", useUnmergedTree = true).assertTextEquals("lasted 4 h 30 m")
+        rule.onNodeWithTag("feedcheck_bags", useUnmergedTree = true).assertTextEquals("8.5")
         // the next feeding follows: due when the pans were seen empty, with the bags that are left
         assertEquals(listOf("05:40", "10:10"), d.modelFeedTimes(2))
-        rule.onNodeWithTag("feed_gap_after", useUnmergedTree = true).assertExists()   // eaten again before the morning
-        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_bags_field", useUnmergedTree = true).assertExists(); tap("feedcheck_save"); assertEquals(8.5, saved!!.third!!, 0.0)
+        // the empty entry says how long it lasted, and leaves the bags as they are
+        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("lasted 4 h 30 m")
+        rule.onNodeWithTag("feedcheck_bags_n", useUnmergedTree = true).assertDoesNotExist(); tap("feedcheck_save"); assertEquals("10:10", saved!!.second); assertNull(saved!!.third)
         rule.onRoot().captureRoboImage("src/test/screenshots/v101_pins.png")
     }
 }

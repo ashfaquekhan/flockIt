@@ -154,9 +154,9 @@ class V102Test {
         } } }
         fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600) }
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithText("⚠ Empty 03:50", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("⚠ 03:50", useUnmergedTree = true).assertExists()
         // it opens on 15:50, one Save puts it right
-        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("15:50 · lasted 7 h 20 m")
+        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("15:50"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("lasted 7 h 20 m")
         rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("src/test/screenshots/v102_empty_dialog.png")
         tap("feedcheck_save"); assertEquals("15:50", check!!.second)
         d = today("08:30", "15:50", saved = "16:20", h = house); rule.mainClock.advanceTimeBy(600)

@@ -105,7 +105,10 @@ class V96Test {
         rule.onNodeWithTag("bags_com", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)
         assertEquals(d.comBags!!, set.last()!!, 1e-9)
         // dragged to the far end: the most
-        rule.onNodeWithTag("bags_slider", useUnmergedTree = true).performTouchInput { swipe(centerLeft.copy(x = 60f), centerRight, 400) }
+        rule.onNodeWithTag("bags_slider", useUnmergedTree = true).performTouchInput {
+            // v114: from the knob, at the company's bags now
+            val m = com.example.flock.ui.screens.bagMarksOf(d); val lo = m.minOf { it.bags }; val hi = m.maxOf { it.bags }; val pad = 14.dp.toPx()
+            swipe(center.copy(x = pad + ((d.comBags!! - lo) / (hi - lo)).toFloat() * (width - 2 * pad)), centerLeft.copy(x = width * 0.85f), 400) }
         rule.mainClock.advanceTimeBy(500)
         assertTrue("${set.last()}", set.last()!! > d.needBags)
         val far = withBags(d, set.last()!!)

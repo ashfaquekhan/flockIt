@@ -1,5 +1,6 @@
 package com.example.flock.ui.screens
 
+import androidx.compose.foundation.layout.padding
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -98,7 +99,7 @@ private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String)
     // v79: the birds walk: each from its spot to the nearest open point and back, coloured by how far it is
     var t by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 600_000L) / 1000f } }
-    Canvas(Modifier.fillMaxWidth().height(160.dp).testTag(tag)) {
+    Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(160.dp).testTag(tag)) {
         val px = density
         // two gaps tall: lines at a quarter and three quarters, the furthest bird halfway between them
         val hM = lay.gapM * 2

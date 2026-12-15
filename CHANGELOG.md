@@ -8,6 +8,43 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v116 — 2026-12-15 · Each feeding its own pans; what is left of the day, picked the farm's way · no DB change · no sheet change
+- **"Each line 4.35" into pans set for 2.34:** the pans were set once a day for the smallest feeding, and the plan gave the evening
+  feeding the rest of the day's bags (about 5 in the morning, 17 at night: the night is long). Now every feeding has the pans its
+  own bags take: the most pans, safe for the birds, with 90 % of it in when the feed reaches the sensor (95 % when that is the only
+  safe way); the rest comes from the hopper when the sensor clears. The table shows them under each feeding to come (●●●○ = 3 on ·
+  1 off; "too few" in red), and the pans drawing and the farm view show the next feeding's.
+- **Left today:** once a feeding is in, a box under the table gives what is left as 1, 2 or 3 more feedings, shared evenly, each
+  with its pans, pans on, birds a pan and the hours; red with "needs 8.9" when the lines can't feed the birds with so few bags,
+  red when the pans would stand empty too long. A tap picks it; the 2 × / 3 × / 4 × chips are hidden then.
+- **What is left is shared evenly** over the feedings still to come (before: by the hours each had to last).
+- **The feedings picked stay as many:** the morning's feed lasting past a planned time dropped that feeding and put its bags into
+  the next. Now the next comes when the pans run out and the others are spread from it.
+- The farm, 15 Dec (684 g, 22.5 planned, 8 loaded at 07:00): 14.5 left: 1 × 14.5 on 3 on · 1 off, 336 pans, 47 a pan; 2 × 7.2 too
+  few for the lines (8.9 the least a feeding).
+- Carries v114 and v115, finished on 13–14 Dec and not sent before.
+
+## v115 — 2026-12-14 · Feeding entered in the card, no popups; less on the screen · no DB change · no sheet change
+- **The feedings are one table** (loaded, bags, empty) with one entry box under it, always out: − and + for the time (5 min) and the bags (half a
+  bag), then Save. The box stands at what comes next; a tap on any cell moves it there. Held, − and + go on. The dialog with the clock is gone.
+- **Save stores what is shown**, the bags too: untouched they are the plan's, in half bags. (v101–v114 saved no bags until they were typed.)
+- **The pans' empty hours** are said in words only past the limit, in red; the bar shows the rest.
+- **No clock popup anywhere:** every time in the app is set in place with − and +.
+- **Entry:** the time stands over the Save button and the lifting's time over its own; holding saves at once. Unlock is one tap. Removing a
+  lifting is asked on its own line, and the after-lifting reminder is a card in the page.
+- **Overlaps:** the pans drawing has "hopper" and "sensor" only; the barricade slider's names stand clear of its marks; Glance has four tiles and
+  no dots. "To the sensor" moved to More numbers.
+- Still dialogs: deleting and closing a batch, the settings, the task and batch forms, ⓘ.
+
+## v114 — 2026-12-13 · The day's total is what was loaded; the bags slider moves only by its knob · no DB change · no sheet change
+- **"Yours 18.0" on a day with 10 and 11 loaded:** the number was the Bags to use slider's, never the feedings'. Now, once every feeding of
+  the plan (or the plan's bags) is loaded, the line reads **Bags loaded 21.0** with "planned 18.0" under it, and the kg, Feed per bird
+  and the mind map's bags are worked out from the loaded bags. Until then the plan stays, with "loaded 10.0" beside it.
+- **Glance a pattern** starts at the loaded bags; "yours" is now "planned", and "loaded" stands beside it.
+- The pans do not move: they stay as set for the plan.
+- **The slider** is set only by a drag that starts on its knob, or by a tap on a name under it. A tap on the line, a swipe across it or a
+  drag the page takes over sets nothing.
+
 ## v113 — 2026-12-13 · The farm's way of setting the pans: the line's own bags, regular patterns, 90 % in at the sensor · no DB change · no sheet change
 - **"Bags to fill 1 line" as entered** (4): with some pans off, the open pans take their share of it. v81–v112 took a worked-out tube (1 bag) off the 4,
   so the pans seemed to take 3: 3 on · 1 off read 8.9 bags for the house where it takes 12. "Pans shut" stays optional: entered, the tube

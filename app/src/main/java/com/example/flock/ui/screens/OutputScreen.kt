@@ -484,6 +484,8 @@ private fun FeedEntryRow(d: OutputData, feeder: FeederState, zone: java.time.Zon
     Column(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp)).padding(10.dp).testTag("feed_log"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Log a feeding", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal))
+        com.example.flock.ui.components.TimePickerField(label = if (picked == null) "at, now" else "at", valueHHmm = picked ?: nowHHmm,
+            onPick = { picked = it }, modifier = Modifier.fillMaxWidth().testTag("feed_time"))
         run {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.OutlinedTextField(
@@ -493,8 +495,6 @@ private fun FeedEntryRow(d: OutputData, feeder: FeederState, zone: java.time.Zon
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
                     modifier = Modifier.weight(1f).testTag("feed_bags")
                 )
-                com.example.flock.ui.components.TimePickerField(label = if (picked == null) "At (now)" else "At", valueHHmm = picked ?: nowHHmm,
-                    onPick = { picked = it }, modifier = Modifier.weight(1.15f).testTag("feed_time"))
                 OutlinedButton(onClick = { submit() }, border = androidx.compose.foundation.BorderStroke(1.dp, GlassLine),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) { Text("Feed", color = MaterialTheme.colorScheme.onSurface) }
             }

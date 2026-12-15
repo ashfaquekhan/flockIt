@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -120,7 +121,7 @@ class V110Test {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(19.0, d.plannedFeedings), nowH = 19.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { a, b, c -> got = Triple(a, b, c) }) } } }
         rule.mainClock.advanceTimeBy(1500); rule.onRoot().captureRoboImage("src/test/screenshots/v110_empty_each.png")
         rule.onNodeWithTag("feed_empty_1", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("feed_empty_1_expected", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("feed_empty_1", useUnmergedTree = true).assertTextContains("≈", substring = true)
         rule.onNodeWithTag("feed_night_empty", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("feedcheck_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600)
         println("PROBE got $got"); assertEquals(12, got!!.first); assertEquals("18:30", got!!.second)

@@ -557,16 +557,10 @@ class ScreensRenderTest {
         assertTrue(rule.onAllNodesWithText("cut-off", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
         // a new day's feed row starts with the variety entered last: B3 shows in the feed row as well as in the third delivery
         assertTrue(rule.onAllNodesWithText("B3", substring = true).fetchSemanticsNodes().size >= 2)
-        // v52: plain headings, no numbers; no separate box for the time — it is picked after the hold, at Save
+        // v52: plain headings, no numbers; v115: the time stands over the Save button, no popup
         rule.onAllNodesWithText("Weight samples")[0].assertExists()
         assertTrue(rule.onAllNodesWithText("1. Weight", substring = true).fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithTag("entry_time").fetchSemanticsNodes().isEmpty())
-        rule.onAllNodesWithTag("hold_button")[0].performTouchInput { down(center) }
-        rule.mainClock.advanceTimeBy(1200)
-        rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("entry_time").assertExists()
-        rule.onNodeWithTag("save_confirm").assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/screen_entry_save_time.png")
     }
     /** v68: the Fans view has the house and its fans only: the "Fans for the air outside" card with its dials is gone. */
@@ -620,18 +614,15 @@ class ScreensRenderTest {
         assertEquals(at, got?.at)
         // unlocked, the entries open again
         rule.onNodeWithTag("unlock_day").performClick(); rule.mainClock.advanceTimeBy(300)
-        rule.onNodeWithTag("unlock_confirm").performClick(); rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("mortality_input").assertIsEnabled()
         rule.onAllNodesWithText("Unlocked", substring = true)[0].assertExists()
         // updating it: after the hold the time offered is the one first saved (08:15), and that is what is saved
         got = null
+        rule.onAllNodesWithText("as first saved", substring = true)[0].assertExists()
+        rule.onNodeWithTag("entry_time").assertTextEquals("08:15")
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(400)
-        rule.onAllNodesWithText("as first saved", substring = true)[0].assertExists()
-        rule.onNodeWithTag("entry_time").assertTextEquals("08:15")
-        rule.onNodeWithTag("save_confirm").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertEquals(at, got?.at)
     }
@@ -665,13 +656,11 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(300)
         assertEquals(0, got?.birdsLifted); assertEquals(at, got?.at)
         // the lifting's Save: its own time (a past day: 20:00), then the reminder
+        rule.onNodeWithTag("lift_time").assertTextEquals("20:00")
         rule.onNodeWithTag("lift_hold").performScrollTo()
         rule.onNodeWithTag("lift_hold").performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)
         rule.onNodeWithTag("lift_hold").performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(400)
-        rule.onNodeWithTag("lift_time").assertTextEquals("20:00")
-        rule.onNodeWithTag("lift_save_confirm").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertEquals(1200, lift?.first); assertEquals(3000.0, lift!!.second, 0.0)
         // 20:00 that day — or now, when 20:00 has not come yet; never the morning's time
@@ -711,8 +700,6 @@ class ScreensRenderTest {
         rule.onNodeWithTag("lift_hold").performTouchInput { up() }
         rule.mainClock.advanceTimeBy(400)
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_lift_laps.png")
-        rule.onNodeWithTag("lift_save_confirm").performClick()
-        rule.mainClock.advanceTimeBy(400)
         assertEquals(3, got!!.size); assertEquals(300, got!!.first { it.hhmm == "20:00" }.birds); assertEquals(1500, got!!.sumOf { it.birds })
         rule.onNodeWithTag("lift_reminder_ok").performClick(); rule.mainClock.advanceTimeBy(400)
         // the first truck taken out again

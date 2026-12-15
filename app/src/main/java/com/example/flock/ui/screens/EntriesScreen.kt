@@ -161,7 +161,6 @@ fun EntriesScreen(
     var pickedAt by remember(draftKey) { mutableStateOf<String?>(null) }
     // a saved day is locked (so it is not saved again by mistake) until unlocked here; it locks again once saved
     var unlocked by androidx.compose.runtime.saveable.rememberSaveable(draftKey) { mutableStateOf(false) }
-    var askUnlock by remember(draftKey) { mutableStateOf(false) }
 
     var feedRecB1 by remember { mutableStateOf("") }
     var feedTypeB1 by remember { mutableStateOf("") }
@@ -312,8 +311,6 @@ fun EntriesScreen(
     var liftLame by remember(draftKey) { mutableStateOf(false) }
     // a new lifting: now (today) or 20:00 (a past day: the trucks are loaded in the evening), unless picked
     val liftHHmm = liftPicked ?: if (isToday) nowHHmm else "20:00"
-    var askLiftTime by remember(draftKey) { mutableStateOf(false) }
-    var pickLiftTime by remember(draftKey) { mutableStateOf(false) }
     var removeLap by remember(draftKey) { mutableStateOf<com.example.flock.data.LiftLap?>(null) }
     var remind by remember(draftKey) { mutableStateOf<LiftReminder?>(null) }
     val liftSavedN = entry?.birdsLifted ?: 0
@@ -341,8 +338,6 @@ fun EntriesScreen(
         saveLaps(laps + com.example.flock.data.LiftLap(liftHHmm, n, kg, liftLame)) { remind = r; birdsLifted = ""; weightLifted = ""; liftLame = false }
         liftPicked = null
     }
-    var askTime by remember(draftKey) { mutableStateOf(false) }
-    var pickTime by remember(draftKey) { mutableStateOf(false) }
     fun doSave() {
         val rows = feedUse.filter { (it.bags.toNum() ?: 0.0) > 0.0 }
         val breakdown = rows.joinToString(";") { "${it.type}=${it.bags.toNum() ?: 0.0}" }
@@ -414,7 +409,7 @@ fun EntriesScreen(
             if (dayLocked) {
                 InfoBanner(icon = Icons.Default.Lock, tint = StatusGood, wash = StatusGoodWash,
                     text = "Saved and locked · $what" + (savedHHmm?.let { " at $it" } ?: "") + " · changed $change$by")
-                OutlinedButton(onClick = { askUnlock = true }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("unlock_day")) {
+                OutlinedButton(onClick = { unlocked = true }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("unlock_day")) {
                     Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Unlock day $dayNumber")
@@ -611,7 +606,12 @@ fun EntriesScreen(
             if (laps.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("lift_laps"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
                 laps.forEachIndexed { i, l ->
-                    Row(Modifier.fillMaxWidth().testTag("lift_lap_$i"), verticalAlignment = Alignment.CenterVertically) {
+                    if (removeLap == l) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Remove ${l.hhmm}?", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { removeLap = null }, shape = RoundedCornerShape(10.dp)) { Text("Keep") }
+                        OutlinedButton(onClick = { removeLap = null; saveLaps(laps - l) {} }, shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("lift_lap_remove_confirm")) { Text("Remove", color = StatusCrit) }
+                    } else Row(Modifier.fillMaxWidth().testTag("lift_lap_$i"), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(22.dp))
                         Text(l.hhmm, style = num, color = Color.White, modifier = Modifier.width(54.dp))
                         Text(if (l.lame) "lame" else "", style = MaterialTheme.typography.labelSmall, color = com.example.ui.theme.StatusWarn,
@@ -660,12 +660,17 @@ fun EntriesScreen(
             val liftKg = weightLifted.replace(",", ".").toNum() ?: 0.0
             if (liftN > 0 && liftKg > 0) Text("Lifted average ${String.format("%.3f", liftKg / liftN)} kg a bird",
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = com.example.ui.theme.ValuePresent)
+            // the lifting's own time: now (a past day 20:00), moved here; the morning's entries keep theirs
+            if (openDay && liftOpen && liftN > 0) com.example.flock.ui.components.TimeStepper(liftHHmm, if (liftPicked == null && isToday) "lifted at, now" else "lifted at",
+                "lift_time") { t -> liftPicked = if (isToday && t > nowHHmm) nowHHmm else t }
             HoldButton(
                 label = if (laps.isEmpty()) "Hold to save the lifting" else "Hold to add lifting ${laps.size + 1}",
-                onComplete = { askLiftTime = true },
+                onComplete = { doSaveLift() },
                 enabled = openDay && liftOpen && liftN > 0,
                 icon = Icons.Default.Check, height = 48, tag = "lift_hold"
             )
+            // once the lifting is saved: what to do in the house now
+            remind?.let { r -> LiftReminderCard(r) { remind = null } }
         }
 
         Section(title = "Barricades") {
@@ -744,11 +749,15 @@ fun EntriesScreen(
 
         // SAVE — press & hold ~1 s so it can't be tapped by accident; then the time of the entries is picked (as saved, or
         // now) and saved; a locked day saves its notes and feed received at once, its time unchanged
+        // v115: the time of the entries stands here (as first saved, else now; a past day 08:00), no popup
+        if (openDay && !dayLocked) com.example.flock.ui.components.TimeStepper(shownHHmm,
+            if (pickedAt == null && savedHHmm != null) "time, as first saved" else if (pickedAt == null && isToday) "time, now" else "time",
+            "entry_time") { t -> pickedAt = if (isToday && t > nowHHmm) nowHHmm else t }
         HoldButton(
             label = if (dayLocked) "Hold to save notes and feed received"
                 else if (saved.isNotEmpty()) "Hold to update day $dayNumber" else "Hold to save day $dayNumber",
             enabled = openDay,
-            onComplete = { if (dayLocked) doSave() else askTime = true }
+            onComplete = { doSave() }
         )
 
         HoldButton(
@@ -761,69 +770,6 @@ fun EntriesScreen(
 
         Spacer(modifier = Modifier.height(96.dp).navigationBarsPadding())
     }
-    if (askUnlock) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { askUnlock = false },
-        title = { Text("Unlock day $dayNumber?") },
-        text = { Text("Change the saved entries, then hold Update.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { unlocked = true; askUnlock = false }, modifier = Modifier.testTag("unlock_confirm")) { Text("Unlock") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { askUnlock = false }) { Text("Keep locked") } }
-    )
-    // after the hold: when the entries happened — as first saved (an update), else now (a past day 08:00); it can be changed
-    if (askTime) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { askTime = false; pickedAt = null },
-        title = { Text(if (saved.isNotEmpty()) "Update day $dayNumber" else "Save day $dayNumber") },
-        text = {
-            // the time as plain text and a button to change it (no text box: nothing to type here)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (pickedAt == null && savedHHmm != null) "Time, as first saved" else if (pickedAt == null && isToday) "Time, now" else "Time",
-                        style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    Text(shownHHmm, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont),
-                        color = Color.White, modifier = Modifier.testTag("entry_time"))
-                }
-                OutlinedButton(onClick = { pickTime = true }, shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("entry_time_change")) {
-                    Text("Change", maxLines = 1, softWrap = false)
-                }
-            }
-            if (pickTime) com.example.flock.ui.components.TimePickDialog("Time of the entries", shownHHmm,
-                { picked -> pickedAt = if (isToday && picked > nowHHmm) nowHHmm else picked; pickTime = false }, { pickTime = false })
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { askTime = false; doSave() }, modifier = Modifier.testTag("save_confirm")) {
-            Text(if (saved.isNotEmpty()) "Update" else "Save") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { askTime = false; pickedAt = null }) { Text("Cancel") } }
-    )
-    // the lifting's own time: as saved, else now (a past day 20:00); the morning's entries keep theirs
-    if (askLiftTime) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { askLiftTime = false; liftPicked = null },
-        title = { Text(if (laps.isEmpty()) "Save the lifting" else "Add lifting ${laps.size + 1}") },
-        text = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (liftPicked == null && isToday) "Lifted at, now" else "Lifted at",
-                        style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    Text(liftHHmm, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont),
-                        color = Color.White, modifier = Modifier.testTag("lift_time"))
-                }
-                OutlinedButton(onClick = { pickLiftTime = true }, shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("lift_time_change")) {
-                    Text("Change", maxLines = 1, softWrap = false)
-                }
-            }
-            if (pickLiftTime) com.example.flock.ui.components.TimePickDialog("Time of the lifting", liftHHmm,
-                { picked -> liftPicked = if (isToday && picked > nowHHmm) nowHHmm else picked; pickLiftTime = false }, { pickLiftTime = false })
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { askLiftTime = false; doSaveLift() }, modifier = Modifier.testTag("lift_save_confirm")) {
-            Text("Save") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { askLiftTime = false; liftPicked = null }) { Text("Cancel") } }
-    )
-    removeLap?.let { l -> androidx.compose.material3.AlertDialog(
-        onDismissRequest = { removeLap = null },
-        title = { Text("Remove this lifting?") },
-        text = { Text("${l.hhmm} · ${String.format("%,d", l.birds)} birds · ${Fmt.n(l.kg, 1)} kg", color = Color.White) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { removeLap = null; saveLaps(laps - l) {} }, modifier = Modifier.testTag("lift_lap_remove_confirm")) { Text("Remove") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { removeLap = null }) { Text("Keep") } }
-    ) }
-    // once the lifting is saved: what to do in the house now
-    remind?.let { r -> LiftReminderDialog(r) { remind = null } }
 }
 
 /** What the lifting changed, for the reminder after it: birds lifted and left, the day's bags and the floor a bird has, before and after. */
@@ -831,23 +777,17 @@ private data class LiftReminder(val lifted: Int, val hhmm: String, val left: Int
 
 /** After a lifting: spread the flock, lower the feed, move the barricades — each with its figure. */
 @Composable
-private fun LiftReminderDialog(r: LiftReminder, onDone: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("After the lifting") },
-        text = {
-            Column(Modifier.fillMaxWidth().testTag("lift_reminder"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("${String.format("%,d", r.lifted)} birds lifted at ${r.hhmm}", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
-                if (r.left >= 0) ReminderStep(GIcon.BIRDS, "Spread the flock", "${String.format("%,d", r.left)} birds left", com.example.ui.theme.ValuePresent)
-                else ReminderStep(GIcon.BIRDS, "Check the count", "${String.format("%,d", -r.left)} more lifted than the count held", TrendBad)
-                if (r.bagsNow > 0) ReminderStep(GIcon.BAGS, "Lower the feed", "${r.bagsNow} bags a day · was ${r.bagsWas}", com.example.ui.theme.ValuePredicted)
-                ReminderStep(GIcon.BARRICADE, "Move the barricades",
-                    r.ft2Now?.let { now -> Fmt.n(now, 2) + " ft² per bird · was " + Fmt.n(r.ft2Was ?: now, 2) } ?: "set them below or in Feed",
-                    com.example.ui.theme.ValuePresent)
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDone, modifier = Modifier.testTag("lift_reminder_ok")) { Text("OK") } }
-    )
+private fun LiftReminderCard(r: LiftReminder, onDone: () -> Unit) {
+    Column(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(14.dp).testTag("lift_reminder"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("${String.format("%,d", r.lifted)} birds lifted at ${r.hhmm}", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
+        if (r.left >= 0) ReminderStep(GIcon.BIRDS, "Spread the flock", "${String.format("%,d", r.left)} birds left", com.example.ui.theme.ValuePresent)
+        else ReminderStep(GIcon.BIRDS, "Check the count", "${String.format("%,d", -r.left)} more lifted than the count held", TrendBad)
+        if (r.bagsNow > 0) ReminderStep(GIcon.BAGS, "Lower the feed", "${r.bagsNow} bags a day · was ${r.bagsWas}", com.example.ui.theme.ValuePredicted)
+        ReminderStep(GIcon.BARRICADE, "Move the barricades",
+            r.ft2Now?.let { now -> Fmt.n(now, 2) + " ft² per bird · was " + Fmt.n(r.ft2Was ?: now, 2) } ?: "set them below or in Feed",
+            com.example.ui.theme.ValuePresent)
+        OutlinedButton(onClick = onDone, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().testTag("lift_reminder_ok")) { Text("OK") }
+    }
 }
 
 @Composable

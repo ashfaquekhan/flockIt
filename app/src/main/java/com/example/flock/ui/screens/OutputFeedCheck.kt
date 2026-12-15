@@ -13,19 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,16 +33,15 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.flock.data.firstEmpty
 import com.example.flock.data.laterEmpties
 import com.example.flock.data.loadedBags
 import com.example.flock.ui.Fmt
+import com.example.flock.ui.components.Stepper
+import com.example.flock.ui.components.TimeStepper
 import com.example.flock.domain.FeedDecision
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -85,36 +74,32 @@ fun NextFeeding(d: OutputData, o: OutputData.FeedOption, nowH: Double?) {
     val limit = d.maxGapH + 0.25   // (the hours are in quarters)
     val col = when { !late -> kindColor(ValueKind.PREDICTED); nowH - at!! > limit -> Red; else -> Amber }
     val bags = if (at == null) null else d.bagsOf(d.poured.size, feeds.size)
-    Row(Modifier.fillMaxWidth().border(1.5.dp, col, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).testTag("next_feeding"),
+    Row(Modifier.fillMaxWidth().border(1.5.dp, col, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp).testTag("next_feeding"),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Next feeding", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
-            Text(if (late) "Now" else hhmm(at ?: d.tomorrowFirst(o.feedings, feeds, d.emptyHours(feeds).last()).first), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = num),
-                color = col, maxLines = 1, softWrap = false, modifier = Modifier.testTag("next_feeding_at"))
             Text(if (at == null) "tomorrow" else if (late) "since " + hhmm(at) else "in " + hm(at - nowH), style = MaterialTheme.typography.labelLarge.copy(fontFamily = num),
                 color = if (late) col else Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
-            // v102: the house then (measured or expected) beside its target
-            val hour = (if (late) nowH else at ?: 0.0).toInt().coerceIn(0, 23)
-            if (at != null) d.houseDay?.getOrNull(hour)?.let { x -> Text("house " + Fmt.n(x.houseC, 1) + " °C · target " + Fmt.n(d.targetAt(hour), 1), style = MaterialTheme.typography.labelMedium.copy(fontFamily = num),
-                color = if (hour in d.sweetHours) Sweet else if (hour in d.hotHours) Amber else Color.White.copy(alpha = 0.7f), maxLines = 2, modifier = Modifier.testTag("next_feeding_house")) }
         }
-        if (bags != null) Column(horizontalAlignment = Alignment.End) {
-            Text(Fmt.n(bags, 1) + " bags", style = MaterialTheme.typography.headlineSmall.copy(fontFamily = num), color = kindColor(ValueKind.PREDICTED), maxLines = 1, softWrap = false,
-                modifier = Modifier.testTag("next_feeding_bags"))
-            Text(Fmt.i((bags * d.bagKg).roundToInt()) + " kg", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(if (late) "Now" else hhmm(at ?: d.tomorrowFirst(o.feedings, feeds, d.emptyHours(feeds).last()).first), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = num),
+                color = col, maxLines = 1, softWrap = false, modifier = Modifier.testTag("next_feeding_at"))
+            if (bags != null) Text(Fmt.n(bags, 1) + " bags", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = kindColor(ValueKind.PREDICTED),
+                maxLines = 1, softWrap = false, modifier = Modifier.testTag("next_feeding_bags"))
         }
     }
 }
 
-/** what the dialog is open for: feeding [k] loaded, or ([empty]) the first one's pans empty */
+/** what is being entered: feeding [k] loaded, or ([empty]) its pans empty */
 private data class Edit(val k: Int, val empty: Boolean, /** v110: yesterday's last feeding */ val night: Boolean = false)
 
 /**
- * v102: the day's feedings, a row each: the time and the bags — as entered (green, tap to correct) or planned — and its button:
- * Loaded on the next one, Empty on the first once it is loaded (v93: the day's feeding check, the appetite is learned from it).
- * v110: Empty on every feeding once it is loaded (the flock's eating speed is learned from them), with the hour it is expected under it,
- * and yesterday's last one on top until it is entered; [onEmpty] gets the day, the feeding's time (null: the day's first) and the time.
- * [onCheck] gets the first feeding's (loaded, empty, bags), [onLater] a later one's (old time, new time, bags).
+ * v115: the day's feedings as one table (loaded, bags, empty) and under it the entry of one of them, always out, no popup:
+ * − and + for the time and the bags, then Save. It stands at what comes next (the last feeding's pans, then the next feeding);
+ * a tap on any cell moves it there. Green is entered, yellow is the plan's or expected.
+ * v110: Empty on every feeding once it is loaded (the flock's eating speed is learned from them), yesterday's last on top until
+ * the day's first is loaded. [onEmpty] gets the day, the feeding's time (null: the day's first) and the time; [onCheck] the first
+ * feeding's (loaded, empty, bags); [onLater] a later one's (old time, new time, bags).
  */
 @Composable
 fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck: ((String?, String?, Double?) -> Unit)?, onLater: ((String?, String?, Double?) -> Unit)?,
@@ -122,119 +107,218 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
     val feeds = d.daySchedule(o.feedings).feeds; val fed = d.poured.size
     val gaps = remember(d, feeds) { d.emptyHours(feeds) }
     val limit = d.maxGapH + 0.25   // (the hours are in quarters)
-    val check = d.checkOf(d.e); val wrong = d.emptyTooLate(d.e)
-    var edit by remember(d.day) { mutableStateOf<Edit?>(null) }
-    val num = com.example.ui.theme.NumberFont
-    val seen = kindColor(ValueKind.PRESENT); val pr = kindColor(ValueKind.PREDICTED)
-    Column(Modifier.fillMaxWidth().testTag("feed_times"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val night = d.lastNight
-        if (night != null && onEmpty != null && nowH != null && (night.third.isBlank() || fed == 0)) Row(Modifier.fillMaxWidth().testTag("feed_night"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1.5f).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("yesterday", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
-                    Text(hhmm(night.first), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = kindColor(ValueKind.EARLIER), maxLines = 1, softWrap = false)
-                }
-                Text((night.second?.let { Fmt.n(it, 1) } ?: "—") + " bags", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = kindColor(ValueKind.EARLIER), maxLines = 1, softWrap = false)
-            }
-            Box(Modifier.weight(1f)) { EmptyButton(night.third, false, null, null, "feed_night_empty") { edit = Edit(0, true, night = true) } }
-        }
-        feeds.forEachIndexed { k, f ->
-            val done = k < fed; val mine = if (k == 0) onCheck != null else onLater != null
+    val wrong = d.emptyTooLate(d.e); val night = d.lastNight
+    val seen = kindColor(ValueKind.PRESENT); val pr = kindColor(ValueKind.PREDICTED); val past = kindColor(ValueKind.EARLIER)
+    fun canLoad(k: Int) = !d.isFuture && k <= fed && (if (k == 0) onCheck != null else onLater != null)
+    fun canEmpty(k: Int) = k < fed && (if (k == 0) onCheck != null else onEmpty != null)
+    fun emptyOf(k: Int) = if (k == 0) d.e.firstEmpty() else d.e.laterEmpties()[hhmm(d.poured[k].first)] ?: ""
+    val nightShown = night != null && onEmpty != null && nowH != null && (night.third.isBlank() || fed == 0)
+    // what comes next, on the day itself
+    val next = when {
+        nowH == null -> null
+        wrong && canEmpty(0) -> Edit(0, true)
+        nightShown && fed == 0 && night!!.third.isBlank() -> Edit(0, true, night = true)
+        fed > 0 && canEmpty(fed - 1) && emptyOf(fed - 1).isBlank() -> Edit(fed - 1, true)
+        fed < feeds.size && canLoad(fed) -> Edit(fed, false)
+        else -> null
+    }
+    var picked by remember(d.day, d.e.feedLoadedAt, d.e.feedings, d.e.pansEmptyAt, night?.third) { mutableStateOf<Edit?>(null) }
+    val at = picked ?: next
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times")) {
+        FeedRow("", { HeadText("loaded") }, { HeadText("bags") }, { HeadText("empty") })
+        if (nightShown) FeedRow("yesterday", { CellText(hhmm(night!!.first), past) }, { CellText(night!!.second?.let { Fmt.n(it, 1) } ?: "—", past) },
+            { EmptyCell(night!!.third, false, null, "feed_night_empty", at?.night == true) { picked = Edit(0, true, night = true) } }, Modifier.testTag("feed_night"))
+        for (k in 0 until max(feeds.size, fed)) {
+            val done = k < fed
+            val mine = at != null && !at.night && at.k == k
+            val b = if (done) d.poured[k].second else d.bagsOf(k, feeds.size)
+            val tap = if (canLoad(k)) Modifier.clickable { picked = Edit(k, false) } else Modifier
+            val tag = if (k == 0) "feedcheck_loaded" else if (done) "feed_fed_$k" else "feed_load_$k"
+            // v116: a feeding to come shows the pans its own bags take (● on, ○ off, one repeat); too few bags for the lines: red
+            val pans = if (done || o.manual || b == null) null else d.panFor(b)
+            FeedRow("${k + 1}",
+                { CellText(hhmm(if (done) d.poured[k].first else feeds[k]), if (done) seen else pr, if (canLoad(k)) tap.testTag(tag) else tap, mine && !at!!.empty) },
+                { CellText(b?.let { Fmt.n(it, 1) } ?: "—", if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
+                    if (k == 0 && done) tap.testTag("feedcheck_bags") else tap, mine && !at!!.empty,
+                    sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
+                { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH else null, if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
+                    if (canEmpty(k)) { { picked = Edit(k, true) } } else null) })
+            // only what is wrong is said: the bar under the table shows every hour the pans stand empty
             val g = gaps.getOrElse(k) { 0.0 }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.weight(1.5f).then(if (done && mine) Modifier.border(1.dp, seen.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).clickable { edit = Edit(k, false) }
-                    .testTag(if (k == 0) "feedcheck_loaded" else "feed_fed_$k") else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${k + 1}", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(18.dp))
-                    Text(hhmm(f), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (done) seen else pr, maxLines = 1, softWrap = false)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        val b = if (done) d.poured[k].second else d.bagsOf(k, feeds.size)
-                        Text((b?.let { Fmt.n(it, 1) } ?: "—") + " bags", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
-                            maxLines = 1, softWrap = false, modifier = if (k == 0 && done) Modifier.testTag("feedcheck_bags") else Modifier)
-                        if (g >= 0.5) Text((if (g > limit) "⚠ " else "") + "empty " + Fmt.n(g, 1) + " h", style = MaterialTheme.typography.labelMedium.copy(fontFamily = num),
-                            color = if (g > limit) Red else Amber, maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_gap_$k"))
-                    }
-                }
-                Box(Modifier.weight(1f)) {
-                    if (k == 0 && done && onCheck != null) {
-                        EmptyButton(d.e.firstEmpty(), wrong, check?.tookH, if (fed == 1) d.pansOutH else null, "feedcheck_empty") { edit = Edit(0, true) }
-                    } else if (done && onEmpty != null) {
-                        EmptyButton(d.e.laterEmpties()[hhmm(f)] ?: "", false, d.seenEmptyOf(d.e).getOrNull(k)?.let { it - f }, if (k == fed - 1) d.pansOutH else null, "feed_empty_$k") { edit = Edit(k, true) }
-                    } else if (k == fed && mine && !d.isFuture) Text("Loaded", style = MaterialTheme.typography.titleSmall, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).clickable { edit = Edit(k, false) }.padding(vertical = 11.dp)
-                            .testTag(if (k == 0) "feedcheck_loaded" else "feed_load_$k"))
-                }
-            }
+            if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")
         }
-        // after the last one: the hours empty before the first of the next day
-        val (next, g) = d.tomorrowFirst(o.feedings, feeds, gaps.last())
-        if (g >= 0.5 || next < feeds.first() - 0.1) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("tomorrow " + hhmm(next), style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
-                if (g >= 0.5) Text((if (g > limit) "⚠ " else "") + "empty " + Fmt.n(g, 1) + " h", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (g > limit) Red else Amber,
-                    maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_gap_after"))
-            }
-        }
+        val g = gaps.lastOrNull() ?: 0.0
+        if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before tomorrow", "feed_gap_after")
         // one more than planned
-        if (fed > 0 && fed == feeds.size && onLater != null) Text("+ feeding", style = MaterialTheme.typography.labelLarge, color = Color.White,
-            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).clickable { edit = Edit(fed, false) }.padding(horizontal = 14.dp, vertical = 8.dp).testTag("feed_load_$fed"))
-    }
-    // v110: the pans of a later feeding, or of yesterday's last
-    edit?.takeIf { it.empty && (it.night || it.k > 0) }?.let { w ->
-        val night = d.lastNight
-        val from = if (w.night) night?.first else d.poured.getOrNull(w.k)?.first
-        if (from == null) { edit = null; return@let }
-        val was = if (w.night) night!!.third else d.e.laterEmpties()[hhmm(from)] ?: ""
-        // hours from the feeding's midnight
-        val now = nowH?.let { if (w.night) it + 24 else it }
-        val next = if (w.night) d.poured.firstOrNull()?.first?.plus(24) else d.poured.getOrNull(w.k + 1)?.first
-        val start = hourOf(was) ?: (if (w.night) d.pansOutNightH else if (w.k == d.poured.size - 1) d.pansOutH else null)?.takeIf { now == null || it <= now } ?: now ?: from
-        FeedCheckDialog("Empty", start % 24, canNotEmpty = true, canClear = true, askBags = false, bags = null, planBags = 0.0, mustBags = false,
-            note = { h -> val took = ((h - from) % 24 + 24) % 24; when {
-                now != null && from + took > now + 0.02 -> "after now" to false
-                next != null && from + took > next + 0.02 -> "after the next feeding" to false
-                else -> "lasted " + hm(took) to true } },
-            onPick = { t, _ -> onEmpty?.invoke(if (w.night) d.day - 1 else d.day, if (w.night && d.lastNightFirst) null else hhmm(from), t); edit = null }, onDismiss = { edit = null })
-    }
-    edit?.takeIf { !(it.empty && (it.night || it.k > 0)) }?.let { w ->
-        val loadedH = d.loadedH; val first = w.k == 0
-        val was = d.poured.getOrNull(w.k)
-        val bags = if (first) d.e.loadedBags() else was?.second
-        val plan = if (w.k < feeds.size) d.bagsOf(w.k, feeds.size) else o.bagsPerFeeding
-        // an empty time that can't be (03:50 for 15:50) opens on the one it was meant to be
-        val start = if (w.empty) hourOf(d.e.firstEmpty())?.let { if (wrong) (it + 12) % 24 else it } ?: nowH else was?.first ?: nowH ?: feeds.getOrNull(w.k)
-        FeedCheckDialog(if (w.empty) "Empty" else "Loaded", start ?: 8.0, canNotEmpty = w.empty, canClear = w.empty || was != null, askBags = !w.empty || loadedH != null,
-            // a later feeding is kept with its bags: the plan's number stands there to be saved or changed
-            bags = bags ?: if (first) null else Math.round(plan * 2) / 2.0, planBags = plan, mustBags = !first,
-            note = { h -> val took = loadedH?.let { ((h - it) % 24 + 24) % 24 }
-                when {
-                    w.empty && took != null -> if (nowH != null && loadedH + took > nowH + 0.02) "after now" to false else "lasted " + hm(took) to true
-                    nowH != null && h > nowH + 0.02 -> "after now" to false
-                    !first && loadedH != null && h <= loadedH -> "before the first" to false
-                    else -> "" to true
-                } },
-            onPick = { t, b -> when {
-                w.empty -> onCheck?.invoke(null, t, b)
-                first -> onCheck?.invoke(t, null, b)
-                else -> onLater?.invoke(was?.first?.let { hhmm(it) }, t.ifBlank { null }, b)
-            }; edit = null },
-            onDismiss = { edit = null })
+        if (fed > 0 && fed >= feeds.size && canLoad(fed)) Text("+ feeding", style = MaterialTheme.typography.labelLarge, color = Color.White,
+            modifier = Modifier.padding(vertical = 4.dp).border(1.dp, Color.White.copy(alpha = if (at?.k == fed) 1f else 0.35f), RoundedCornerShape(10.dp))
+                .clickable { picked = Edit(fed, false) }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("feed_load_$fed"))
+
+        if (at != null) androidx.compose.runtime.key(at) {
+            if (at.empty) {
+                val from = if (at.night) night!!.first else d.poured[at.k].first
+                val was = if (at.night) night!!.third else emptyOf(at.k)
+                // hours from the feeding's midnight
+                val now = nowH?.let { if (at.night) it + 24 else it }
+                val after = if (at.night) d.poured.firstOrNull()?.first?.plus(24) else d.poured.getOrNull(at.k + 1)?.first
+                val expected = if (at.night) d.pansOutNightH else if (at.k == fed - 1) d.pansOutH else null
+                // an empty time that can't be (03:50 for 15:50) opens on the one it was meant to be
+                val start = hourOf(was)?.let { if (wrong && at.k == 0 && !at.night) (it + 12) % 24 else it } ?: expected?.takeIf { now == null || it <= now } ?: now ?: from
+                FeedEntry(if (at.night) "Yesterday's pans empty at" else "Feeding ${at.k + 1}, pans empty at", start, null, 0.0, was.isNotBlank(), true,
+                    note = { h -> val took = ((h - from) % 24 + 24) % 24
+                        when {
+                            now != null && from + took > now + 0.02 -> "after now" to false
+                            after != null && from + took > after + 0.02 -> "after the next one" to false
+                            else -> "lasted " + hm(took) to true
+                        } },
+                    onSave = { t, _ ->
+                        if (at.night) onEmpty?.invoke(d.day - 1, if (d.lastNightFirst) null else hhmm(from), t)
+                        else if (at.k == 0) onCheck?.invoke(null, t, null)
+                        else onEmpty?.invoke(d.day, hhmm(from), t)
+                        picked = null
+                    })
+            } else {
+                val first = at.k == 0; val was = d.poured.getOrNull(at.k)
+                val plan = if (at.k < feeds.size) d.bagsOf(at.k, feeds.size) else o.bagsPerFeeding
+                FeedEntry("Feeding ${at.k + 1}, loaded at", was?.first ?: nowH ?: feeds.getOrNull(at.k) ?: 8.0, was?.second, plan, was != null, false,
+                    note = { h ->
+                        when {
+                            nowH != null && h > nowH + 0.02 -> "after now" to false
+                            !first && d.loadedH?.let { h <= it } == true -> "before the first" to false
+                            else -> "" to true
+                        } },
+                    onSave = { t, b ->
+                        if (first) onCheck?.invoke(t, null, b) else onLater?.invoke(was?.first?.let { hhmm(it) }, t.ifBlank { null }, b)
+                        picked = null
+                    })
+            }
+        }
     }
 }
 
-/** the Empty button of a feeding: the time entered ([value]: "", "none" or "HH:mm") and how long the feed lasted, or the hour it is [expected] */
 @Composable
-private fun EmptyButton(value: String, wrong: Boolean, tookH: Double?, expected: Double?, tag: String, onClick: () -> Unit) {
+private fun GapText(t: String, tag: String) =
+    Text(t, style = MaterialTheme.typography.labelLarge, color = Red, maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp).testTag(tag))
+
+/** one line of the feedings' table: its name, then loaded, bags and empty in their columns */
+@Composable
+private fun FeedRow(name: String, loaded: @Composable () -> Unit, bags: @Composable () -> Unit, empty: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false, modifier = Modifier.width(74.dp))
+        Box(Modifier.weight(1f)) { loaded() }
+        Box(Modifier.weight(0.8f)) { bags() }
+        Box(Modifier.weight(1.2f)) { empty() }
+    }
+}
+
+@Composable
+private fun HeadText(t: String) = Text(t, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, maxLines = 1,
+    modifier = Modifier.fillMaxWidth())
+
+/** one value of the table; [on]: the one being entered under it; [sub]: a small line under it (v116: the pans of a feeding to come) */
+@Composable
+private fun CellText(t: String, color: Color, modifier: Modifier = Modifier, on: Boolean = false, sub: String? = null, subColor: Color = color, subTag: String = "") =
+    if (sub == null) Text(t, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = color, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+        modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = if (on) 0.18f else 0f), RoundedCornerShape(8.dp)).then(modifier).padding(vertical = 10.dp))
+    else Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = if (on) 0.18f else 0f), RoundedCornerShape(8.dp)).then(modifier).padding(vertical = if (sub == null) 10.dp else 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(t, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = color, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.labelMedium, color = subColor, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+            modifier = if (subTag.isEmpty()) Modifier else Modifier.testTag(subTag))
+    }
+
+/** v116: one repeat of a pan pattern: ● on, ○ off ("●●●○" = 3 on · 1 off) */
+fun panDots(p: OutputData.PanPattern): String = "●".repeat(p.on.coerceIn(1, 6)) + "○".repeat(p.off.coerceIn(0, 6))
+
+/**
+ * v116: what is left of the day once feed is in: 1, 2 or 3 more feedings, the bags shared evenly, each with the pans it takes, the birds
+ * a pan and the hours; red where the lines can't do it (too few bags for the birds' pans) or the pans would stand empty too long. A tap
+ * picks it: the table, the next feeding and the pans follow.
+ */
+@Composable
+fun RestPicker(d: OutputData, rest: List<OutputData.RestOption>, o: OutputData.FeedOption, onPick: (Int) -> Unit) {
     val num = com.example.ui.theme.NumberFont
-    OutlinedButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp), modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text((if (wrong) "⚠ " else "") + "Empty " + when (value) { "none" -> "no"; "" -> "—"; else -> value }, color = if (wrong) Red else Color.White, maxLines = 1, softWrap = false)
-            if (tookH != null) Text("lasted " + hm(tookH), style = MaterialTheme.typography.labelMedium.copy(fontFamily = num), color = kindColor(ValueKind.PRESENT), maxLines = 1, softWrap = false,
-                modifier = Modifier.testTag(if (tag == "feedcheck_empty") "feedcheck_took" else tag + "_took"))
-            else if (value.isBlank() && expected != null) Text("≈ " + hhmm(expected), style = MaterialTheme.typography.labelMedium.copy(fontFamily = num), color = kindColor(ValueKind.PREDICTED), maxLines = 1, softWrap = false,
-                modifier = Modifier.testTag(tag + "_expected"))
+    val pr = kindColor(ValueKind.PREDICTED)
+    val dim = Color.White.copy(alpha = 0.6f)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_rest"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Left today", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(Fmt.n(d.restBags, 1) + " bags", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false,
+                modifier = Modifier.testTag("feed_rest_bags"))
+        }
+        for (r in rest) {
+            val on = !o.manual && o.feedings == d.poured.size + r.feedings
+            val p = r.pattern
+            val bad = p == null || r.gapOver
+            Column(Modifier.fillMaxWidth().border(if (on) 2.dp else 1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(12.dp))
+                .clickable { onPick(r.pick) }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("feed_rest_${r.feedings}")) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${r.feedings} ×", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.width(44.dp))
+                    Text(Fmt.n(r.each, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false, modifier = Modifier.width(56.dp))
+                    Text(p?.label?.lowercase() ?: "too few bags", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (p == null) Red else pr, maxLines = 1,
+                        softWrap = false, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.hours.joinToString(" · ") { hhmm(it) }, style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (r.gapOver) Red else dim, maxLines = 1,
+                        softWrap = false, modifier = Modifier.weight(1f))
+                    val s = if (p == null) d.leastFeedingBags?.let { "needs " + Fmt.n(it, 1) } ?: ""
+                        else Fmt.i(p.openPerLine * d.feederLines) + " pans · " + Fmt.i(p.birdsPerPan.roundToInt()) + " a pan"
+                    Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (p == null) Red else dim, maxLines = 1, softWrap = false)
+                }
+                if (r.gapOver && p != null) Text("⚠ pans empty too long", style = MaterialTheme.typography.labelLarge, color = Red, maxLines = 1)
+            }
         }
     }
 }
+
+/** when the pans were seen empty ("", "none" or "HH:mm"), else the hour it is [expected] (yellow, ≈) */
+@Composable
+private fun EmptyCell(value: String, wrong: Boolean, expected: Double?, tag: String, on: Boolean, onClick: (() -> Unit)?) {
+    val entered = value.isNotBlank()
+    CellText(if (wrong) "⚠ $value" else if (value == "none") "not yet" else if (entered) value else if (expected != null) "≈ " + hhmm(expected) else "—",
+        if (wrong) Red else if (entered) kindColor(ValueKind.PRESENT) else if (expected != null) kindColor(ValueKind.PREDICTED) else Color.White.copy(alpha = 0.6f),
+        (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).testTag(tag), on)
+}
+
+/**
+ * v115: one feeding's entry, in the card: the time, the bags ([empty]: the time alone), what the time means, and Save. What stands
+ * there is what is saved. The time follows the clock until it is moved.
+ */
+@Composable
+private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Double, entered: Boolean, empty: Boolean, note: (Double) -> Pair<String, Boolean>, onSave: (String, Double?) -> Unit) {
+    var time by remember { mutableStateOf<String?>(null) }
+    var typed by remember { mutableStateOf<Double?>(null) }
+    val t = time ?: hhmm(atH)
+    val b = typed ?: bags ?: (Math.round(planBags * 2) / 2.0).coerceAtLeast(0.5)
+    val bNow by rememberUpdatedState(b)
+    val (says, can) = note(if (time == null) ((atH % 24) + 24) % 24 else hourOf(t)!!)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(12.dp).testTag("feed_entry"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+            if (says.isNotEmpty()) Text(says, style = MaterialTheme.typography.labelLarge, color = if (can) kindColor(ValueKind.PRESENT) else Red, maxLines = 1, softWrap = false,
+                modifier = Modifier.testTag("feedcheck_note"))
+        }
+        // one under the other: side by side they run into their buttons on a narrow phone or with large text
+        TimeStepper(t, "time", "feedcheck_time", color = if (can) Color.White else Red) { time = it }
+        // half bags
+        if (!empty) Stepper(Fmt.n(b, 1), "bags", "feedcheck_bags_n", Modifier.fillMaxWidth()) { n ->
+            val half = if (n > 0) floor(bNow * 2 + 1e-6) else ceil(bNow * 2 - 1e-6)
+            typed = ((half + n) / 2).coerceIn(0.5, 500.0)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (entered) EntryButton("Remove", "feedcheck_clear", false, Modifier.weight(1f)) { onSave("", null) }
+            if (empty) EntryButton("Not yet", "feedcheck_not_empty", false, Modifier.weight(1f)) { onSave("none", null) }
+            EntryButton("Save", "feedcheck_save", true, Modifier.weight(1.6f), can) { onSave(t, if (empty) null else b) }
+        }
+    }
+}
+
+@Composable
+private fun EntryButton(label: String, tag: String, main: Boolean, modifier: Modifier, ok: Boolean = true, go: () -> Unit) =
+    Text(label, style = MaterialTheme.typography.titleSmall, color = if (main) Color.Black else Color.White, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+        modifier = modifier.background(if (main) Color.White.copy(alpha = if (ok) 1f else 0.35f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .border(1.dp, Color.White.copy(alpha = if (main) 0f else 0.5f), RoundedCornerShape(10.dp)).clickable(enabled = ok, onClick = go).padding(vertical = 12.dp).testTag(tag))
 
 /**
  * v102: the day as one bar: feed in the pans (green as seen, yellow as expected), the hours they stand empty (red), the hours too
@@ -348,47 +432,5 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
         } }
         KeyLine(*listOfNotNull(if (fed > 0) seen to "in pans" else null, pr.copy(alpha = 0.5f) to "expected", if (gaps.any { it >= 0.5 }) Red to "empty" else null,
             if (d.sweetHours.isNotEmpty()) Sweet to "at target" else null, if (d.hotHours.isNotEmpty()) Amber to "hot" else null).toTypedArray())
-    }
-}
-
-/** The time (as the phone shows it: am/pm or 24 h) and the bags of a feeding; [note] says what the time means, and if it can be. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FeedCheckDialog(title: String, atH: Double, canNotEmpty: Boolean, canClear: Boolean, askBags: Boolean, bags: Double?, planBags: Double, mustBags: Boolean,
-                            note: (Double) -> Pair<String, Boolean>, onPick: (String, Double?) -> Unit, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    val m0 = ((atH * 60).roundToInt() % 1440 + 1440) % 1440
-    val state = rememberTimePickerState(m0 / 60, m0 % 60, is24Hour = android.text.format.DateFormat.is24HourFormat(ctx))
-    var text by remember { mutableStateOf(bags?.let { Fmt.n(it, 1) } ?: "") }
-    val typed = text.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it in 0.0..500.0 }
-    // half bags, from the plan's number until one is entered
-    fun step(by: Double) { text = Fmt.n((Math.round((typed ?: planBags) * 2) / 2.0 + (if (typed == null) 0.0 else by)).coerceAtLeast(0.5), 1) }
-    /** the bags to save: null leaves what is there, 0 takes it out */
-    fun out(): Double? = if (!askBags) null else if (text.isBlank()) (if (bags != null) 0.0 else null) else typed
-    // a Dialog with a Surface (an AlertDialog never went idle under the screen tests, v88)
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.padding(16.dp)) {
-            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                if (askBags) Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { step(-0.5) }, modifier = Modifier.testTag("feedcheck_bags_less")) { Text("−", color = Color.White) }
-                    OutlinedTextField(text, { t -> text = t.filter { it.isDigit() || it == '.' || it == ',' }.take(5) }, label = { Text("Bags") }, singleLine = true,
-                        placeholder = { Text(Fmt.n(planBags, 1), color = kindColor(ValueKind.PREDICTED).copy(alpha = 0.6f)) }, isError = text.isNotBlank() && typed == null,
-                        textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont, color = Color.White),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.width(110.dp).testTag("feedcheck_bags_field"))
-                    OutlinedButton(onClick = { step(0.5) }, modifier = Modifier.testTag("feedcheck_bags_more")) { Text("+", color = Color.White) }
-                }
-                TimePicker(state = state)
-                val (says, can) = note(state.hour + state.minute / 60.0)
-                Text(String.format("%02d:%02d", state.hour, state.minute) + (if (says.isEmpty()) "" else " · $says"), style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
-                    color = if (can) kindColor(ValueKind.PRESENT) else Red, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("feedcheck_note"))
-                val ok = if (mustBags) typed != null && typed > 0 else text.isBlank() || typed != null
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (canNotEmpty) TextButton(onClick = { onPick("none", out()) }, enabled = ok, modifier = Modifier.testTag("feedcheck_not_empty")) { Text("Not empty") }
-                    if (canClear) TextButton(onClick = { onPick("", null) }, modifier = Modifier.testTag("feedcheck_clear")) { Text("Clear") }
-                    TextButton(onClick = { onPick(String.format("%02d:%02d", state.hour, state.minute), out()) }, enabled = ok && can, modifier = Modifier.testTag("feedcheck_save")) { Text("Save") }
-                }
-            }
-        }
     }
 }

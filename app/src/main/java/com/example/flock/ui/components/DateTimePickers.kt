@@ -78,46 +78,11 @@ fun DatePickerField(
     }
 }
 
-/** Read-only field that opens a Material time picker. Value is HH:mm (24h). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A time (HH:mm, 24 h) set in place with − and + (v115: no popup). */
 @Composable
 fun TimePickerField(
     label: String,
     valueHHmm: String,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier
-) {
-    var show by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = valueHHmm,
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text(label) },
-        trailingIcon = {
-            IconButton(onClick = { show = true }) {
-                Icon(Icons.Default.Schedule, contentDescription = "Pick time")
-            }
-        },
-        modifier = modifier.clickable { show = true }
-    )
-    if (show) TimePickDialog(label, valueHHmm, { onPick(it); show = false }, { show = false })
-}
-
-/** The Material time picker in a dialog (24 h); [onPick] gets HH:mm. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TimePickDialog(label: String, valueHHmm: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val parts = valueHHmm.split(":")
-    val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8
-    val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-    val state = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        confirmButton = { TextButton(onClick = { onPick(String.format("%02d:%02d", state.hour, state.minute)) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        title = { Text(label) },
-        text = { TimePicker(state = state) }
-    )
-}
+) = TimeStepper(valueHHmm, label, "time_field", modifier, onPick = onPick)

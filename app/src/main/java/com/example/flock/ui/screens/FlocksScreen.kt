@@ -332,10 +332,8 @@ private fun CreateFlockDialog(
                     FilterChip(selected = breed == "Ross308", onClick = { breed = "Ross308" }, label = { Text("Ross 308") })
                     FilterChip(selected = breed == "Cobb500", onClick = { breed = "Cobb500" }, label = { Text("Cobb 500") })
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DatePickerField(label = "Placement date", valueIso = startDate, onPick = { startDate = it }, modifier = Modifier.weight(1.4f))
-                    TimePickerField(label = "Time", valueHHmm = startTime, onPick = { startTime = it }, modifier = Modifier.weight(1f))
-                }
+                DatePickerField(label = "Placement date", valueIso = startDate, onPick = { startDate = it }, modifier = Modifier.fillMaxWidth())
+                TimePickerField(label = "Placement time", valueHHmm = startTime, onPick = { startTime = it }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(placed, { placed = it.filter { c -> c.isDigit() } }, label = { Text("Birds placed") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(transitMort, { transitMort = it.filter { c -> c.isDigit() } }, label = { Text("Transit mortality") }, singleLine = true, modifier = Modifier.weight(1f))

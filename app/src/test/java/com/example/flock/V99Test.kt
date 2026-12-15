@@ -120,7 +120,8 @@ class V99Test {
             swipe(androidx.compose.ui.geometry.Offset(x0 + w * 13f / 24, 40f), androidx.compose.ui.geometry.Offset(x0 + w * 17f / 24, 40f), 600) }
         rule.mainClock.advanceTimeBy(500)
         assertEquals(6.0, set!![0], 0.0); assertEquals(22.0, set!![1], 0.26)
-        rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertExists()
+        // v115: said in words only past the age's limit
+        assertTrue(shown.emptyHours(shown.daySchedule(2).feeds)[1] > d.emptyHours(d.daySchedule(2).feeds)[1] + 1)
         rule.onRoot().captureRoboImage("src/test/screenshots/v99_pin_late.png")
         rule.onNodeWithTag("feed_times_plan", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)
         assertNull(set)

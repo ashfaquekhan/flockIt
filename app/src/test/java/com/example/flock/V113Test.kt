@@ -84,10 +84,10 @@ class V113Test {
         println("PROBE days " + (7..16).map { n -> at(n, mapOf(d12, d13)).let { x -> "$n %.1f ".format(x.dayBags) + x.chosen.let { "${it.feedings}${if (it.manual) "h" else "a"} ${it.pattern.label} ${it.pattern.openPerLine} ${it.safe}" } } })
     }
 
-    @Config(qualifiers = "w360dp-h1250dp-xhdpi") @Test fun theCard() {
+    @Config(qualifiers = "w360dp-h2600dp-xhdpi") @Test fun theCard() {
         val d = at(14, mapOf(d12, 13 to Triple("05:50", "15:10", "05:50=10;17:00=10"))); rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(4.0, d.plannedFeedings), nowH = 4.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { _, _, _ -> }) } } }
-        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_to_sensor", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v113_to_sensor.png")
+        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_more", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500); rule.onNodeWithTag("feed_to_sensor", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v113_to_sensor.png")
     }
 }

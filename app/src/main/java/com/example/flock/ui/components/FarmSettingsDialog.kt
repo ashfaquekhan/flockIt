@@ -207,20 +207,18 @@ fun FarmSettingsDialog(
                         // House & Specs
                         Text("Shed Geometry & Hardware", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal))
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = farmName,
-                                onValueChange = { farmName = it },
-                                label = { Text("Farm / house name") },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TimePickerField(
-                                label = "Daily lock-out time",
-                                valueHHmm = cutoffTime,
-                                onPick = { cutoffTime = it },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        OutlinedTextField(
+                            value = farmName,
+                            onValueChange = { farmName = it },
+                            label = { Text("Farm / house name") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TimePickerField(
+                            label = "Daily lock-out time",
+                            valueHHmm = cutoffTime,
+                            onPick = { cutoffTime = it },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         OutlinedTextField(
                             value = timeZone,

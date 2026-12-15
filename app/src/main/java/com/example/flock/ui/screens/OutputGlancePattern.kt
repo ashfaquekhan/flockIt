@@ -37,25 +37,26 @@ import kotlin.math.roundToInt
 
 /**
  * v107: look at the pan pattern for any number of bags, for every number of feedings, without changing the day. It stands at the
- * day's bags (predicted, ideal, com or the farm's own) and goes back there when they change. Green on the line: from the fewest
+ * day's bags (predicted, ideal, com, planned or loaded) and goes back there when they change. Green on the line: from the fewest
  * bags the picked feedings are good with, to the most birds of this weight take.
  */
 @Composable
 fun PatternGlance(d: OutputData, picked: OutputData.FeedOption) {
     if (d.dayBags <= 0) return
-    var bags by remember(d.day, d.dayBags) { mutableStateOf(d.dayBags) }
+    // v114: at the bags loaded once they all are
+    var bags by remember(d.day, d.totalBags) { mutableStateOf(d.totalBags) }
     val num = com.example.ui.theme.NumberFont
     val red = kindColor(ValueKind.MAX); val pr = kindColor(ValueKind.PREDICTED); val ok = Color(0xFF66BB6A); val dim = Color.White.copy(alpha = 0.6f)
     val leasts = remember(d, picked.manual) { d.feedOptions.filter { it.manual == picked.manual }.associate { it.feedings to d.leastGoodBags(it.feedings, it.manual) } }
     val least = leasts[picked.feedings]
     val most = d.feedMaxBags
-    val lo = Math.floor(min(min(d.feedMinBags, d.dayBags), least ?: d.feedMinBags))
-    val hi = Math.ceil(max(max(most, d.dayBags), least ?: most))
+    val lo = Math.floor(min(min(d.feedMinBags, min(d.dayBags, d.totalBags)), least ?: d.feedMinBags))
+    val hi = Math.ceil(max(max(most, max(d.dayBags, d.totalBags)), least ?: most))
     if (hi - lo < 1) return
     val rows = remember(d, bags, picked.manual) { d.feedOptionsFor(bags).filter { it.manual == picked.manual } }
-    // where to start from: ideal, predicted, com, and the farm's own bags when it set them
+    // where to start from: ideal, predicted, com, the bags the farm set on the slider, and (v114) the bags it loaded
     val starts = bagMarksOf(d).filter { it.name != "min" && it.name != "max" }.map { Triple(it.name, it.bags, it.color) } +
-        listOfNotNull(d.bagsPicked?.let { Triple("yours", it, Color.White) })
+        listOfNotNull(if (d.allLoaded) Triple("loaded", d.totalBags, kindColor(ValueKind.PRESENT)) else d.bagsPicked?.let { Triple("planned", it, Color.White) })
     val good = least != null && bags >= least - 1e-6 && bags <= most + 1e-6
     Column(Modifier.fillMaxWidth().padding(top = 16.dp).testTag("pattern_glance"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -81,7 +82,6 @@ fun PatternGlance(d: OutputData, picked: OutputData.FeedOption) {
                 listOf(least, most).forEach { drawLine(ok, Offset(x(it), y - 11.dp.toPx()), Offset(x(it), y + 11.dp.toPx()), 3.dp.toPx()) }
             }
             // the ideal, the company's and the predicted
-            starts.forEach { drawCircle(it.third, 4.dp.toPx(), Offset(x(it.second), y - 15.dp.toPx())) }
             drawCircle(Color.White, 11.dp.toPx(), Offset(x(bags), y)); drawCircle(if (good) pr else red, 6.dp.toPx(), Offset(x(bags), y))
         }
         Row(Modifier.fillMaxWidth()) {

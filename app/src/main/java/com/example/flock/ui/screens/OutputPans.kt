@@ -59,11 +59,9 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
         }
         val repeat = max(1, pat.on + pat.off)
         val shown = (if (pat.off == 0) 10 else repeat * max(2, (12 + repeat - 1) / repeat)).coerceAtMost(max(1, d.pansInArea))
-        val firstOff = (0 until repeat).firstOrNull { !pat.onInSeries(it) } ?: -1
-        Canvas(Modifier.fillMaxWidth().height(78.dp).padding(top = 6.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(74.dp).padding(top = 6.dp)) {
             val px = density
             val p = Paint().apply { isAntiAlias = true; textSize = 12f * px; typeface = com.example.ui.theme.AppFonts.mono; color = dim.toArgb(); textAlign = Paint.Align.CENTER }
-            val pOn = Paint(p).apply { color = pr.toArgb() }
             val y = size.height * 0.36f
             val hopW = 26f * px
             val left = hopW + 6f * px
@@ -74,7 +72,7 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
             // the tube (by the line): hopper to sensor, the floor's part solid, beyond the barricade dashed
             run {
                 drawRect(Color.White.copy(alpha = 0.85f), Offset(0f, y - 16f * px), Size(hopW, 22f * px), style = Stroke(1.5f * px))
-                drawContext.canvas.nativeCanvas.drawText("hopper", hopW / 2 + 2f * px, y + 30f * px, p)
+                drawContext.canvas.nativeCanvas.drawText("hopper", 0f, y + 30f * px, Paint(p).apply { textAlign = Paint.Align.LEFT })
                 drawLine(ValuePredicted.copy(alpha = 0.8f), Offset(hopW, y - 13f * px), Offset(barX, y - 13f * px), 2f * px)
                 drawLine(ValuePredicted.copy(alpha = 0.8f), Offset(barX, y - 13f * px), Offset(sensorX, y - 13f * px), 2f * px,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * px, 4f * px)))
@@ -87,18 +85,16 @@ fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern
                     val k = r * 0.6f
                     drawLine(Color.White.copy(alpha = 0.45f), Offset(c.x - k, c.y - k), Offset(c.x + k, c.y + k), 1.2f * px)
                 }
-                // the words under the first pan on and the first pan off only
-                if (pat.off > 0 && (i == 0 || i == firstOff)) drawContext.canvas.nativeCanvas.drawText(if (pat.onInSeries(i)) "on" else "off", c.x, y + r + (if (pat.onInSeries(i) || i - 1 > 0) 16f else 30f) * px, if (pat.onInSeries(i)) pOn else p)
             }
             // … the rest of the floor, then the last barricade
             drawContext.canvas.nativeCanvas.drawText("…", left + shown * step + 10f * px, y + 4f * px, p)
             drawLine(Color.White, Offset(barX, y - 20f * px), Offset(barX, y + 14f * px), 2.4f * px)
-            drawContext.canvas.nativeCanvas.drawText(ft(d.barricadeFtNow) + " ft", barX, y + 30f * px, p)
+            // v115: its feet only when it stands short of the line's end
+            if (d.barricadeFtNow < d.farm.usableLengthFt - 0.5) drawContext.canvas.nativeCanvas.drawText(ft(d.barricadeFtNow) + " ft", barX - 24f * px, y + 30f * px, p)
             // the sensor pan at the line's end
             run {
                 drawRect(ValuePredicted, Offset(sensorX - 6f * px, y - 6f * px), Size(12f * px, 12f * px))
-                drawContext.canvas.nativeCanvas.drawText("sensor", sensorX - 12f * px, y - 22f * px, p)
-                drawContext.canvas.nativeCanvas.drawText(ft(d.farm.usableLengthFt), sensorX - 6f * px, y + 30f * px, p)
+                drawContext.canvas.nativeCanvas.drawText("sensor", size.width, y + 30f * px, Paint(p).apply { textAlign = Paint.Align.RIGHT })
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

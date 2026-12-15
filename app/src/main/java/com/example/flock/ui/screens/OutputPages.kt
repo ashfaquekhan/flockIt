@@ -408,13 +408,17 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
     // the plan's own pick moves with the bags; the farm's stays
     val pick = if (dBags === d0) pick0 else d.pickedOption
     val o = d.feedOptions[pick.coerceIn(0, d.feedOptions.size - 1)]
-    val pat = d.patternFor(pick)
+    // v116: the pans are those of the next feeding, for its own bags (before: one setting for the day's smallest feeding)
+    val nextBags = d.poured.size.takeIf { it < o.feedings }?.let { d.bagsOf(it, o.feedings) }
+    val pat = (if (o.manual) null else nextBags?.let { d.panFor(it) }) ?: d.patternFor(pick)
+    val reach = if (o.manual || nextBags == null) o.canFill else d.pansFilledBy(nextBags / max(1, d.feederLines))
     val from = d.penStartFt
     val to = d.barricadeFtNow
     // set on this day or before (else the brooding plan's floor, drawn dashed)
     val isSet = pending == null && d0.rows.any { it.dayNumber <= d0.day && (it.penStartFt != null || it.broodingLength != null) }
     val iso = remember(d, pat, from, to, isSet, hour) { isoFarmOf(d, pat, from, to, !isSet, hour) }
-    val perBird = d.dayBags * d.bagKg * 1000 / d.liveSafe
+    val perBird = d.totalBags * d.bagKg * 1000 / d.liveSafe   // v114: of the bags loaded, once they all are
+    val fedKind = if (d.allLoaded) P else PR
     val walk = d.feedWalkM(pat)
     val lim = d.walkLimits
     fun ft(x: Double) = x.roundToInt().toString()
@@ -429,7 +433,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
     }
     val lines = buildList {
         // v76: the bags (by hand, auto feeder, a feeding, a line) are in the pour table above the list
-        add(PLine("Feed per bird", v(perBird, 1, PR), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))
+        add(PLine("Feed per bird", v(perBird, 1, fedKind), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))
         // v84: the feed for the day's heat, as the other numbers
         d.heatFeedPerBird?.let { hf -> val f = d.heatFeedF ?: 1.0
             add(PLine("Feed for the heat", v(hf, 1, PR), "g", trendOf(hf, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER,
@@ -456,6 +460,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         add(PLine("Farm factor", vt("×" + Fmt.n(fp.factor.k, 2), PR), "", null,
             refs = listOfNotNull("curves 1.00" to kindColor(I), fp.factor.past?.let { "past " + Fmt.n(it.ratio, 2) to kindColor(E) },
                 fp.factor.now?.let { "7 days " + Fmt.n(it.ratio, 2) to kindColor(E) }), tag = "line_appetite"))
+        // v112: what a line needs for the feed to get to its sensor with these pans on (v115: here, off the pour table)
+        if (!o.manual) add(PLine("To the sensor", v(d.bagsToReach(pat.openPerLine) / max(1, d.feederLines), 2, PR), "bags a line", null, refs = emptyList(), tag = "feed_to_sensor"))
         // v110: how fast the flock clears its pans, from the Loaded and Empty times
         d.eatSpeed?.let { s -> val b = d.needBags / 24
             add(PLine("Eating speed", v(b * s.day, 2, PR), "bags/h", null, refs = listOfNotNull(if (s.nightSeen) "night " + Fmt.n(b * s.night, 2) to kindColor(PR) else null,
@@ -490,14 +496,21 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v102: what comes next, every feeding of the day with its Loaded, the times to slide; then the bags, then how they are given
         NextFeeding(d, o, nowH)
         FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
+        // v116: once feed is in, what is left of the day: 1, 2 or 3 more, each with its pans, to pick before the next feeding
+        val rest = if (o.manual) emptyList() else d.restOptions
+        if (rest.isNotEmpty()) RestPicker(d, rest, o, onPick)
         FeedTimeline(d, o, nowH, onTimes)
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
         // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
         val picked = d.bagsPicked != null
-        ParamLine(PLine("Bags to use", v(d.dayBags, 1, if (picked) P else PR), "bags", trendOf(d.dayBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
-            sub = "pour " + Math.round(d.dayBags) + " · " + Fmt.i((d.dayBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird",
-            subKind = if (picked) P else PR, tag = "feed_conclusion"))
+        // v114: once the day's feed is loaded the total is what was loaded, the plan beside it
+        val bagsKind = if (picked || d.allLoaded) P else PR
+        val loaded = d.loadedSum
+        ParamLine(PLine(if (d.allLoaded) "Bags loaded" else "Bags to use", v(d.totalBags, 1, bagsKind), "bags", trendOf(d.totalBags, d.comBags, Better.CLOSER, 10.0), refs = emptyList(),
+            sub = (if (d.allLoaded) "planned " + Fmt.n(d.dayBags, 1) else if (loaded != null) "loaded " + Fmt.n(loaded, 1) else "pour " + Math.round(d.dayBags)) +
+                " · " + Fmt.i((d.totalBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird",
+            subKind = bagsKind, tag = "feed_conclusion"))
         if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         CardRule()
@@ -508,11 +521,11 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 .takeIf { it >= 0 } ?: d.feedOptions.indexOfFirst { it.manual == manual }
             PickChips(listOf("auto" to "Auto", "manual" to "By hand"), if (o.manual) "manual" else "auto",
                 { onPick(modeIdx(it == "manual")) }, "feed",
-                subs = mapOf((if (rec.manual) "manual" else "auto") to "★"),
+                subs = mapOf("auto" to (if (rec.manual) " " else "★"), "manual" to (if (rec.manual) "★" else " ")),
                 icons = mapOf("auto" to GIcon.AUTOFEED, "manual" to GIcon.HAND))
         }
         val times = d.feedOptions.withIndex().filter { it.value.manual == o.manual }
-        PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
+        if (rest.isEmpty()) PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
             "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") + opt.pansOn(d.feederLines) + " pans") },
             bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
         // v95: the lines can't feed these birds without crowding the pans — by hand
@@ -522,7 +535,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
-        FarmIso(iso.copy(fillReach = o.canFill, byHand = o.manual, dayBags = d.dayBags, feedings = o.feedings), IsoView.FEED, Modifier.testTag("feeder_anim"))
+        FarmIso(iso.copy(fillReach = reach, byHand = o.manual, dayBags = d.dayBags, feedings = o.feedings), IsoView.FEED, Modifier.testTag("feeder_anim"))
         KeyLine(kindColor(PR) to "pan on", Color.White.copy(alpha = 0.55f) to "off", Color.White to "barricade", kindColor(I) to "ideal")
         // the first and last barricade: drag them along the house (5 ft steps), then set them from this day on
         if (onBarricades != null) {
@@ -977,7 +990,7 @@ fun BarricadeSlider(from: Float, to: Float, max: Float, moving: Boolean, ideal: 
         return if (abs(x - (padPx + cur.first / max * w)) <= abs(x - (padPx + cur.second / max * w))) 0 else 1
     }
     val accent = kindColor(if (moving) PR else P)
-    Canvas(modifier.fillMaxWidth().height(54.dp)
+    Canvas(modifier.fillMaxWidth().height(66.dp)
         .pointerInput(max) {
             var which = 0
             detectHorizontalDragGestures(onDragStart = { o -> which = nearer(o.x, size.width.toFloat(), padL.toPx()) }) { ch, _ ->
@@ -987,15 +1000,15 @@ fun BarricadeSlider(from: Float, to: Float, max: Float, moving: Boolean, ideal: 
             detectTapGestures { o -> moved(o.x, size.width.toFloat(), padL.toPx(), nearer(o.x, size.width.toFloat(), padL.toPx())) }
         }) {
         val padPx = padL.toPx(); val w = size.width - padPx - padR.toPx()
-        val y = size.height - 16.dp.toPx()
+        val y = size.height - 28.dp.toPx()   // v115: the ends' names clear of the ideal marks
         val xa = padPx + from / max * w; val xb = padPx + to / max * w
         val paint = android.graphics.Paint().apply { isAntiAlias = true; typeface = com.example.ui.theme.AppFonts.mono; textSize = 11.dp.toPx() }
         // the house, front to back, and its ends named
         drawLine(Color.White.copy(alpha = 0.3f), Offset(padPx, y), Offset(padPx + w, y), 1.5.dp.toPx())
         listOf(padPx, padPx + w).forEach { x -> drawLine(Color.White.copy(alpha = 0.3f), Offset(x, y - 5.dp.toPx()), Offset(x, y + 5.dp.toPx()), 1.dp.toPx()) }
         paint.color = Color.White.copy(alpha = 0.5f).toArgb(); paint.textSize = 10.dp.toPx()
-        paint.textAlign = android.graphics.Paint.Align.LEFT; drawContext.canvas.nativeCanvas.drawText(ends.first, padPx, size.height - 1.dp.toPx(), paint)
-        paint.textAlign = android.graphics.Paint.Align.RIGHT; drawContext.canvas.nativeCanvas.drawText(ends.second, padPx + w, size.height - 1.dp.toPx(), paint)
+        paint.textAlign = android.graphics.Paint.Align.LEFT; drawContext.canvas.nativeCanvas.drawText(ends.first, padPx, size.height - 5.dp.toPx(), paint)
+        paint.textAlign = android.graphics.Paint.Align.RIGHT; drawContext.canvas.nativeCanvas.drawText(ends.second, padPx + w, size.height - 5.dp.toPx(), paint)
         // the birds' floor
         drawLine(accent, Offset(xa, y), Offset(xb, y), 3.dp.toPx())
         // the ideal barricades (v59): blue marks under the line, where the floor would hold the birds at the ideal density
@@ -1075,8 +1088,6 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
             Text("kg", style = small, color = dim, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
         }
         row("Each line", d.bagsOf(if (d.poured.size < o.feedings) d.poured.size else 0, o.feedings) / max(1, d.feederLines), "× ${d.feederLines} lines", "feed_line", 2)
-        // v112: what a line needs for the feed to get to its sensor with these pans on
-        if (!o.manual) row("To the sensor", d.bagsToReach(pat.openPerLine) / max(1, d.feederLines), "", "feed_to_sensor", 2)
         // v79: the pans as a short drawing of one line, the pattern in words over it
         Spacer(Modifier.height(10.dp))
         PanStrip(d, o, pat)
@@ -1094,8 +1105,8 @@ fun bagMarksOf(d: OutputData): List<BagMark> {
 }
 
 /**
- * v96: the day's bags on a slider from min to max, the ideal, the company's and the predicted marked on it. Drag to any half
- * bag, or tap a name for exactly its number. [onMove] while the finger moves, [onSet] when it lets go (null: the predicted).
+ * v96: the day's bags on a slider from min to max, the ideal, the company's and the predicted marked on it. Drag the knob to any
+ * half bag, or tap a name for exactly its number (v114: only a drag that starts on the knob sets it, so scrolling past cannot). [onMove] while the finger moves, [onSet] when it lets go (null: the predicted).
  */
 @Composable
 fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Double) -> Unit, onSet: (Double?) -> Unit) {
@@ -1103,19 +1114,20 @@ fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Dou
     if (hi - lo < 0.1) return
     val moveNow by androidx.compose.runtime.rememberUpdatedState(onMove)
     val setNow by androidx.compose.runtime.rememberUpdatedState(onSet)
+    val bagsNow by androidx.compose.runtime.rememberUpdatedState(bags)
     val accent = kindColor(if (picked) P else PR)
     Column(Modifier.fillMaxWidth().testTag("bags_slider_box")) {
         Canvas(Modifier.fillMaxWidth().height(48.dp).testTag("bags_slider")
             .pointerInput(lo, hi) {
                 val pad = 14.dp.toPx()
                 fun at(x: Float): Double = (Math.round((lo + ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)) * 2) / 2.0).coerceIn(lo, hi)
-                var last = lo
-                detectHorizontalDragGestures(onDragStart = { o -> last = at(o.x); moveNow(last) }, onDragEnd = { setNow(last) }, onDragCancel = { setNow(last) }) { ch, _ ->
-                    ch.consume(); last = at(ch.position.x); moveNow(last) }
-            }
-            .pointerInput(lo, hi) {
-                val pad = 14.dp.toPx()
-                detectTapGestures { o -> setNow((Math.round((lo + ((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)) * 2) / 2.0).coerceIn(lo, hi)) }
+                var last = lo; var from = lo; var held = false
+                detectHorizontalDragGestures(onDragStart = { o ->
+                    from = bagsNow; last = from
+                    val knob = pad + ((from - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * (size.width - 2 * pad)
+                    held = abs(o.x - knob) <= 36.dp.toPx()
+                }, onDragEnd = { if (held && abs(last - from) > 1e-6) setNow(last) }, onDragCancel = { if (held) moveNow(from) }) { ch, _ ->
+                    if (held) { ch.consume(); last = at(ch.position.x); moveNow(last) } }
             }) {
             val pad = 14.dp.toPx(); val w = size.width - 2 * pad; val y = size.height / 2
             fun x(v: Double) = pad + ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * w
