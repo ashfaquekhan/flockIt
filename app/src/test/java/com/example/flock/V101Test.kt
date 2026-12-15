@@ -146,8 +146,8 @@ class V101Test {
         d = OutputData(d.flock, d.farm, d.e.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5"), d.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5") else it }, emptyList(), null, emptyList(), false, false, FeedChoice())
         rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("feedcheck_bags", useUnmergedTree = true).assertTextEquals("8.5")
-        // the next feeding follows: due when the pans were seen empty, with the bags that are left
-        assertEquals(listOf("05:40", "10:10"), d.modelFeedTimes(2))
+        // v118: the next feeding stays at its golden hour (before: it moved to when the pans were seen empty)
+        assertEquals("05:40", d.modelFeedTimes(2)[0]); assertEquals(d.modelFeedTimes(2)[1], OutputData(d.flock, d.farm, d.e.copy(pansEmptyAt = "05:40"), d.rows, emptyList(), null, emptyList(), false, false, FeedChoice()).modelFeedTimes(2)[1])
         // the empty entry says how long it lasted, and leaves the bags as they are
         tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("lasted 4 h 30 m")
         rule.onNodeWithTag("feedcheck_bags_n", useUnmergedTree = true).assertDoesNotExist(); tap("feedcheck_save"); assertEquals("10:10", saved!!.second); assertNull(saved!!.third)

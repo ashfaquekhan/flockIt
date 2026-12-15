@@ -62,8 +62,7 @@ class V116Test {
         for ((name, d) in listOf("none" to today(null), "8@7" to today("07:00=8"), "8@7 22.5" to today("07:00=8", FeedChoice(hand = false, times = 2, bags = 22.5, bagsDay = 15)))) {
             println("PROBE $name need %.2f day %.2f bw %.0f poured ${d.poured} feedings ${d.feedings} ".format(d.needBags, d.dayBags, d.bw) +
                 d.feedOptions.map { o -> "${o.feedings}x${if (o.manual) "h" else "a"} pl %.2f ${o.pattern.label} ${o.pattern.openPerLine} ${o.safe}".format(o.bagsPerLine) } +
-                " planned " + d.plannedFeedings.map { "%.1fkg@%.2f".format(it.kg, it.at) } + " rest %.2f ".format(d.restBags) +
-                d.restOptions.map { r -> "${r.feedings}x %.2f ${r.pattern?.label} ${r.pattern?.openPerLine} %.0f ${r.hours} gap ${r.gapOver}".format(r.each, r.pattern?.birdsPerPan ?: 0.0) } +
+                " planned " + d.plannedFeedings.map { "%.1fkg@%.2f".format(it.kg, it.at) } +
                 " least ${d.leastFeedingBags} pans " + listOf(8.0, 9.4, 11.25, 13.0, 14.5, 17.4, 22.5).map { b -> "$b:${d.panFor(b)?.label}" })
         }
     }
@@ -71,7 +70,7 @@ class V116Test {
     @Config(qualifiers = "w360dp-h2600dp-xhdpi") @Test fun theCard() {
         val d = today("07:00=8"); rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(9.0, d.plannedFeedings), nowH = 9.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { _, _, _ -> }) } } }
-        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_rest", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v116_rest.png")
+            com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(9.0, d.plannedFeedings), nowH = 9.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { _, _, _ -> }, onSplit = {}) } } }
+        rule.mainClock.advanceTimeBy(1500); rule.onNodeWithTag("feed_split", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v116_rest.png")
     }
 }

@@ -51,16 +51,22 @@ object ViewPrefs {
     fun encodeFeedChoice(c: com.example.flock.ui.screens.FeedChoice): String =
         listOf(c.hand?.let { if (it) "1" else "0" } ?: "-", c.times?.toString() ?: "-", if (c.even) "1" else "0",
             c.bags?.let { c.bagsDay.toString() + ":" + it } ?: "-",
-            c.at?.joinToString(",") ?: "-", c.atDay.toString()).joinToString("|")
+            c.at?.joinToString(",") ?: "-", c.atDay.toString(),
+            c.split?.let { c.splitDay.toString() + ":" + it.joinToString(",") } ?: "-").joinToString("|")
     fun decodeFeedChoice(s: String?): com.example.flock.ui.screens.FeedChoice {
         val p = s?.split("|") ?: return com.example.flock.ui.screens.FeedChoice()
         // v96: "day:bags", the bags set on the slider for that day
         val bags = p.getOrNull(3)?.split(":")?.let { b -> val d = b.getOrNull(0)?.toIntOrNull(); val n = b.getOrNull(1)?.toDoubleOrNull()
             if (d != null && n != null && n > 0) d to n else null }
+        // v118: "day:a,b,c", the feedings' shares set on the split slider for that day
+        val split = p.getOrNull(6)?.split(":")?.let { b -> val d = b.getOrNull(0)?.toIntOrNull()
+            val l = b.getOrNull(1)?.split(",")?.map { it.toDoubleOrNull() }
+            if (d != null && l != null && l.size >= 2 && l.all { it != null && it >= 0 }) d to l.map { it!! } else null }
         return com.example.flock.ui.screens.FeedChoice(p.getOrNull(0)?.let { if (it == "1") true else if (it == "0") false else null },
             p.getOrNull(1)?.toIntOrNull(), p.getOrNull(2) == "1",
             bags?.second, bags?.first ?: -1,
             p.getOrNull(4)?.split(",")?.map { it.toDoubleOrNull() }?.takeIf { l -> l.isNotEmpty() && l.all { it != null && it >= 0 && it < 24 } }?.map { it!! },
-            p.getOrNull(5)?.toIntOrNull() ?: -1)
+            p.getOrNull(5)?.toIntOrNull() ?: -1,
+            split?.second, split?.first ?: -1)
     }
 }

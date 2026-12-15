@@ -92,10 +92,11 @@ class V109Test {
 
     @Test fun neverPastTheLimitAndNeverIntoMoreHeat() {
         fun min(t: String) = t.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
-        for (m in 9 * 60..22 * 60 step 5) { val t = "%02d:%02d".format(m / 60, m % 60); val r = min(day("05:50", t, "05:50=10").modelFeedTimes(2)[1])
-            assertTrue("$t -> $r", r >= m - 8 && r <= m + 240 + 8) }
-        assertEquals("the heat still rising: now", "11:30", day("05:50", "11:30", "05:50=10").modelFeedTimes(2)[1])
-        assertEquals("cool already: now", "17:30", day("05:50", "17:30", "05:50=10").modelFeedTimes(2)[1])
+        // v118: the golden time stays whenever the pans run out; past the limit the pans' empty hours say so (red on the card)
+        val golden = day("05:50", "", "05:50=10").modelFeedTimes(2)[1]
+        for (m in 9 * 60..22 * 60 step 5) { val t = "%02d:%02d".format(m / 60, m % 60); val x = day("05:50", t, "05:50=10")
+            assertEquals(t, golden, x.modelFeedTimes(2)[1])
+            if (min(golden) - m > (x.maxGapH + 0.5) * 60) assertTrue(t, x.emptyHours(x.daySchedule(2).feeds)[1] > x.maxGapH) }
     }
 
     @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun theCardSaysWhen() {

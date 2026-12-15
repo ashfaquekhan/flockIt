@@ -393,7 +393,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 /** v102: a feeding after the first (old time, new time, bags); [nowH]: the hour it is, on the day itself */
                 onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null, nowH: Double? = null,
                 /** v110: the pans of a later feeding, or of yesterday's last, seen empty (day, the feeding's time, the time) */
-                onFeedEmpty: ((Int, String?, String) -> Unit)? = null) {
+                onFeedEmpty: ((Int, String?, String) -> Unit)? = null,
+                /** v118: the feedings' shares set on the split slider (null: even) */
+                onSplit: ((List<Double>?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -496,9 +498,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v102: what comes next, every feeding of the day with its Loaded, the times to slide; then the bags, then how they are given
         NextFeeding(d, o, nowH)
         FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
-        // v116: once feed is in, what is left of the day: 1, 2 or 3 more, each with its pans, to pick before the next feeding
-        val rest = if (o.manual) emptyList() else d.restOptions
-        if (rest.isNotEmpty()) RestPicker(d, rest, o, onPick)
+        // v118: the day's bags over the feedings to come, one handle between each two, even until moved; each part's pans under it
+        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
         FeedTimeline(d, o, nowH, onTimes)
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
@@ -525,7 +526,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 icons = mapOf("auto" to GIcon.AUTOFEED, "manual" to GIcon.HAND))
         }
         val times = d.feedOptions.withIndex().filter { it.value.manual == o.manual }
-        if (rest.isEmpty()) PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
+        PickChips(times.map { (i, opt) -> i.toString() to "${opt.feedings} ×" }, pick.coerceIn(0, d.feedOptions.size - 1).toString(), { onPick(it.toInt()) },
             "feedings_pick", subs = times.associate { (i, opt) -> i.toString() to ((if (i == d.recommendedOption) "★ " else "") + opt.pansOn(d.feederLines) + " pans") },
             bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
         // v95: the lines can't feed these birds without crowding the pans — by hand

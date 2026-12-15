@@ -231,41 +231,111 @@ private fun CellText(t: String, color: Color, modifier: Modifier = Modifier, on:
 fun panDots(p: OutputData.PanPattern): String = "●".repeat(p.on.coerceIn(1, 6)) + "○".repeat(p.off.coerceIn(0, 6))
 
 /**
- * v116: what is left of the day once feed is in: 1, 2 or 3 more feedings, the bags shared evenly, each with the pans it takes, the birds
- * a pan and the hours; red where the lines can't do it (too few bags for the birds' pans) or the pans would stand empty too long. A tap
- * picks it: the table, the next feeding and the pans follow.
+ * v118: the day's bags split over the feedings still to come: one handle between each two (2 feedings one handle, 3 two, 4 three), even at
+ * the start (the marks), dragged in half bags. Under each part: its bags and its pans (●●●○ = 3 on · 1 off), red when the lines can't feed
+ * the birds with so few. Then what a line, a feeding and the day take, least to most. A feeding loaded keeps its bags; the rest is split.
  */
 @Composable
-fun RestPicker(d: OutputData, rest: List<OutputData.RestOption>, o: OutputData.FeedOption, onPick: (Int) -> Unit) {
+fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
+    val m = d.poured.size.coerceAtMost(n)
+    val k = n - m
+    if (k <= 0) return
     val num = com.example.ui.theme.NumberFont
     val pr = kindColor(ValueKind.PREDICTED)
-    val dim = Color.White.copy(alpha = 0.6f)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_rest"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val shares0 = d.sharesFor(n)
+    val planned = (m until n).map { d.bagsOf(it, n) }
+    val left = planned.sum()
+    val lines = kotlin.math.max(1, d.feederLines)
+    val least = d.leastFeedingBags
+    val most = d.lineMostBags * lines
+    var live by remember(d.day, n, m, planned) { mutableStateOf<List<Double>?>(null) }
+    val bags = live ?: planned
+    val even = bags.all { kotlin.math.abs(it - left / k) < 0.26 }
+    val bagsNow by rememberUpdatedState(bags)
+    val splitNow by rememberUpdatedState(onSplit)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_split"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Left today", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(Fmt.n(d.restBags, 1) + " bags", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false,
-                modifier = Modifier.testTag("feed_rest_bags"))
+            Text(if (m > 0) "Split of the rest" else "Split", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(Fmt.n(left, 1) + " bags", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(end = 10.dp).testTag("feed_split_bags"))
+            if (k >= 2) Text("Even", style = MaterialTheme.typography.labelLarge, color = if (even) Color.White.copy(alpha = 0.45f) else Color.White, maxLines = 1,
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = if (even) 0.25f else 0.6f), RoundedCornerShape(10.dp))
+                    .clickable(enabled = !even) { live = null; splitNow(null) }.padding(horizontal = 12.dp, vertical = 4.dp).testTag("feed_split_even"))
         }
-        for (r in rest) {
-            val on = !o.manual && o.feedings == d.poured.size + r.feedings
-            val p = r.pattern
-            val bad = p == null || r.gapOver
-            Column(Modifier.fillMaxWidth().border(if (on) 2.dp else 1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(12.dp))
-                .clickable { onPick(r.pick) }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("feed_rest_${r.feedings}")) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${r.feedings} ×", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.width(44.dp))
-                    Text(Fmt.n(r.each, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false, modifier = Modifier.width(56.dp))
-                    Text(p?.label?.lowercase() ?: "too few bags", style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (p == null) Red else pr, maxLines = 1,
-                        softWrap = false, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        if (k >= 2 && left > 0) {
+            // the least and the most one part may take while the handles move; when the bags are too few for that, as even as they go
+            val lo = kotlin.math.max(0.5, kotlin.math.min(least ?: 0.5, left / k))
+            val hi = kotlin.math.max(most, left / k)
+            Canvas(Modifier.fillMaxWidth().height(40.dp).testTag("feed_split_bar").pointerInput(left, k, m) {
+                val pad = 12.dp.toPx()
+                fun xOf(b: Double) = pad + (b / left).toFloat() * (size.width - 2 * pad)
+                fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * left
+                var idx = -1
+                detectHorizontalDragGestures(onDragStart = { o ->
+                    val cum = bagsNow.runningReduce { a, b -> a + b }.dropLast(1)
+                    idx = cum.indices.minByOrNull { kotlin.math.abs(xOf(cum[it]) - o.x) }?.takeIf { kotlin.math.abs(xOf(cum[it]) - o.x) < 36.dp.toPx() } ?: -1
+                }, onDragEnd = {
+                    if (idx >= 0) {
+                        val rem = 1.0 - shares0.take(m).sum()
+                        splitNow(shares0.take(m) + bagsNow.map { rem * it / left })
+                    }
+                    idx = -1
+                }, onDragCancel = { idx = -1 }) { ch, _ ->
+                    if (idx < 0) return@detectHorizontalDragGestures
+                    ch.consume()
+                    val b = bagsNow
+                    val cum = b.runningReduce { a, c -> a + c }
+                    val prev = if (idx == 0) 0.0 else cum[idx - 1]
+                    val next = cum[idx + 1]
+                    val c = (Math.round(bOf(ch.position.x) * 2) / 2.0)
+                        .coerceIn(kotlin.math.max(prev + lo, next - hi), kotlin.math.min(next - lo, prev + hi).coerceAtLeast(kotlin.math.max(prev + lo, next - hi)))
+                    live = b.toMutableList().also { it[idx] = c - prev; it[idx + 1] = next - c }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.hours.joinToString(" · ") { hhmm(it) }, style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (r.gapOver) Red else dim, maxLines = 1,
-                        softWrap = false, modifier = Modifier.weight(1f))
-                    val s = if (p == null) d.leastFeedingBags?.let { "needs " + Fmt.n(it, 1) } ?: ""
-                        else Fmt.i(p.openPerLine * d.feederLines) + " pans · " + Fmt.i(p.birdsPerPan.roundToInt()) + " a pan"
-                    Text(s, style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (p == null) Red else dim, maxLines = 1, softWrap = false)
+            }) {
+                val pad = 12.dp.toPx()
+                val w = size.width - 2 * pad
+                val y0 = size.height / 2 - 9.dp.toPx(); val h = 18.dp.toPx()
+                drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(pad, y0), Size(w, h), CornerRadius(h / 2))
+                var x = pad
+                bags.forEachIndexed { j, b ->
+                    val bw = (b / left).toFloat() * w
+                    val bad = least != null && b < least - 1e-6
+                    drawRect((if (bad) Red else pr).copy(alpha = if (j % 2 == 0) 0.85f else 0.55f), Offset(x, y0), Size(bw, h))
+                    x += bw
                 }
-                if (r.gapOver && p != null) Text("⚠ pans empty too long", style = MaterialTheme.typography.labelLarge, color = Red, maxLines = 1)
+                // the even marks
+                for (i in 1 until k) { val ex = pad + w * i / k
+                    drawLine(Color.White.copy(alpha = 0.55f), Offset(ex, y0 - 6.dp.toPx()), Offset(ex, y0 - 1.dp.toPx()), 2.dp.toPx()) }
+                // the handles
+                var c = 0.0
+                for (i in 0 until k - 1) { c += bags[i]; val hx = pad + (c / left).toFloat() * w
+                    drawCircle(Color.Black, 12.dp.toPx(), Offset(hx, size.height / 2))
+                    drawCircle(Color.White, 10.dp.toPx(), Offset(hx, size.height / 2)) }
+            }
+        }
+        // each feeding to come: its bags and its pans
+        Row(Modifier.fillMaxWidth()) {
+            bags.forEachIndexed { j, b ->
+                val pat = d.panFor(b)
+                Column(Modifier.weight(kotlin.math.max(b, left * 0.2 / k).toFloat().coerceAtLeast(0.01f)),
+                    horizontalAlignment = if (k == 1) Alignment.Start else if (j == 0) Alignment.Start else if (j == k - 1) Alignment.End else Alignment.CenterHorizontally) {
+                    Text(Fmt.n(b, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (pat == null) Red else pr, maxLines = 1, softWrap = false,
+                        modifier = Modifier.testTag("feed_split_$j"))
+                    Text(pat?.let { panDots(it) } ?: "too few", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (pat == null) Red else Color.White,
+                        maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_pans_$j"))
+                }
+            }
+        }
+        // least to most: a line, a feeding, the day at this many feedings
+        val dim = Color.White.copy(alpha = 0.7f)
+        val lst = least
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_split_range")) {
+            for ((name, mul) in listOf("a line" to 1.0 / lines, "a feeding" to 1.0, "the day" to n.toDouble())) {
+                Column(Modifier.weight(1f), horizontalAlignment = if (mul == 1.0 / lines) Alignment.Start else if (mul == 1.0) Alignment.CenterHorizontally else Alignment.End) {
+                    Text(name, style = MaterialTheme.typography.labelLarge, color = dim, maxLines = 1, softWrap = false)
+                    Text((lst?.let { Fmt.n(it * mul, 1) } ?: "—") + "–" + Fmt.n(most * mul, 1), style = MaterialTheme.typography.labelLarge.copy(fontFamily = num),
+                        color = Color.White, maxLines = 1, softWrap = false)
+                }
             }
         }
     }

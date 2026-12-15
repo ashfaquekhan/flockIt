@@ -365,7 +365,8 @@ fun OutputScreen(
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
             onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
             onTimes = { t -> setFeedChoice(feedChoice.copy(at = t, atDay = if (t == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck, onLaterFeeding = onLaterFeeding,
-            nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null, onFeedEmpty = onFeedEmpty) } }
+            nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null, onFeedEmpty = onFeedEmpty,
+            onSplit = { s -> setFeedChoice(feedChoice.copy(split = s, splitDay = if (s == null) -1 else dv.day)) }) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house

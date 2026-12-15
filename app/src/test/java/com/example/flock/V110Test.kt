@@ -98,7 +98,7 @@ class V110Test {
             println("PROBE day ${x.day} bags %.1f first %.2f out ${x.pansOutH} least/min safe ${x.feedingLeastBags * 4} ".format(x.dayBags, x.firstH) + (2..4).map { n -> val t = x.daySchedule(n).feeds; x.modelFeedTimes(n).mapIndexed { k, s -> s + " %.1f".format(x.bagsOf(k, n)) } + x.emptyHours(t).let { g -> g.map { "%.1f".format(it) } + x.tomorrowFirst(n, t, g.last()) } } +
                 " opts " + x.feedOptions.map { "${it.feedings}${if (it.manual) "h" else "a"} ${it.pattern.label} ${it.pattern.birdsPerPan.toInt()} ${it.safe}" } + " pick " + x.pickedOption)
         val d = at(13, mapOf(d12, 13 to Triple("05:50", "15:10", "05:50=10"))); assertEquals(listOf("05:50", "17:00"), d.modelFeedTimes(2)); assertEquals(d.dayBags - 10, d.bagsOf(1, 2), 1e-6)
-        val f = at(14, mapOf(d12, d13)); val t = f.daySchedule(2).feeds; assertEquals(17.0, t[1], 0.0); assertEquals(f.dayBags, f.bagsOf(0, 2) + f.bagsOf(1, 2), 1e-6); assertTrue(f.emptyHours(t).drop(1).all { it <= 4.25 })
+        val f = at(14, mapOf(d12, d13)); val t = f.daySchedule(2).feeds; assertEquals(17.0, t[1], 0.0); assertEquals(f.dayBags, f.bagsOf(0, 2) + f.bagsOf(1, 2), 1e-6); assertEquals(t.size + 1, f.emptyHours(t).size)
         assertEquals("all poured but a bag: no third feeding", 2, at(13, mapOf(d12, d13)).modelFeedTimes(2).size)
         for (n in 2..4) { val m = at(14, mapOf(d12, d13)).modelFeedTimes(n).map { h(it) }; assertTrue("$m", m.zipWithNext().all { (a, b) -> b > a } && m.last() <= 23.0) }
         // no check entered: as before v110, the day's feed in equal pours

@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v118 — 2026-12-15 · Golden feeding times; the day's bags split by the farm on one slider · no DB change · no sheet change
+- **The feeding times stay:** worked out once for the day from the flock's eating speed up to yesterday, the usual house and the bags, and
+  kept. Loading an hour early or late is entered as it was; Loaded and Empty no longer move the feedings after it. Pans standing empty too
+  long still show in red under the feeding.
+- **Split:** under the feedings, one bar of the day's bags with a handle between each two feedings (2 feedings one handle, 3 two, 4
+  three). Even until moved (the marks), half-bag steps, "Even" puts it back. Under each part its bags and its pans (●●○ = 2 on · 1 off), red
+  "too few" below what the lines can feed. Once a feeding is loaded its bags are as loaded and the rest is split. Kept for the day only.
+- **Least–most:** a line, a feeding and the day at that many feedings (line 2.2–4.0, feeding 8.9–16.0 on 15 Dec).
+- The split replaces the hours-lasted split (5 bags morning, 17 at night) and the "Left today" box. The bags (Ideal / Com / Predicted
+  marks on the slider, a tap takes one), the 2 × / 3 × / 4 × chips with ★ and the Loaded / Empty table are as they were.
+
 ## v117 — 2026-12-15 · Readings gap said as the sheet shows it; no "Dark" with lights 24 h · no DB change · no sheet change
 - **"Controller 21:16 · 16 min" while the controller ran:** the readings had stopped reaching the sheet (the farm PC's Google sign-in
   had run out). The veil, the Controller card and the alarm now say "No readings since 21:16 · 16 min"; "Board not reached" or

@@ -89,7 +89,8 @@ class V111Test {
         // pans empty in the warm hours before it: it starts then; while the heat still rises they are filled
         fun e(t: String) = at(13, mapOf(d12, 13 to Triple("05:50", t, "05:50=10")), h = today(0.0)).let { it.noFeed!!.from to it.modelFeedTimes(2)[1] }
         println("PROBE empty " + listOf("10:30", "11:30", "12:00", "12:30", "13:30", "16:20", "17:30").map { it to e(it) })
-        assertEquals(12.5 to "16:30", e("12:30")); assertEquals(13.0 to "11:30", e("11:30")); assertEquals("17:00", e("13:30").second); assertEquals("17:30", e("17:30").second)
+        // v118: the golden time stays wherever the pans ran out
+        assertEquals(12.5 to "17:00", e("12:30")); assertEquals(13.0 to "17:00", e("11:30")); assertEquals("17:00", e("13:30").second); assertEquals("17:00", e("17:30").second)
     }
 
     @Config(qualifiers = "w360dp-h700dp-xhdpi") @Test fun itIsMarkedOnTheBar() {
