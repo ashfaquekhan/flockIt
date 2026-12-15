@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v117 — 2026-12-15 · Readings gap said as the sheet shows it; no "Dark" with lights 24 h · no DB change · no sheet change
+- **"Controller 21:16 · 16 min" while the controller ran:** the readings had stopped reaching the sheet (the farm PC's Google sign-in
+  had run out). The veil, the Controller card and the alarm now say "No readings since 21:16 · 16 min"; "Board not reached" or
+  "Controller silent" only when the uploader marked it so. The veil also shows when the uploader's mark is the newest row.
+- **"Dark 05:00–05:00"** on the house view with the lights on all day: now "Lights on 24 h".
+
 ## v116 — 2026-12-15 · Each feeding its own pans; what is left of the day, picked the farm's way · no DB change · no sheet change
 - **"Each line 4.35" into pans set for 2.34:** the pans were set once a day for the smallest feeding, and the plan gave the evening
   feeding the rest of the day's bags (about 5 in the morning, 17 at night: the night is long). Now every feeding has the pans its

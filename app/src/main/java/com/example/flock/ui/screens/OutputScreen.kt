@@ -266,8 +266,11 @@ fun OutputScreen(
         syncStatus == "synced" && loadedAt > 0 && now - loadedAt > SHEET_STALE_MS -> "Sheet " + hm(loadedAt) + " · " + ago(loadedAt)
         else -> null
     }
-    val sensorStale: String? = latestSensor?.takeIf { isToday && now / 1000 - it.epoch > CONTROLLER_STALE_S }?.let {
-        "Controller " + hm(it.epoch * 1000) + " · " + ago(it.epoch * 1000) }
+    // v117: said as what the sheet shows ("Controller 21:16" was read as the controller down while its PC had lost Google)
+    val lastReadS = sensors.filter { it.isReading }.maxOfOrNull { it.epoch } ?: latestSensor?.takeIf { it.isReading }?.epoch
+    val sensorStale: String? = latestSensor?.takeIf { isToday && (linkMarkedDown(it) || now / 1000 - (lastReadS ?: it.epoch) > CONTROLLER_STALE_S) }?.let {
+        val since = (lastReadS ?: it.epoch) * 1000
+        gapWords(it) + " since " + hm(since) + " · " + ago(since) }
     // when the day's entries were made: the weighing, else the last save on that day (the lifting keeps its own time, v57)
     val entryHHmm = remember(d) { d.entryAtMs?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }?.let { String.format("%02d:%02d", it.hour, it.minute) } }
     // v68: the controller's reading at the time shown (this batch's, within 6 minutes of it): the window's birds feel

@@ -98,7 +98,7 @@ class SensorsTest {
         assertEquals(listOf("offline"), keys(two(25.0, ago = 6 * 60)))                // 6 min old: offline only (not judged cold)
         val mark = SensorReadingEntity("S", now - 30, "offline", note = "board not reachable")
         assertEquals(emptyList<String>(), keys(two(33.0, ago = 200), mark))           // the uploader's mark alone does not ring before the limit
-        assertTrue(A.evaluate("KGF", mark, two(33.0, ago = 400), now, r)[0].text.contains("(offline)"))
+        assertEquals("KGF: board not reached", A.evaluate("KGF", mark, two(33.0, ago = 400), now, r)[0].title)
         assertTrue(A.evaluate("KGF", null, emptyList(), now, r).isEmpty())            // a farm without a controller
         assertTrue(A.evaluate("KGF", reading(60, 20.0), two(20.0), now, r.copy(on = false)).isEmpty())
         assertTrue(A.evaluate("KGF", reading(60, 29.0), two(29.0), now, r)[0].text.contains("set 33.0"))
@@ -162,9 +162,9 @@ class SensorsTest {
         val live = SensorReadingEntity("S", now - 90, "ok", avgTemp = 22.0)
         assertTrue(linkState(live, now, z).good); assertTrue(linkState(live, now, z).text.startsWith("live"))
         val old = live.copy(epoch = now - 20 * 60)
-        assertFalse(linkState(old, now, z).good); assertTrue(linkState(old, now, z).text.startsWith("connection lost"))
+        assertFalse(linkState(old, now, z).good); assertTrue(linkState(old, now, z).text.startsWith("No readings since"))
         val off = SensorReadingEntity("S", now - 60, "offline", note = "board not reachable")
-        assertFalse(linkState(off, now, z).good); assertTrue(linkState(off, now, z).text.startsWith("offline"))
+        assertFalse(linkState(off, now, z).good); assertTrue(linkState(off, now, z).text.startsWith("Board not reached"))
         assertFalse(linkState(null, now, z).good)
         // the reading at a time: the last at or before it; connection marks are not readings
         val day = listOf(SensorReadingEntity("S", 100, "ok", avgTemp = 1.0), SensorReadingEntity("S", 200, "gap"), SensorReadingEntity("S", 300, "ok", avgTemp = 3.0))

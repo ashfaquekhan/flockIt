@@ -125,7 +125,9 @@ object FarmAlarms {
             val mins = ago / 60
             val span = if (mins < 90) "$mins min" else if (mins < 48 * 60) "${mins / 60} h" else "${mins / 1440} days"
             val mark = latest.takeIf { !it.isReading && it.status in setOf("offline", "silent") }
-            return listOf(Alarm("offline", "$farm: controller offline", "No reading for $span" + (mark?.let { " (${it.status})" } ?: "")))
+            // v117: what the sheet shows, not "controller offline" (the uploader's PC losing Google looked the same)
+            val what = mark?.let { com.example.flock.ui.screens.gapWords(it) } ?: "No readings"
+            return listOf(Alarm("offline", "$farm: ${what.lowercase()}", "Last reading ${hm(newest?.epoch ?: latest.epoch)} · $span"))
         }
         val n = newest ?: return emptyList()
         val out = mutableListOf<Alarm>()

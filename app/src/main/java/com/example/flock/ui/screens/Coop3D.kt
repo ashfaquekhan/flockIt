@@ -1148,7 +1148,12 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
             c.heaterOn?.let { "  heat " to grey }, c.heaterOn?.let { (if (it == 1) "on" else "off") to ValuePresent }), rx, pad + lh * 3, true)
     }
     val by = size.height - pad
-    seg(listOf(if (awake) "Lights on (woken)" to grey else ("Dark " to grey), if (awake) "" to grey else "${hhmm(inp.light.darkStartHour)}–${hhmm(inp.light.darkEndHour)}" to ValueIdeal), pad, by, false)
+    // v117: lights 24 h have no dark hours to name ("Dark 05:00–05:00" read as a whole day dark)
+    seg(when {
+        awake -> listOf("Lights on (woken)" to grey)
+        inp.light.darkHours < 0.01 -> listOf("Lights on " to grey, "24 h" to ValueIdeal)
+        else -> listOf("Dark " to grey, "${hhmm(inp.light.darkStartHour)}–${hhmm(inp.light.darkEndHour)}" to ValueIdeal)
+    }, pad, by, false)
     // the barricades the window does not reach: where they are, ft from the front wall, and which way
     val L = sim.layout
     val marks = buildList {

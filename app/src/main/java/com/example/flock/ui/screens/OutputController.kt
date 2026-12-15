@@ -37,14 +37,29 @@ data class LinkState(val text: String, val good: Boolean)
 /** A controller cycle comes about every 2 minutes: 6 minutes without one and the link is called down. */
 const val CONTROLLER_STALE_S = 6 * 60
 
+/**
+ * v117: what stopped, in the farm's words. The app sees only the sheet: the uploader's own mark says the board was not
+ * reached or the controller sent nothing; without a mark the readings stopped reaching the sheet (the farm PC, its
+ * internet or its Google sign-in), and the controller itself may be fine.
+ */
+fun gapWords(latest: SensorReadingEntity): String = when (latest.status) {
+    "offline" -> "Board not reached"
+    "silent" -> "Controller silent"
+    else -> "No readings"
+}
+
+/** v117: the uploader marked the link down (board not reached, controller silent) */
+fun linkMarkedDown(latest: SensorReadingEntity) = !latest.isReading && latest.status in setOf("offline", "silent")
+
 fun linkState(latest: SensorReadingEntity?, nowS: Long, zone: java.time.ZoneId): LinkState {
     if (latest == null) return LinkState("no readings yet: run the uploader on the farm PC", false)
     fun hhmm(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
     val ago = nowS - latest.epoch
     fun span(sec: Long) = when { sec < 90 * 60 -> "${maxOf(0, sec / 60)} min"; sec < 48 * 3600 -> "${sec / 3600} h"; else -> "${sec / 86400} days" }
     return when {
+        linkMarkedDown(latest) -> LinkState("${gapWords(latest)} · ${hhmm(latest.epoch)}" + (latest.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), false)
         !latest.isReading -> LinkState("${latest.status} since ${hhmm(latest.epoch)}" + (latest.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), false)
-        ago > CONTROLLER_STALE_S -> LinkState("connection lost · last reading ${hhmm(latest.epoch)} (${span(ago)} ago)", false)
+        ago > CONTROLLER_STALE_S -> LinkState("No readings since ${hhmm(latest.epoch)} · ${span(ago)}", false)
         else -> LinkState("live · ${hhmm(latest.epoch)}, ${span(ago)} ago", true)
     }
 }
