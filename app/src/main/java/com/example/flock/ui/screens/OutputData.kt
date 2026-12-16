@@ -781,6 +781,26 @@ class OutputData(
     /** v93: yesterday's water to feed, and whether it fell below the flock's own recent ratio */
     // (both entered with the next day's entry, like the feed: a row's water and feed are the day before's)
     /**
+     * v122: the feed ladder: each hour of the day, the day's bags ÷ 24 × the feed factor of that hour's air (BirdEnvironment.feedFactor
+     * of felt − target: −1.5 % a °C from 2 °C over, −3.5 % a °C past 8 °C over, +1 % a °C from 2 °C under, to +10 %). The air is the
+     * house sensors' where they read (measured, else expected from the last days), otherwise the house worked out from the weather.
+     * Shown, not applied: the bags stay those of the weight, the curves and the feeding checks (v97).
+     */
+    class LadderHour(val h: Int, val sensorC: Double?, val measured: Boolean, val weatherC: Double?, val targetC: Double,
+                     /** felt − target, °C, from the sensors when they read, else the weather */ val overC: Double?, val factor: Double, val bags: Double)
+    val ladder: List<LadderHour>? by lazy {
+        if (dayBags <= 0 || (houseDay == null && env == null)) return@lazy null
+        val base = dayBags / 24
+        (0..23).map { h ->
+            val hd = houseDay?.getOrNull(h)
+            val w = env?.at(h)
+            val over = if (hd != null) houseFelt(h)?.minus(targetAt(h)) else w?.r?.heatLoadC
+            val f = over?.let { com.example.flock.domain.BirdEnvironment.feedFactor(it) } ?: 1.0
+            LadderHour(h, hd?.houseC, hd?.measured == true, w?.air?.tempC, targetAt(h), over, f, base * f)
+        }
+    }
+
+    /**
      * v121: the last 7 days up to the day shown, from the entries: the weight gained (the two weighings nearest 7 days apart, put
      * to 7 days), the deaths, the feed a bird (feed entered on day N is day N−1's, as on the charts) and the bags, the water. Each with
      * the company's and the ideal for the same days. A value is null when the days have no entries for it.

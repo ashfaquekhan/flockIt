@@ -554,6 +554,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         FeedTimeline(d, o, nowH, onTimes)
         // v118: the day's bags over the feedings to come, one handle between each two, even until moved (v121: the bags in the bar)
         if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
+        // v122: each hour's feed by that hour's air (sensors, else the weather), the feeding times on it
+        FeedLadder(d, o, nowH)
         CardRule()
         FeedPourTable(d, o, pat)
         PatternGlance(d, o)

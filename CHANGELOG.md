@@ -8,6 +8,16 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v122 — 2026-12-16 · Feed ladder: the day's feed hour by hour, up in the cool hours and down in the hot ones · no DB change · no sheet change
+- **Feed card → Feed ladder** (under the split): one step an hour = the day's bags ÷ 24 × the feed factor of that hour's air. The factor is
+  the one the app already uses for the birds (felt − target: −1.5 % a °C from +2 °C, −3.5 % a °C past +8 °C, +1 % a °C below −2 °C, to +10 %).
+  The air is the house sensors' (measured hours green, the rest expected from the last days, yellow), else the house worked out from the weather.
+- Behind the steps: the sensor °C, the weather's house °C and the target °C. Flat lines: the day's bags ÷ 24 and the ideal.
+- The feeding times are lines on it; over each stretch to the next feeding its bags and ▲/▼ against the flat day.
+- On top: the ladder's day total against the day's bags (%) and the ideal. Bags | g a bird.
+- Under it the formula: "day ÷ 24 × factor = total", and the factor curve with each hour of the day as a dot on it.
+- Shown only: the day's bags, the split and the times stay as they were (weight, curves, feeding checks: v97).
+
 ## v121 — 2026-12-16 · Bigger numbers, the Feed card in the farm's order, the split shows its bags, feed bars, a week view · no DB change · no sheet change
 - **Key numbers bigger:** every number on the Output lines is 22 sp (was 16), its unit 14 sp, so it can be found at a glance.
 - **Feed card order:** Next feeding first, then 1 the bags (slider with min, ideal, predicted, com, max), 2 Auto / By hand and 2 × / 3 × / 4 ×,
