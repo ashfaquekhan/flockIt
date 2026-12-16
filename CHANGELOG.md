@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v124 — 2026-12-17 · The split moves freely, the Feed card in order, the round clock · no DB change · no sheet change
+- **Split slider was held:** a part could not go over one full line × the lines (4 lines × 3.5 = 14.0), so 27 bags in 2 feedings could only be
+  13.0 | 14.0 and the handle seemed stuck. A pour over a full line waits in the hopper and runs on as the pans empty (as LineReach already
+  reckons), so the cap is gone: each part goes from the least a feeding takes to the rest. The part over a full line is striped, with
+  "+x hopper" under it. The end of a drag now saves the parts as dragged.
+- **Feed card order:** Next feeding, 1 the day's bags, 2 Auto / By hand and how many feedings, 3 the split (each feeding's bags and pans),
+  4 the feedings and their times, then the ladder, the pans and the floor. Before, the split came after the times.
+- **Round clock:** a tap on any time (the clock mark) opens a round clock under it: HH : mm on top, the sun for 00–11 and the moon for 12–23,
+  12 hours on the ring written 24 h; tap or slide the hour, then the minutes (5 a step). − / + stay. Open at once in the feeding entry.
+  Replaces the v123 hour/minute strips.
+
 ## v123 — 2026-12-16 · FCR at the hour the feed was eaten by, feedings set ahead + 15 min notice, time strips, alarms/alerts per phone per flock, flock weeks, version shown · no DB change · no sheet change
 - **FCR with a weighing later in the day:** the feed entered up to a row (row N = day N−1) is eaten by the day's first feeding. A weighing
   after that hour (first feeding entered, else 08:00) is taken back along the curve to it for FCR, cFCR and the days carried on from it;

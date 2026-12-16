@@ -115,7 +115,7 @@ class V110Test {
         assertEquals("15:10", SheetSchema.empties("15:10:00")); assertEquals(FeedDecision.Check.of("05:50", "15:10"), FeedDecision.Check.of("05:50", b.pansEmptyAt)); assertNull(FeedDecision.Check.of("05:50", ";17:00>00:40")!!.emptyMin)
     }
 
-    @Config(qualifiers = "w360dp-h1000dp-xhdpi") @Test fun emptyOnEveryFeeding() {
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi") @Test fun emptyOnEveryFeeding() {
         var got: Triple<Int, String?, String>? = null; val d = at(13, mapOf(d12, d13)); rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(19.0, d.plannedFeedings), nowH = 19.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { a, b, c -> got = Triple(a, b, c) }) } } }

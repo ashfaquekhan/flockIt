@@ -198,6 +198,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v124 | Split slider would not move (27 bags in 2 feedings: 13.0 | 14.0 only) | Each part was capped at a full line × lines (`lineMostBags` × 4 = 14), so 2 parts of 27 had only 1 bag of play; the drag end also saved the last drawn parts, not the dragged ones | Cap removed (over a full line waits in the hopper, striped + "+x hopper"); drag keeps its own parts. V124Test.splitMovesPastAFullLine (no drag test existed before) |
+| v124 | Time strips still not the clock the farm knows | — | TimeStepper opens a round ClockDial (sun 00–11 / moon 12–23, 24 h labels). V124Test.roundClock, V123 setAFeedingAhead uses the dial |
 | v123 | FCR on a day weighed in the evening came out ~4 % too good | The weight was paired with the feed entered up to the morning (row N = day N−1) whatever the weighing time | FlockCalc: weight taken back to the first feeding's hour (else 08:00) for FCR/cFCR and the carried weight age; shown weight unchanged. V123Test.eveningWeighingCountsTheDaysFeed |
 | v123 | Week tab FCR and feed did not match | Feed was rows from..to, gain between weighings ~7 days apart on other days | `OutputData.weekSum(k)`: flock weeks, weight row a→b, feed/deaths/water rows a+1..b. V121Test.weekTotals rewritten |
 | v123 | Time ± buttons slow; no way to set feedings ahead or be reminded; alarms could only be turned off for the whole phone; no version on screen | — | TimeStepper hour/minute strips; FeedingRows onPlan + FeedSection onPlanChoice; NextFeedNotify; HerePrefs per flock per phone; BuildConfig.VERSION_NAME on Farms |

@@ -283,15 +283,19 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     .clickable(enabled = !even) { live = null; splitNow(null) }.padding(horizontal = 12.dp, vertical = 4.dp).testTag("feed_split_even"))
         }
         if (k >= 2 && left > 0) {
-            // the least and the most one part may take while the handles move; when the bags are too few for that, as even as they go
+            // v124: the least one part may take (when the bags are too few for that, as even as they go). No most: a pour over a full
+            // line waits in the hopper and runs on as the pans empty (before: held at a full line, so 27 bags in 2 moved only 13–14)
             val lo = kotlin.math.max(0.5, kotlin.math.min(least ?: 0.5, left / k))
-            val hi = kotlin.math.max(most, left / k)
+            val hi = left
             Canvas(Modifier.fillMaxWidth().height(62.dp).testTag("feed_split_bar").pointerInput(left, k, m) {
                 val pad = 12.dp.toPx()
                 fun xOf(b: Double) = pad + (b / left).toFloat() * (size.width - 2 * pad)
                 fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * left
                 var idx = -1
+                // v124: the parts under the finger kept here, so the end of a drag saves what was dragged (not the last drawn)
+                var cur = bagsNow
                 detectHorizontalDragGestures(onDragStart = { o ->
+                    cur = bagsNow
                     val cum = bagsNow.runningReduce { a, b -> a + b }.dropLast(1)
                     idx = cum.indices.minByOrNull { kotlin.math.abs(xOf(cum[it]) - o.x) }?.takeIf { kotlin.math.abs(xOf(cum[it]) - o.x) < 36.dp.toPx() } ?: -1
                     held = idx
@@ -299,19 +303,20 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     held = -1
                     if (idx >= 0) {
                         val rem = 1.0 - shares0.take(m).sum()
-                        splitNow(shares0.take(m) + bagsNow.map { rem * it / left })
+                        splitNow(shares0.take(m) + cur.map { rem * it / left })
                     }
                     idx = -1
                 }, onDragCancel = { idx = -1; held = -1 }) { ch, _ ->
                     if (idx < 0) return@detectHorizontalDragGestures
                     ch.consume()
-                    val b = bagsNow
+                    val b = cur
                     val cum = b.runningReduce { a, c -> a + c }
                     val prev = if (idx == 0) 0.0 else cum[idx - 1]
                     val next = cum[idx + 1]
                     val c = (Math.round(bOf(ch.position.x) * 2) / 2.0)
                         .coerceIn(kotlin.math.max(prev + lo, next - hi), kotlin.math.min(next - lo, prev + hi).coerceAtLeast(kotlin.math.max(prev + lo, next - hi)))
-                    live = b.toMutableList().also { it[idx] = c - prev; it[idx + 1] = next - c }
+                    cur = b.toMutableList().also { it[idx] = c - prev; it[idx + 1] = next - c }
+                    live = cur
                 }
             }) {
                 val pad = 12.dp.toPx()
@@ -326,6 +331,12 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     val bw = (b / left).toFloat() * w
                     val bad = least != null && b < least - 1e-6
                     drawRect((if (bad) Red else pr).copy(alpha = if (j % 2 == 0) 0.85f else 0.55f), Offset(x, y0), Size(bw, h))
+                    // v124: the part over a full line (what waits in the hopper) striped
+                    if (!bad && b > most + 1e-6) {
+                        val ow = ((b - most) / left).toFloat() * w; val ox = if (j == 0) x else x + bw - ow
+                        val st = 6.dp.toPx(); var sx = ox - h
+                        clipRect(ox, y0, ox + ow, y0 + h) { while (sx < ox + ow) { drawLine(Color.Black.copy(alpha = 0.45f), Offset(sx, y0 + h), Offset(sx + h, y0), 2.dp.toPx()); sx += st } }
+                    }
                     val t = Fmt.n(b, 1); val tw = tp.measureText(t)
                     if (tw + 8.dp.toPx() < bw) {
                         tp.color = (if (bad) Color.White else Color.Black).toArgb()
@@ -362,6 +373,8 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                         modifier = Modifier.testTag("feed_split_$j"))
                     Text(pat?.let { panDots(it) } ?: "too few", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (pat == null) Red else Color.White,
                         maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_pans_$j"))
+                    if (b > most + 1e-6) Text("+" + Fmt.n(b - most, 1) + " hopper", style = MaterialTheme.typography.labelMedium.copy(fontFamily = num), color = pr,
+                        maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_hopper_$j"))
                 }
             }
         }
@@ -409,7 +422,7 @@ private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Doubl
                 modifier = Modifier.testTag("feedcheck_note"))
         }
         // one under the other: side by side they run into their buttons on a narrow phone or with large text
-        TimeStepper(t, "time", "feedcheck_time", color = if (can) Color.White else Red) { time = it }
+        TimeStepper(t, "time", "feedcheck_time", color = if (can) Color.White else Red, dialOpen = true) { time = it }
         // half bags
         if (!empty) Stepper(Fmt.n(b, 1), "bags", "feedcheck_bags_n", Modifier.fillMaxWidth()) { n ->
             val half = if (n > 0) floor(bNow * 2 + 1e-6) else ceil(bNow * 2 - 1e-6)

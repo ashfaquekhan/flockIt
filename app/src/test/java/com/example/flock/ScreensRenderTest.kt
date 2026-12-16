@@ -645,7 +645,8 @@ class ScreensRenderTest {
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun weightsSavedOnTheirOwn() {
         val r = rows(11)
         val at = java.time.LocalDate.now().atTime(8, 15).atZone(java.time.ZoneId.of(farm.timeZone)).toInstant().toEpochMilli()
-        val saved = r.last().copy(savedFields = "M,F", updatedAt = at, weighedAt = 0L, w1 = null, n1 = null)
+        val saved = r.last().copy(savedFields = "M,F", updatedAt = at, weighedAt = 0L, w1 = null, n1 = null,
+            date = java.time.LocalDate.now().minusDays(1).toString())   // v124: a past day, so 08:00 is never later than now
         var got: com.example.flock.ui.DailyInputs? = null
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Dash(0) { EntriesScreen(saved, 11, "30 Sep", "29 Sep", feedTypes, lock, "k119", listOf(50), emptyList(), { got = it }, {}, farm = farm, isToday = false) } } }

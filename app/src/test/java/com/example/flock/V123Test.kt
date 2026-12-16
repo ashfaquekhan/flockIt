@@ -92,13 +92,14 @@ class V123Test {
         val feeds = d.daySchedule(o.feedings).feeds
         rule.onNodeWithTag("feed_load_1", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("planned")
-        // the hour strip: a tap on 16 sets 16:mm
+        // v124: the round clock: the moon (12–23), then 4 on the ring sets 16:mm, then 6 on the minutes ring 30
         println("V123 feeds " + feeds)
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("feedcheck_time_hours").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * (16.5f / 24f), centerY)) }
+        rule.onNodeWithTag("feedcheck_time_pm").performClick(); rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { click(dialAt(4)) }
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("16:" + String.format("%02d", ((feeds[1] % 1) * 60).roundToInt()))
-        rule.onNodeWithTag("feedcheck_time_mins").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * (6.5f / 12f), centerY)) }
+        rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { click(dialAt(6)) }
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("16:30")
         rule.onRoot().captureRoboImage("src/test/screenshots/v123_plan_ahead.png")
@@ -106,6 +107,11 @@ class V123Test {
         rule.onNodeWithTag("feedcheck_save").performClick(); rule.mainClock.advanceTimeBy(300)
         assertEquals(1, plan!!.first); assertEquals(16.5, plan!!.second, 1e-9)
         assertTrue(plan!!.third > d.bagsOf(1, feeds.size))
+    }
+
+    private fun androidx.compose.ui.test.TouchInjectionScope.dialAt(i: Int): androidx.compose.ui.geometry.Offset {
+        val r = width * 0.4f; val a = i * Math.PI / 6
+        return androidx.compose.ui.geometry.Offset(centerX + r * kotlin.math.sin(a).toFloat(), centerY - r * kotlin.math.cos(a).toFloat())
     }
 
     @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun weekView() {

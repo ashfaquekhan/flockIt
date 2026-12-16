@@ -559,7 +559,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         }
     }
     SectionCard(GIcon.BAGS, "Feed", "plan", Modifier.testTag("card_feed")) {
-        // v121: the answer first (when, how much), then in the order the farm decides: 1 the bags, 2 how many feedings, 3 the times, 4 the split
+        // v121: the answer first (when, how much), then 1 the bags, 2 how many feedings, 3 the split (v124: before the times), 4 the times
         NextFeeding(d, o, nowH)
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
@@ -591,6 +591,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
+        // v124: 3 each feeding's bags (the split) right under how many, then 4 when (the feedings and their times), then the ladder
+        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
         CardRule()
         // v123: a feeding to come set ahead: its hour goes to the day's times, its bags to the split (the last one left: the day's bags)
         val onPlan: ((Int, Double, Double) -> Unit)? = onPlanChoice?.let { set -> { k, h, b ->
@@ -614,8 +616,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         } }
         FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty, onPlan)
         FeedTimeline(d, o, nowH, onTimes)
-        // v118: the day's bags over the feedings to come, one handle between each two, even until moved (v121: the bags in the bar)
-        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
+        CardRule()
         // v122: each hour's feed by that hour's air (sensors, else the weather), the feeding times on it
         FeedLadder(d, o, nowH)
         CardRule()

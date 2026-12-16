@@ -1,6 +1,12 @@
 package com.example.flock.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -79,48 +85,94 @@ fun timeStepped(hhmm: String, steps: Int): String {
 }
 
 /**
- * v115: a time (HH:mm) set in place, 5 minutes a step. v123: under it the hours (00–23) and the minutes (00–55) as two strips: a tap
- * or a slide on each sets it, so any time is two touches; − / + stay for a nudge.
+ * v115: a time (HH:mm) set in place, 5 minutes a step. v124: a tap on the time (or the clock) opens the round clock under it — 12 hours on
+ * the ring, the sun for 00–11 and the moon for 12–23, the hours written 24 h; a tap or a slide sets the hour, then the minutes (5 a step).
+ * − / + stay for a nudge. [dialOpen]: the clock open at the start.
  */
 @Composable
-fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White, onPick: (String) -> Unit) {
+fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White,
+                dialOpen: Boolean = false, onPick: (String) -> Unit) {
     val now by rememberUpdatedState(valueHHmm)
     val pick by rememberUpdatedState(onPick)
-    val p = now.split(":"); val hh = p.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8; val mm = p.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-    fun set(h: Int, m: Int) = pick(String.format("%02d:%02d", h.coerceIn(0, 23), m.coerceIn(0, 59)))
+    var open by remember { mutableStateOf(dialOpen) }
     Column(modifier) {
-        Stepper(valueHHmm, name, tag, Modifier.fillMaxWidth(), color) { n -> pick(timeStepped(now, n)) }
-        TimeStrip(24, hh, { it % 3 == 0 }, { String.format("%02d", it) }, tag + "_hours") { h ->
-            val q = now.split(":"); set(h, q.getOrNull(1)?.toIntOrNull() ?: 0) }
-        TimeStrip(12, mm / 5, { true }, { String.format("%02d", it * 5) }, tag + "_mins") { i ->
-            val q = now.split(":"); set(q.getOrNull(0)?.toIntOrNull() ?: 8, i * 5) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            StepButton("−", "$name less", tag + "_less") { pick(timeStepped(now, -it)) }
+            Column(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { open = !open } }.testTag(tag + "_open"), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Schedule, null, tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(18.dp).padding(end = 4.dp))
+                    Text(valueHHmm, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
+                        maxLines = 1, softWrap = false, modifier = Modifier.testTag(tag))
+                }
+                Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
+            }
+            StepButton("+", "$name more", tag + "_more") { pick(timeStepped(now, it)) }
+        }
+        if (open) ClockDial(valueHHmm, tag, onPick)
     }
 }
 
-/** one strip of [n] cells, [on] marked; tap or slide picks; the cells for which [label] shows get their text */
+/** v124: the round clock: HH : mm on top (a tap picks which the ring sets), sun 00–11 / moon 12–23, the ring of 12 */
 @Composable
-private fun TimeStrip(n: Int, on: Int, shows: (Int) -> Boolean, label: (Int) -> String, tag: String, onPick: (Int) -> Unit) {
-    val picked by rememberUpdatedState(onPick)
-    val text = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(34.dp).testTag(tag)
-        .pointerInput(n) {
-            fun at(x: Float) = ((x / size.width) * n).toInt().coerceIn(0, n - 1)
-            detectTapGestures { picked(at(it.x)) }
+fun ClockDial(valueHHmm: String, tag: String, onPick: (String) -> Unit) {
+    val now by rememberUpdatedState(valueHHmm)
+    val pick by rememberUpdatedState(onPick)
+    fun parts(v: String): Pair<Int, Int> { val p = v.split(":"); return (p.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8) to (p.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0) }
+    val (hh, mm) = parts(valueHHmm)
+    var minutes by remember { mutableStateOf(false) }
+    val minsNow by rememberUpdatedState(minutes)
+    fun set(h: Int, m: Int) = pick(String.format("%02d:%02d", Math.floorMod(h, 24), m.coerceIn(0, 59)))
+    val big = MaterialTheme.typography.headlineMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val sel = Color(0xFF7CB4F0)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(String.format("%02d", hh), style = big, color = if (!minutes) Color.Black else Color.White,
+                modifier = Modifier.background(if (!minutes) sel else Color.Transparent, RoundedCornerShape(8.dp)).clickable { minutes = false }
+                    .padding(horizontal = 10.dp, vertical = 2.dp).testTag(tag + "_dial_h"))
+            Text(":", style = big, color = Color.White)
+            Text(String.format("%02d", mm), style = big, color = if (minutes) Color.Black else Color.White,
+                modifier = Modifier.background(if (minutes) sel else Color.Transparent, RoundedCornerShape(8.dp)).clickable { minutes = true }
+                    .padding(horizontal = 10.dp, vertical = 2.dp).testTag(tag + "_dial_m"))
+            Box(Modifier.size(16.dp))
+            for ((pm, icon) in listOf(false to androidx.compose.material.icons.Icons.Default.WbSunny, true to androidx.compose.material.icons.Icons.Default.DarkMode)) {
+                val on = (hh >= 12) == pm
+                Box(Modifier.padding(start = 6.dp).size(40.dp).background(if (on) sel else Color.Transparent, RoundedCornerShape(10.dp))
+                    .border(1.dp, Color.White.copy(alpha = if (on) 0f else 0.5f), RoundedCornerShape(10.dp))
+                    .clickable { if (!on) { val (h, m) = parts(now); set(if (pm) h + 12 else h - 12, m) } }
+                    .testTag(tag + if (pm) "_pm" else "_am"), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(icon, if (pm) "12 to 23" else "00 to 11", tint = if (on) Color.Black else Color.White, modifier = Modifier.size(22.dp))
+                }
+            }
         }
-        .pointerInput(n) {
-            fun at(x: Float) = ((x / size.width) * n).toInt().coerceIn(0, n - 1)
-            var last = -1
-            detectHorizontalDragGestures(onDragStart = { last = at(it.x); picked(last) }) { ch, _ -> ch.consume(); val i = at(ch.position.x); if (i != last) { last = i; picked(i) } }
-        }) {
-        val w = size.width / n; val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
-        drawRoundRect(Color.White.copy(alpha = 0.35f), size = size, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-        drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(on * w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r)
-        for (i in 0 until n) {
-            if (i != on && (!shows(i) || kotlin.math.abs(i - on) == 1)) continue
-            val t = measurer.measure(label(i), text.copy(color = if (i == on) Color.Black else Color.White.copy(alpha = 0.7f)))
-            val x = (i * w + w / 2 - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
-            drawText(t, topLeft = androidx.compose.ui.geometry.Offset(x, (size.height - t.size.height) / 2f))
+        val text = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        androidx.compose.foundation.Canvas(Modifier.padding(top = 10.dp).size(240.dp).testTag(tag + "_dial")
+            .pointerInput(Unit) {
+                fun idx(o: androidx.compose.ui.geometry.Offset): Int {
+                    val a = kotlin.math.atan2((o.x - size.width / 2f).toDouble(), (size.height / 2f - o.y).toDouble())
+                    return Math.floorMod(Math.round(a / (Math.PI / 6)).toInt(), 12)
+                }
+                fun apply(o: androidx.compose.ui.geometry.Offset) { val (h, m) = parts(now); val i = idx(o)
+                    if (minsNow) set(h, i * 5) else set((if (h >= 12) 12 else 0) + i, m) }
+                awaitEachGesture {
+                    val down = awaitFirstDown(); apply(down.position)
+                    while (true) { val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
+                        if (!ch.pressed) break; ch.consume(); apply(ch.position) }
+                    if (!minsNow) minutes = true
+                }
+            }) {
+            val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2); val R = size.minDimension / 2
+            drawCircle(Color.White.copy(alpha = 0.08f), R, c)
+            val on = if (minutes) Math.floorMod(Math.round(mm / 5.0).toInt(), 12) else hh % 12
+            val rr = R - 24.dp.toPx()
+            fun at(i: Int) = androidx.compose.ui.geometry.Offset(c.x + rr * kotlin.math.sin(i * Math.PI / 6).toFloat(), c.y - rr * kotlin.math.cos(i * Math.PI / 6).toFloat())
+            drawLine(sel, c, at(on), 2.dp.toPx()); drawCircle(sel, 4.dp.toPx(), c); drawCircle(sel, 20.dp.toPx(), at(on))
+            for (i in 0 until 12) {
+                val l = if (minutes) String.format("%02d", i * 5) else String.format("%02d", (if (hh >= 12) 12 else 0) + i)
+                val t = measurer.measure(l, text.copy(color = if (i == on) Color.Black else Color.White))
+                val p = at(i); drawText(t, topLeft = androidx.compose.ui.geometry.Offset(p.x - t.size.width / 2f, p.y - t.size.height / 2f))
+            }
         }
     }
 }

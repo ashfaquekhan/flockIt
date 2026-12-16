@@ -99,7 +99,7 @@ class V121Test {
         val order = listOf("next_feeding", "feed_conclusion", "feedings_pick_" + d.pickedOption, "feed_times")
         val ys = order.map { top(it) }
         assertEquals(ys.toString(), ys.sorted(), ys)
-        if (rule.onAllNodes(androidx.compose.ui.test.hasTestTag("feed_split")).fetchSemanticsNodes().isNotEmpty()) assertTrue(top("feed_split") > top("feed_times"))
+        if (rule.onAllNodes(androidx.compose.ui.test.hasTestTag("feed_split")).fetchSemanticsNodes().isNotEmpty()) { assertTrue(top("feed_split") < top("feed_times")); assertTrue(top("feed_split") > top("feedings_pick_" + d.pickedOption)) }
         rule.onRoot().captureRoboImage("src/test/screenshots/v121_week_feed.png")
     }
 }
