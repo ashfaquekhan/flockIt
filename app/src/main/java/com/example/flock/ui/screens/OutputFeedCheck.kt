@@ -253,6 +253,8 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
     val even = bags.all { kotlin.math.abs(it - left / k) < 0.26 }
     val bagsNow by rememberUpdatedState(bags)
     val splitNow by rememberUpdatedState(onSplit)
+    // v121: the handle under the finger: its two sides' bags shown over it
+    var held by remember { mutableStateOf(-1) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_split"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (m > 0) "Split of the rest" else "Split", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
@@ -266,7 +268,7 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
             // the least and the most one part may take while the handles move; when the bags are too few for that, as even as they go
             val lo = kotlin.math.max(0.5, kotlin.math.min(least ?: 0.5, left / k))
             val hi = kotlin.math.max(most, left / k)
-            Canvas(Modifier.fillMaxWidth().height(40.dp).testTag("feed_split_bar").pointerInput(left, k, m) {
+            Canvas(Modifier.fillMaxWidth().height(62.dp).testTag("feed_split_bar").pointerInput(left, k, m) {
                 val pad = 12.dp.toPx()
                 fun xOf(b: Double) = pad + (b / left).toFloat() * (size.width - 2 * pad)
                 fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * left
@@ -274,13 +276,15 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                 detectHorizontalDragGestures(onDragStart = { o ->
                     val cum = bagsNow.runningReduce { a, b -> a + b }.dropLast(1)
                     idx = cum.indices.minByOrNull { kotlin.math.abs(xOf(cum[it]) - o.x) }?.takeIf { kotlin.math.abs(xOf(cum[it]) - o.x) < 36.dp.toPx() } ?: -1
+                    held = idx
                 }, onDragEnd = {
+                    held = -1
                     if (idx >= 0) {
                         val rem = 1.0 - shares0.take(m).sum()
                         splitNow(shares0.take(m) + bagsNow.map { rem * it / left })
                     }
                     idx = -1
-                }, onDragCancel = { idx = -1 }) { ch, _ ->
+                }, onDragCancel = { idx = -1; held = -1 }) { ch, _ ->
                     if (idx < 0) return@detectHorizontalDragGestures
                     ch.consume()
                     val b = bagsNow
@@ -294,23 +298,40 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
             }) {
                 val pad = 12.dp.toPx()
                 val w = size.width - 2 * pad
-                val y0 = size.height / 2 - 9.dp.toPx(); val h = 18.dp.toPx()
+                // v121: a thicker bar with each part's bags written in it, next to the handle on each side (2 feedings: "10.0 | 14.0")
+                val h = 28.dp.toPx(); val y0 = size.height - h - 4.dp.toPx(); val cy = y0 + h / 2
                 drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(pad, y0), Size(w, h), CornerRadius(h / 2))
+                val tp = android.graphics.Paint().apply { isAntiAlias = true; textSize = 15.dp.toPx(); typeface = com.example.ui.theme.AppFonts.mono }
+                val nc = drawContext.canvas.nativeCanvas
                 var x = pad
                 bags.forEachIndexed { j, b ->
                     val bw = (b / left).toFloat() * w
                     val bad = least != null && b < least - 1e-6
                     drawRect((if (bad) Red else pr).copy(alpha = if (j % 2 == 0) 0.85f else 0.55f), Offset(x, y0), Size(bw, h))
+                    val t = Fmt.n(b, 1); val tw = tp.measureText(t)
+                    if (tw + 8.dp.toPx() < bw) {
+                        tp.color = (if (bad) Color.White else Color.Black).toArgb()
+                        val gap = 14.dp.toPx()
+                        val tx = when { k == 1 -> x + (bw - tw) / 2; j == 0 -> x + bw - tw - gap; j == k - 1 -> x + gap; else -> x + (bw - tw) / 2 }
+                        nc.drawText(t, tx.coerceIn(x + 4.dp.toPx(), x + bw - tw - 4.dp.toPx()), cy + tp.textSize / 3, tp)
+                    }
                     x += bw
                 }
                 // the even marks
                 for (i in 1 until k) { val ex = pad + w * i / k
                     drawLine(Color.White.copy(alpha = 0.55f), Offset(ex, y0 - 6.dp.toPx()), Offset(ex, y0 - 1.dp.toPx()), 2.dp.toPx()) }
-                // the handles
+                // the handles; the one held shows its two sides over it
                 var c = 0.0
                 for (i in 0 until k - 1) { c += bags[i]; val hx = pad + (c / left).toFloat() * w
-                    drawCircle(Color.Black, 12.dp.toPx(), Offset(hx, size.height / 2))
-                    drawCircle(Color.White, 10.dp.toPx(), Offset(hx, size.height / 2)) }
+                    drawRoundRect(Color.Black, Offset(hx - 5.dp.toPx(), y0 - 5.dp.toPx()), Size(10.dp.toPx(), h + 10.dp.toPx()), CornerRadius(5.dp.toPx()))
+                    drawRoundRect(Color.White, Offset(hx - 3.dp.toPx(), y0 - 3.dp.toPx()), Size(6.dp.toPx(), h + 6.dp.toPx()), CornerRadius(3.dp.toPx()))
+                    if (i == held) {
+                        val t = Fmt.n(bags[i], 1) + " | " + Fmt.n(bags[i + 1], 1); tp.textSize = 13.dp.toPx(); val tw = tp.measureText(t)
+                        val bx = (hx - tw / 2 - 6.dp.toPx()).coerceIn(0f, size.width - tw - 12.dp.toPx())
+                        drawRoundRect(Color.White, Offset(bx, 0f), Size(tw + 12.dp.toPx(), 18.dp.toPx()), CornerRadius(6.dp.toPx()))
+                        tp.color = Color.Black.toArgb(); nc.drawText(t, bx + 6.dp.toPx(), 13.5f.dp.toPx(), tp); tp.textSize = 15.dp.toPx()
+                    }
+                }
             }
         }
         // each feeding to come: its bags and its pans
@@ -319,7 +340,7 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                 val pat = d.panFor(b)
                 Column(Modifier.weight(kotlin.math.max(b, left * 0.2 / k).toFloat().coerceAtLeast(0.01f)),
                     horizontalAlignment = if (k == 1) Alignment.Start else if (j == 0) Alignment.Start else if (j == k - 1) Alignment.End else Alignment.CenterHorizontally) {
-                    Text(Fmt.n(b, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (pat == null) Red else pr, maxLines = 1, softWrap = false,
+                    if (k == 1 || left <= 0) Text(Fmt.n(b, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (pat == null) Red else pr, maxLines = 1, softWrap = false,
                         modifier = Modifier.testTag("feed_split_$j"))
                     Text(pat?.let { panDots(it) } ?: "too few", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (pat == null) Red else Color.White,
                         maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_pans_$j"))

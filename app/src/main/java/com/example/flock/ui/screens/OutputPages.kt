@@ -337,10 +337,32 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
                     .padding(horizontal = 8.dp, vertical = 4.dp).testTag("time_now"))
         }
     }) {
+        // v121: the day's numbers, or the last 7 days' totals
+        var span by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("day") }
+        PickChips(listOf("day" to "Day", "week" to "Week"), span, { span = it }, "birds_span")
+        if (span == "week") WeekLines(d) else {
         ColourKey(listOfNotNull(if (mk == P || wk == P) kindColor(P) to "entered " + (entryHHmm ?: "—") else null, if (mk == P && wk == P) null else kindColor(E) to "day before", kindColor(PR) to "projected " + view.hhmm,
             kindColor(C) to "company", com.example.ui.theme.ValueOwn to "own curve", kindColor(I) to "ideal (Ross)"))
         LineList(lines)
+        }
     }
+}
+
+/** v121: the last 7 days up to the day shown, each total against the company's and the ideal for the same days */
+@Composable
+fun WeekLines(d: OutputData) {
+    val w = d.week
+    ColourKey(listOf(kindColor(E) to "days ${w.from}–${w.to}", kindColor(C) to "company", kindColor(I) to "ideal (Ross)"))
+    LineList(listOf(
+        PLine("Weight gained", vi(w.gainG?.roundToInt(), E), "g", trendOf(w.gainG, w.gainCom, Better.HIGHER), w.gainCom, w.gainIdeal, 0, actual = w.gainG, tag = "week_gain"),
+        PLine("Deaths", vi(w.deaths, E), "", trendOf(w.deaths?.toDouble(), w.deathsCom, Better.LOWER, 15.0),
+            refs = listOf("com " + Fmt.i(w.deathsCom.roundToInt()) to kindColor(C)), sub = w.deathsPct?.let { Fmt.n(it, 2) + " %" }, subKind = E, tag = "week_deaths"),
+        PLine("Feed per bird", vi(w.feedG?.roundToInt(), E), "g", trendOf(w.feedG, w.feedCom, Better.CLOSER), w.feedCom, w.feedIdeal, 0, Better.CLOSER, actual = w.feedG,
+            sub = w.bags?.let { Fmt.n(it, 1) + " bags" }, subKind = E, tag = "week_feed"),
+        PLine("FCR", v(w.fcr, 3, E), "", null, refs = emptyList(), tag = "week_fcr"),
+        PLine("Water", vi(w.waterL?.roundToInt(), E), "L", null, refs = listOf("1.6–2.2 L/kg" to kindColor(I)),
+            sub = w.waterPerKg?.let { Fmt.n(it, 2) + " L/kg feed" }, subKind = E, tag = "week_water")
+    ))
 }
 
 /** How even the flock is: shares of birds in 5 % steps round the average, from single weights (10 or more) or the CV. */
@@ -494,13 +516,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             if (d.day <= 4) add(PLine("Feed paper", v(d.paperFt2, 0, I), "ft²", null, refs = emptyList(), sub = "≥ 70 % of the floor"))
         }
     }
-    SectionCard(GIcon.BAGS, "Feed", "plan") {
-        // v102: what comes next, every feeding of the day with its Loaded, the times to slide; then the bags, then how they are given
+    SectionCard(GIcon.BAGS, "Feed", "plan", Modifier.testTag("card_feed")) {
+        // v121: the answer first (when, how much), then in the order the farm decides: 1 the bags, 2 how many feedings, 3 the times, 4 the split
         NextFeeding(d, o, nowH)
-        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
-        // v118: the day's bags over the feedings to come, one handle between each two, even until moved; each part's pans under it
-        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
-        FeedTimeline(d, o, nowH, onTimes)
         CardRule()
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
         // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
@@ -531,6 +549,12 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             bad = times.filter { d.notGood(it.value) }.map { it.index.toString() }.toSet())
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
+        CardRule()
+        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
+        FeedTimeline(d, o, nowH, onTimes)
+        // v118: the day's bags over the feedings to come, one handle between each two, even until moved (v121: the bags in the bar)
+        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
+        CardRule()
         FeedPourTable(d, o, pat)
         PatternGlance(d, o)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below

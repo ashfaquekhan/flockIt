@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v121 — 2026-12-16 · Bigger numbers, the Feed card in the farm's order, the split shows its bags, feed bars, a week view · no DB change · no sheet change
+- **Key numbers bigger:** every number on the Output lines is 22 sp (was 16), its unit 14 sp, so it can be found at a glance.
+- **Feed card order:** Next feeding first, then 1 the bags (slider with min, ideal, predicted, com, max), 2 Auto / By hand and 2 × / 3 × / 4 ×,
+  3 the feedings table and the times bar, 4 the split. Before: the table, split and times came first and the bags and feedings after them.
+- **Split slider:** a thicker bar with each part's bags written in it, next to the handle on each side (2 feedings: 8.6 | 8.6); the handle
+  held shows both sides over it. Under each part only its pans (the bags were shown twice).
+- **Graphs → Feed a day:** a bar each day: eaten (green) inside the company's outline (lavender), the ideal a blue tick, the days to come
+  dashed yellow, the flock's own curve orange dots.
+- **Birds: Day | Week.** Week shows the last 7 days up to the day shown: weight gained (two weighings about 7 days apart, put to 7 days),
+  deaths and their %, feed per bird and the bags, FCR of the week, water and L a kg of feed — each against the company's and Ross for the
+  same days. White: from entries on days before.
+- The graphs already overlay present, projected, ideal, company and own on every chart; unchanged.
+
 ## v120 — 2026-12-16 · CO₂, ammonia and the flock's water from the birds and the air moved · no DB change · no sheet change
 - **Air view:** "CO₂" in ppm (max 3,000) for the air the fans move (the controller's, else the plan's for the hour), and "Water
   breathed out" in L an hour with the flock's heat in kW. CIGR 2002: 10.62 × kg^0.75 W a bird, 2 % less a °C above 20 °C,

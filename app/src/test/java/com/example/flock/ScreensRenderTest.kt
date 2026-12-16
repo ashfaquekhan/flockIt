@@ -212,20 +212,20 @@ class ScreensRenderTest {
         // scroll with the finger (in the page margin, clear of the map and the clocks) until the feed card is near the top
         var guard = 0
         // slow, short swipes (no fling) until the feed card is the card at the top of the screen (the one being read)
-        while (rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top.value > 60f && guard++ < 160) {
+        while (rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top.value > 60f && guard++ < 160) {
             rule.onRoot().performTouchInput { swipe(Offset(8f, height * 0.7f), Offset(8f, height * 0.6f), 1200) }
             rule.mainClock.advanceTimeBy(1500)
         }
-        val before = rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top
+        val before = rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top
         day = 4          // a first-week day: alerts and growth cards above change height
         rule.mainClock.advanceTimeBy(900)
-        val after = rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top
+        val after = rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top
         println("feed card top: day 11 ${before.value} dp, day 4 ${after.value} dp")
         assertTrue("the feed card is at the top", before.value in -120f..60f)
         assertEquals(before.value, after.value, 40f)
         day = 11
         rule.mainClock.advanceTimeBy(900)
-        assertEquals(before.value, rule.onNodeWithTag("feed_conclusion").getUnclippedBoundsInRoot().top.value, 40f)
+        assertEquals(before.value, rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top.value, 40f)
     }
     /** v68: the farm window shows the controller's reading for the time shown (house air, ventilation, heaters, settings). */
     @Config(qualifiers = "w360dp-h9000dp-xhdpi") @Test fun theWindowShowsTheController() {
@@ -460,6 +460,12 @@ class ScreensRenderTest {
         rule.onNodeWithTag("chart_pick_birds").performClick()
         rule.mainClock.advanceTimeBy(400)
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_graphs.png")
+        // v121: feed a day as bars: eaten inside the company's outline, the ideal a tick, projected dashed
+        rule.onNodeWithTag("chart_pick_feed").performClick()
+        rule.mainClock.advanceTimeBy(400)
+        rule.onRoot().captureRoboImage("src/test/screenshots/v121_feed_bars.png")
+        rule.onNodeWithTag("chart_pick_birds").performClick()
+        rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("chart_zoom").performClick()
         rule.mainClock.advanceTimeBy(800)
         rule.onNodeWithTag("chart_zoomed").assertExists()

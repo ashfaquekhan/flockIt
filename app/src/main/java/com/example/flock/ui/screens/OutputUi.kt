@@ -321,9 +321,10 @@ fun CompactLine(label: String, unit: String, sub: String?, value: V, trend: Tren
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal), color = Color.White, maxLines = 2)
             if (trend != null) { TrendIcon(trend); Spacer(Modifier.width(5.dp)) }
-            Text(value.text, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal),
+            // v121: the number big enough to find at a glance (was 16 sp)
+            Text(value.text, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal),
                 color = value.color ?: kindColor(if (value.text == "—") ValueKind.NEUTRAL else value.kind), maxLines = 1, softWrap = false)
-            if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
+            if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
         }
         if (sub != null || refs.isNotEmpty() || projected != null) Row(verticalAlignment = Alignment.CenterVertically) {
             if (projected != null) Text("projected " + projected.text, Modifier.padding(end = 8.dp).testTag("line_projected"),

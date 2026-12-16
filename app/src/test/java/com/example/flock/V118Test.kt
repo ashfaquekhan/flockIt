@@ -97,7 +97,8 @@ class V118Test {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(5.0, d.plannedFeedings), nowH = 5.0, onFeedCheck = { _, _, _ -> }, onLaterFeeding = { _, _, _ -> }, onBags = {}, onTimes = {}, onFeedEmpty = { _, _, _ -> }, onSplit = {}) } } }
         rule.mainClock.advanceTimeBy(1500)
         rule.onNodeWithTag("feed_split_bar", useUnmergedTree = true).assertExists()
-        for (j in 0..1) rule.onNodeWithTag("feed_split_$j", useUnmergedTree = true).assertExists()
+        // v121: the bags are drawn in the bar; under it each part's pans
+        for (j in 0..1) rule.onNodeWithTag("feed_split_pans_$j", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_split_range", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/v118_split.png")
     }

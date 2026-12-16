@@ -82,7 +82,9 @@ private fun colorOf(s: Style) = when (s) { Style.ACTUAL -> ValuePresent; Style.P
 private class ChartSpec(
     val key: String, val title: String, val unit: String, val lines: List<Line>, val fromDay: Int, val maxDay: Int,
     val yMin: Double, val yMax: Double, val yStep: Double, val decimals: Int, val companyBand: Boolean,
-    val lifts: Map<Int, Int> = emptyMap()
+    val lifts: Map<Int, Int> = emptyMap(),
+    /** v121: each day a bar: eaten filled inside the company's outline, the ideal a tick, projected dashed, own a dot */
+    val bars: Boolean = false
 ) {
     /** a value as the chart shows it: head counts whole, the rest with their decimals */
     fun fmt(v: Double?) = if (decimals == 0) Fmt.i(v?.roundToInt()) else Fmt.n(v, decimals)
@@ -137,7 +139,24 @@ private fun DrawScope.drawChart(c: ChartSpec, from: Double, to: Double, sel: Int
                 close()
             }, CompanyColor.copy(alpha = 0.12f))
         }
-        c.lines.sortedBy { when (it.style) { Style.ACTUAL -> 3; Style.LIFTED -> 2; Style.PROJECTED -> 1; else -> 0 } }.forEach { l ->
+        c.lines.sortedBy { if (c.bars) when (it.style) { Style.COMPANY -> 0; Style.ACTUAL -> 1; Style.PROJECTED -> 2; Style.IDEAL -> 3; else -> 4 }
+            else when (it.style) { Style.ACTUAL -> 3; Style.LIFTED -> 2; Style.PROJECTED -> 1; else -> 0 } }.forEach { l ->
+            if (c.bars) {
+                val base = y(c.yMin); val wide = (dayW * 0.82f).coerceAtLeast(3f * px); val thin = (dayW * 0.46f).coerceAtLeast(2f * px)
+                val lastSeen = c.lines.firstOrNull { it.style == Style.ACTUAL }?.let { a -> (c.fromDay..c.maxDay).lastOrNull { a.valueAt(it) != null } } ?: (c.fromDay - 1)
+                for (d in c.fromDay..c.maxDay) { val v = l.valueAt(d) ?: continue; val xx = x(d); val yy = y(v)
+                    when (l.style) {
+                        Style.COMPANY -> drawRect(CompanyColor.copy(alpha = 0.8f), Offset(xx - wide / 2, yy), Size(wide, base - yy), style = Stroke(1f * px))
+                        Style.IDEAL -> drawLine(ValueIdeal, Offset(xx - wide / 2, yy), Offset(xx + wide / 2, yy), 2f * px)
+                        Style.ACTUAL -> drawRect(ValuePresent.copy(alpha = 0.85f), Offset(xx - thin / 2, yy), Size(thin, base - yy))
+                        Style.PROJECTED -> if (d > lastSeen) drawRect(ValuePredicted, Offset(xx - thin / 2, yy), Size(thin, base - yy),
+                            style = Stroke(1.2f * px, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * px, 2f * px))))
+                        Style.OWN -> drawCircle(com.example.ui.theme.ValueOwn, 2.2f * px, Offset(xx, yy))
+                        Style.LIFTED -> {}
+                    }
+                }
+                return@forEach
+            }
             val pts = (c.fromDay..c.maxDay).mapNotNull { d -> l.valueAt(d)?.let { Offset(x(d), y(it)) } }
             if (pts.size < 2) { pts.forEach { drawCircle(colorOf(l.style), 4f * px, it) }; return@forEach }
             val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
@@ -197,8 +216,15 @@ private fun ChartKey(c: ChartSpec) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         c.lines.forEach { l ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(width = 16.dp, height = 8.dp)) {
-                    drawLine(colorOf(l.style), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), if (l.style == Style.ACTUAL) 3.dp.toPx() else 2.dp.toPx(),
+                Canvas(Modifier.size(width = 16.dp, height = if (c.bars) 12.dp else 8.dp)) {
+                    if (c.bars) when (l.style) {
+                        Style.COMPANY -> drawRect(colorOf(l.style), Offset(1f, 1f), Size(size.width - 2f, size.height - 2f), style = Stroke(1.dp.toPx()))
+                        Style.ACTUAL -> drawRect(colorOf(l.style), Offset(size.width * 0.3f, 0f), Size(size.width * 0.4f, size.height))
+                        Style.PROJECTED -> drawRect(colorOf(l.style), Offset(size.width * 0.3f, 1f), Size(size.width * 0.4f, size.height - 2f),
+                            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))))
+                        Style.OWN -> drawCircle(colorOf(l.style), 3.dp.toPx())
+                        else -> drawLine(colorOf(l.style), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx())
+                    } else drawLine(colorOf(l.style), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), if (l.style == Style.ACTUAL) 3.dp.toPx() else 2.dp.toPx(),
                         pathEffect = when (l.style) { Style.PROJECTED -> PathEffect.dashPathEffect(floatArrayOf(4f, 6f)); Style.COMPANY -> PathEffect.dashPathEffect(floatArrayOf(10f, 6f)); else -> null })
                 }
                 Spacer(Modifier.width(4.dp))
@@ -393,7 +419,7 @@ private fun chartSpecs(d: OutputData): List<ChartSpec> {
             Line("Ideal", Style.IDEAL) { day -> PhysiologicalEngine.dailyFeedFromDay(max(1, day).toDouble(), d.breed) },
             Line("Company", Style.COMPANY) { day -> CompanyStandard.feedEntered(day) },
             Line("Own", Style.OWN) { day -> d.own.feed.at(day) }
-        ), 1, maxDay, 0.0, dayTop, 60.0, 1, false, lifts),
+        ), 1, maxDay, 0.0, dayTop, 60.0, 1, false, lifts, bars = true),
         ChartSpec("cumfeed", "Feed total", "g a bird", listOf(
             Line("Present", Style.ACTUAL) { day -> cumPerBird(day) },
             Line("Projected", Style.PROJECTED) { day -> d.proj[day]?.cumFeedPerBirdG },
