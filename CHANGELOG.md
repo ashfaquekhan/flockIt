@@ -8,6 +8,22 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v123 — 2026-12-16 · FCR at the hour the feed was eaten by, feedings set ahead + 15 min notice, time strips, alarms/alerts per phone per flock, flock weeks, version shown · no DB change · no sheet change
+- **FCR with a weighing later in the day:** the feed entered up to a row (row N = day N−1) is eaten by the day's first feeding. A weighing
+  after that hour (first feeding entered, else 08:00) is taken back along the curve to it for FCR, cFCR and the days carried on from it;
+  the weight shown stays the one weighed. Before, an evening weighing counted the day's growth without the day's feed (FCR ~4 % low on day 15).
+- **Feedings to come can be set:** tap a feeding still to come (today or a day ahead): its time and bags; Save puts the time in the day's
+  times and the bags in the split (the last one left: the day's bags). The next feeding's "loaded at" set after now is saved as planned.
+- **15 minutes before the next feeding** a notice ("Feeding 2 at 17:30 · Day 15 · 9.0 bags"), only when the farm set the feedings to come,
+  only for the next one (`NextFeedNotify`).
+- **Time entry:** under − time + an hour strip (00–23) and a minute strip (00–55): tap or slide, any time in two touches (every time field).
+- **Flock ⋮ → Alarms on this phone / Alerts on this phone:** per flock, kept on the phone only. Alarms off: the controller alarms don't ring
+  here for the farm's running flock. Alerts off: feeding, pans empty, checks, tasks and outside-rise notices are not shown here.
+- **Week tab rebuilt:** flock weeks W1 (1–7), W2 (8–14) …; weight at the end, gained (+ g a day), deaths, feed a bird, the week's own FCR
+  (feed ÷ kilos grown in the same days), water; com and ideal for the same days; a table of all weeks, tap a row to pick. Before, the
+  week's feed and its gain were taken over different days.
+- **Version** shown under the farms list (FlockIt v123); versionCode/versionName now follow the release.
+
 ## v122 — 2026-12-16 · Feed ladder: the day's feed hour by hour, up in the cool hours and down in the hot ones · no DB change · no sheet change
 - **Feed card → Feed ladder** (under the split): one step an hour = the day's bags ÷ 24 × the feed factor of that hour's air. The factor is
   the one the app already uses for the birds (felt − target: −1.5 % a °C from +2 °C, −3.5 % a °C past +8 °C, +1 % a °C below −2 °C, to +10 %).

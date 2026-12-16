@@ -348,21 +348,61 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
     }
 }
 
-/** v121: the last 7 days up to the day shown, each total against the company's and the ideal for the same days */
+/**
+ * v123: the flock's weeks (days 1–7, 8–14 …): pick one; its weight at the end, what it gained, deaths, feed a bird, its own FCR (feed ÷
+ * kilos grown in it) and water, each against the company's and the ideal for the same days; under it every week in one table.
+ */
 @Composable
 fun WeekLines(d: OutputData) {
-    val w = d.week
-    ColourKey(listOf(kindColor(E) to "days ${w.from}–${w.to}", kindColor(C) to "company", kindColor(I) to "ideal (Ross)"))
+    var k by androidx.compose.runtime.saveable.rememberSaveable(d.weekNo) { mutableStateOf(d.weekNo) }
+    val ws = d.weeks
+    val w = ws.getOrNull(k - 1) ?: d.week
+    val shown = ws.takeLast(7)
+    PickChips(shown.map { it.k.toString() to "W" + it.k }, w.k.toString(), { k = it.toInt() }, "week_pick",
+        subs = shown.associate { it.k.toString() to (if (it.full) "" + it.from + "–" + it.to else "to " + it.to) })
+    val kind = if (w.weighed) E else PR
+    ColourKey(listOf(kindColor(E) to (if (w.from == w.to) "day ${w.to}" else "days ${w.from}–${w.to}"), kindColor(PR) to "projected", kindColor(C) to "company", kindColor(I) to "ideal (Ross)"))
     LineList(listOf(
-        PLine("Weight gained", vi(w.gainG?.roundToInt(), E), "g", trendOf(w.gainG, w.gainCom, Better.HIGHER), w.gainCom, w.gainIdeal, 0, actual = w.gainG, tag = "week_gain"),
+        PLine("Weight, day ${w.to}", vi(w.endG?.roundToInt(), kind), "g", trendOf(w.endG, w.endCom, Better.HIGHER), w.endCom, w.endIdeal, 0, actual = w.endG, tag = "week_weight"),
+        PLine("Gained", vi(w.gainG?.roundToInt(), kind), "g", trendOf(w.gainG, w.gainCom, Better.HIGHER), w.gainCom, w.gainIdeal, 0, actual = w.gainG,
+            sub = w.gainG?.let { Fmt.i((it / w.days).roundToInt()) + " g a day" }, subKind = kind, tag = "week_gain"),
         PLine("Deaths", vi(w.deaths, E), "", trendOf(w.deaths?.toDouble(), w.deathsCom, Better.LOWER, 15.0),
             refs = listOf("com " + Fmt.i(w.deathsCom.roundToInt()) to kindColor(C)), sub = w.deathsPct?.let { Fmt.n(it, 2) + " %" }, subKind = E, tag = "week_deaths"),
-        PLine("Feed per bird", vi(w.feedG?.roundToInt(), E), "g", trendOf(w.feedG, w.feedCom, Better.CLOSER), w.feedCom, w.feedIdeal, 0, Better.CLOSER, actual = w.feedG,
+        PLine("Feed a bird", vi(w.feedG?.roundToInt(), E), "g", trendOf(w.feedG, w.feedCom, Better.CLOSER), w.feedCom, w.feedIdeal, 0, Better.CLOSER, actual = w.feedG,
             sub = w.bags?.let { Fmt.n(it, 1) + " bags" }, subKind = E, tag = "week_feed"),
-        PLine("FCR", v(w.fcr, 3, E), "", null, refs = emptyList(), tag = "week_fcr"),
+        PLine("FCR of the week", v(w.fcr, 2, kind), "", trendOf(w.fcr, w.fcrCom, Better.LOWER), w.fcrCom, w.fcrIdeal, 2, Better.LOWER, actual = w.fcr,
+            sub = w.cumFcr?.let { "to day ${w.to} " + Fmt.n(it, 3) }, subKind = E, tag = "week_fcr"),
         PLine("Water", vi(w.waterL?.roundToInt(), E), "L", null, refs = listOf("1.6–2.2 L/kg" to kindColor(I)),
             sub = w.waterPerKg?.let { Fmt.n(it, 2) + " L/kg feed" }, subKind = E, tag = "week_water")
     ))
+    WeekTable(ws, w.k) { k = it }
+}
+
+/** v123: every week in one table: weight at its end, gain a day, deaths %, feed a bird, FCR; the picked one white, a tap picks */
+@Composable
+private fun WeekTable(ws: List<OutputData.WeekSum>, picked: Int, onPick: (Int) -> Unit) {
+    val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val dim = Color.White.copy(alpha = 0.6f)
+    @Composable fun Cells(cells: List<Pair<String, Color>>, mod: Modifier) = Row(mod.fillMaxWidth().padding(vertical = 5.dp, horizontal = 6.dp)) {
+        cells.forEachIndexed { i, (t, c) -> Text(t, style = num, color = c, maxLines = 1, softWrap = false, textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
+            modifier = Modifier.weight(if (i == 0) 0.7f else 1f)) }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("week_table")) {
+        Cells(listOf("wk" to dim, "g" to dim, "g/day" to dim, "dead %" to dim, "feed g" to dim, "FCR" to dim), Modifier)
+        ws.forEach { w ->
+            val on = w.k == picked
+            val wc = if (w.weighed) Color.White else kindColor(PR)
+            val fcrC = when { w.fcr == null || w.fcrCom == null -> wc; w.fcr > w.fcrCom * 1.03 -> kindColor(MX); else -> kindColor(P) }
+            Cells(listOf(
+                "W" + w.k + (if (w.full) "" else "…") to Color.White,
+                (w.endG?.let { Fmt.i(it.roundToInt()) } ?: "—") to wc,
+                (w.gainG?.let { Fmt.i((it / w.days).roundToInt()) } ?: "—") to wc,
+                (w.deathsPct?.let { Fmt.n(it, 2) } ?: "—") to Color.White,
+                (w.feedG?.let { Fmt.i(it.roundToInt()) } ?: "—") to Color.White,
+                (w.fcr?.let { Fmt.n(it, 2) } ?: "—") to fcrC),
+                Modifier.background(if (on) Color.White.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(8.dp)).clickable { onPick(w.k) }.testTag("week_row_" + w.k))
+        }
+    }
 }
 
 /** How even the flock is: shares of birds in 5 % steps round the average, from single weights (10 or more) or the CV. */
@@ -417,7 +457,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 /** v110: the pans of a later feeding, or of yesterday's last, seen empty (day, the feeding's time, the time) */
                 onFeedEmpty: ((Int, String?, String) -> Unit)? = null,
                 /** v118: the feedings' shares set on the split slider (null: even) */
-                onSplit: ((List<Double>?) -> Unit)? = null) {
+                onSplit: ((List<Double>?) -> Unit)? = null,
+                /** v123: a feeding to come set ahead, all at once: the times, the shares, the day's bags (null: as they are) */
+                onPlanChoice: ((List<Double>?, List<Double>?, Double?) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -550,7 +592,27 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
         CardRule()
-        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty)
+        // v123: a feeding to come set ahead: its hour goes to the day's times, its bags to the split (the last one left: the day's bags)
+        val onPlan: ((Int, Double, Double) -> Unit)? = onPlanChoice?.let { set -> { k, h, b ->
+            val feeds = d.daySchedule(o.feedings).feeds; val n = feeds.size; val fed = d.poured.size.coerceAtMost(n)
+            val pins = d.pinnedTimes(n)
+            val times = feeds.mapIndexed { j, x -> if (j < fed) pins?.get(j) ?: (if (j == 0) d.firstH else x) else if (j == k) h else x }
+            val newTimes = if (kotlin.math.abs(feeds[k] - h) > 0.01 && times.zipWithNext().all { (a, c) -> c > a }) times else null
+            val planned = (fed until n).map { d.bagsOf(it, n) }; val left = planned.sum()
+            var split: List<Double>? = null; var dayBags: Double? = null
+            if (kotlin.math.abs(planned[k - fed] - b) > 0.01) {
+                if (n - fed == 1) dayBags = (0 until fed).sumOf { d.bagsOf(it, n) } + b
+                else {
+                    val bb = b.coerceIn(0.5, kotlin.math.max(0.5, left - 0.5 * (n - fed - 1)))
+                    val others = planned.withIndex().filter { it.index != k - fed }; val os = others.sumOf { it.value }
+                    val nb = planned.mapIndexed { i, x -> if (i == k - fed) bb else if (os > 1e-9) (left - bb) * x / os else (left - bb) / others.size }
+                    val sh = d.sharesFor(n); val rem = 1.0 - sh.take(fed).sum()
+                    split = sh.take(fed) + nb.map { rem * it / left }
+                }
+            }
+            if (newTimes != null || split != null || dayBags != null) set(newTimes, split, dayBags)
+        } }
+        FeedingRows(d, o, nowH, onFeedCheck, onLaterFeeding, onFeedEmpty, onPlan)
         FeedTimeline(d, o, nowH, onTimes)
         // v118: the day's bags over the feedings to come, one handle between each two, even until moved (v121: the bags in the bar)
         if (onSplit != null) SplitSlider(d, o.feedings, onSplit)

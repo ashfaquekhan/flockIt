@@ -190,6 +190,9 @@ object FlockCalc {
     }
 
     /** Hour of the day (farm time) of an epoch-ms moment; null when not known. */
+    private fun hourOfHHmm(t: String): Double? = t.trim().split(":").takeIf { it.size == 2 }?.let { p ->
+        val h = p[0].toIntOrNull(); val m = p[1].toIntOrNull(); if (h == null || m == null || h !in 0..23 || m !in 0..59) null else h + m / 60.0 }
+
     private fun hourOf(ms: Long, zone: java.time.ZoneId): Double? = if (ms <= 0) null else
         java.time.Instant.ofEpochMilli(ms).atZone(zone).let { it.hour + it.minute / 60.0 }
 
@@ -266,8 +269,13 @@ object FlockCalc {
             val projWeight: Double
             val isProjected: Boolean
 
+            // v123: the feed entered up to this row (FeedBagsUsed of row N is day N−1's) is eaten by the day's first feeding; a
+            // weighing later in the day is of birds that have eaten and grown since. For the FCR (and the days carried on from
+            // it) the weight is taken back along the curve to that hour; the weight shown is the one weighed.
+            val refH = hourOfHHmm(r.feedLoadedAt) ?: 8.0
+            val laterH = if (sampleRes.hasSample) (hourOf(r.weighedAt, zone)?.let { it - refH } ?: 0.0).coerceIn(0.0, 20.0) else 0.0
             if (sampleRes.hasSample) {
-                weightAge = PhysiologicalEngine.weightAgeFromBW(sampleRes.flockAvgG, flock.breed)
+                weightAge = PhysiologicalEngine.weightAgeFromBW(sampleRes.flockAvgG, flock.breed) - laterH / 24.0
                 lastSample = day to weightAge
                 projWeight = sampleRes.flockAvgG
                 isProjected = false
@@ -310,6 +318,8 @@ object FlockCalc {
             cumDeadKg += r.mortality.coerceAtLeast(0) * avgKg
             val liveKg = live * avgAfterKg
             val producedKg = liveKg + cumLiftKg
+            /** v123: as [producedKg], with the birds in the house at the hour the feed entered so far was eaten */
+            val atFeedKg = if (laterH > 0 && avgKg > 0) live * avgAfterKg * (grow(avgKg * 1000.0, -laterH / 24.0, flock.breed) / 1000.0 / avgKg) + cumLiftKg else producedKg
             val producedBirds = live + cumLift
             val cumBwKg = if (producedBirds > 0) producedKg / producedBirds else avgKg
 
@@ -370,11 +380,12 @@ object FlockCalc {
             )
 
             // FCR: feed per kilo produced - the birds in the house and the birds already lifted
-            val fcr = if (producedKg > 0 && cumFeedKg > 0) cumFeedKg / producedKg else null
-            val cFcr = if (fcr != null) PhysiologicalEngine.computeCorrectedFcr(cumBwKg, fcr, config.cFcrDivisor) else null
+            val fcr = if (atFeedKg > 0 && cumFeedKg > 0) cumFeedKg / atFeedKg else null
+            val refBwKg = if (producedBirds > 0) atFeedKg / producedBirds else cumBwKg
+            val cFcr = if (fcr != null) PhysiologicalEngine.computeCorrectedFcr(refBwKg, fcr, config.cFcrDivisor) else null
             masses += Mass(day, cumLift, cumLiftKg, r.birdsLifted, liftAvg, avgKg, avgAfterKg, liveKg, cumDeadKg, producedKg, cumBwKg,
                 fcr, if (cumFeedKg > 0 && producedKg + cumDeadKg > 0) cumFeedKg / (producedKg + cumDeadKg) else null,
-                cFcr, fcr?.let { breedCorrectedFcr(it, cumBwKg, flock.breed) }, avgAtLift, afterHeld)
+                cFcr, fcr?.let { breedCorrectedFcr(it, refBwKg, flock.breed) }, avgAtLift, afterHeld)
 
             // Reception / transit deaths only reduce the entry flock; they are not flock mortality.
             val entryBirds = (flock.birdsPlaced - flock.receptionMort).coerceAtLeast(0)

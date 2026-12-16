@@ -797,7 +797,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                         val at = com.example.flock.domain.FeedDecision.Check.minutes(loaded)?.let { m ->
                             try { LocalDate.parse(flock.startDate).plusDays(day.toLong()).atStartOfDay(zone).plusMinutes(m.toLong()).toInstant().toEpochMilli() }
                             catch (e: Exception) { null } }
-                        if (at != null) com.example.flock.notify.FeedCheckNotify.schedule(ctx, day, at) else com.example.flock.notify.FeedCheckNotify.cancel(ctx)
+                        if (at != null && com.example.flock.notify.HerePrefs.alerts(ctx, flock.flockId)) com.example.flock.notify.FeedCheckNotify.schedule(ctx, day, at) else com.example.flock.notify.FeedCheckNotify.cancel(ctx)
                     }
                 }
                 .onFailure { _userMessage.value = it.message ?: "Could not save the feeding check" }

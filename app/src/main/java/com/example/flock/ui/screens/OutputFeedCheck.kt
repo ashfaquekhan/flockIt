@@ -103,7 +103,8 @@ private data class Edit(val k: Int, val empty: Boolean, /** v110: yesterday's la
  */
 @Composable
 fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck: ((String?, String?, Double?) -> Unit)?, onLater: ((String?, String?, Double?) -> Unit)?,
-                onEmpty: ((Int, String?, String) -> Unit)? = null) {
+                onEmpty: ((Int, String?, String) -> Unit)? = null,
+                /** v123: a feeding still to come set ahead: its number, hour and bags */ onPlan: ((Int, Double, Double) -> Unit)? = null) {
     val feeds = d.daySchedule(o.feedings).feeds; val fed = d.poured.size
     val gaps = remember(d, feeds) { d.emptyHours(feeds) }
     val limit = d.maxGapH + 0.25   // (the hours are in quarters)
@@ -111,6 +112,8 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
     val seen = kindColor(ValueKind.PRESENT); val pr = kindColor(ValueKind.PREDICTED); val past = kindColor(ValueKind.EARLIER)
     fun canLoad(k: Int) = !d.isFuture && k <= fed && (if (k == 0) onCheck != null else onLater != null)
     fun canEmpty(k: Int) = k < fed && (if (k == 0) onCheck != null else onEmpty != null)
+    /** v123: a feeding still to come, today or a day ahead, can be set: its time and bags */
+    fun canPlan(k: Int) = onPlan != null && k >= fed && k < feeds.size && (nowH != null || d.isFuture)
     fun emptyOf(k: Int) = if (k == 0) d.e.firstEmpty() else d.e.laterEmpties()[hhmm(d.poured[k].first)] ?: ""
     val nightShown = night != null && onEmpty != null && nowH != null && (night.third.isBlank() || fed == 0)
     // what comes next, on the day itself
@@ -132,12 +135,12 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
             val done = k < fed
             val mine = at != null && !at.night && at.k == k
             val b = if (done) d.poured[k].second else d.bagsOf(k, feeds.size)
-            val tap = if (canLoad(k)) Modifier.clickable { picked = Edit(k, false) } else Modifier
+            val tap = if (canLoad(k) || canPlan(k)) Modifier.clickable { picked = Edit(k, false) } else Modifier
             val tag = if (k == 0) "feedcheck_loaded" else if (done) "feed_fed_$k" else "feed_load_$k"
             // v116: a feeding to come shows the pans its own bags take (● on, ○ off, one repeat); too few bags for the lines: red
             val pans = if (done || o.manual || b == null) null else d.panFor(b)
             FeedRow("${k + 1}",
-                { CellText(hhmm(if (done) d.poured[k].first else feeds[k]), if (done) seen else pr, if (canLoad(k)) tap.testTag(tag) else tap, mine && !at!!.empty) },
+                { CellText(hhmm(if (done) d.poured[k].first else feeds[k]), if (done) seen else pr, if (canLoad(k) || canPlan(k)) tap.testTag(tag) else tap, mine && !at!!.empty) },
                 { CellText(b?.let { Fmt.n(it, 1) } ?: "—", if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
                     if (k == 0 && done) tap.testTag("feedcheck_bags") else tap, mine && !at!!.empty,
                     sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
@@ -180,15 +183,30 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
             } else {
                 val first = at.k == 0; val was = d.poured.getOrNull(at.k)
                 val plan = if (at.k < feeds.size) d.bagsOf(at.k, feeds.size) else o.bagsPerFeeding
-                FeedEntry("Feeding ${at.k + 1}, loaded at", was?.first ?: nowH ?: feeds.getOrNull(at.k) ?: 8.0, was?.second, plan, was != null, false,
+                val ahead = !canLoad(at.k)
+                // v123: the hours it may be set to: an hour after the one before it, an hour before the one after it
+                val lo = (if (at.k == 0) null else if (at.k - 1 < fed) d.poured[at.k - 1].first else feeds.getOrNull(at.k - 1))?.plus(com.example.flock.domain.FeedSplit.APART_H)
+                val hi = feeds.getOrNull(at.k + 1)?.takeIf { at.k + 1 < feeds.size }?.minus(com.example.flock.domain.FeedSplit.APART_H)
+                fun planNote(h: Double) = when {
+                    lo != null && h < lo - 0.02 -> "too near feeding ${at.k}" to false
+                    hi != null && h > hi + 0.02 -> "too near feeding ${at.k + 2}" to false
+                    nowH != null && h <= nowH + 0.02 -> "before now" to false
+                    else -> "planned" to true
+                }
+                FeedEntry(if (ahead) "Feeding ${at.k + 1}, planned at" else "Feeding ${at.k + 1}, loaded at",
+                    was?.first ?: (if (ahead) feeds.getOrNull(at.k) else nowH) ?: feeds.getOrNull(at.k) ?: 8.0, was?.second, plan, was != null, false,
                     note = { h ->
                         when {
+                            ahead -> planNote(h)
+                            nowH != null && h > nowH + 0.02 && canPlan(at.k) -> planNote(h)
                             nowH != null && h > nowH + 0.02 -> "after now" to false
                             !first && d.loadedH?.let { h <= it } == true -> "before the first" to false
                             else -> "" to true
                         } },
                     onSave = { t, b ->
-                        if (first) onCheck?.invoke(t, null, b) else onLater?.invoke(was?.first?.let { hhmm(it) }, t.ifBlank { null }, b)
+                        val h = hourOf(t)
+                        if (h != null && canPlan(at.k) && (ahead || (nowH != null && h > nowH + 0.02))) onPlan?.invoke(at.k, h, b ?: plan)
+                        else if (first) onCheck?.invoke(t, null, b) else onLater?.invoke(was?.first?.let { hhmm(it) }, t.ifBlank { null }, b)
                         picked = null
                     })
             }
@@ -387,7 +405,7 @@ private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Doubl
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
-            if (says.isNotEmpty()) Text(says, style = MaterialTheme.typography.labelLarge, color = if (can) kindColor(ValueKind.PRESENT) else Red, maxLines = 1, softWrap = false,
+            if (says.isNotEmpty()) Text(says, style = MaterialTheme.typography.labelLarge, color = if (!can) Red else if (says == "planned") kindColor(ValueKind.PREDICTED) else kindColor(ValueKind.PRESENT), maxLines = 1, softWrap = false,
                 modifier = Modifier.testTag("feedcheck_note"))
         }
         // one under the other: side by side they run into their buttons on a narrow phone or with large text

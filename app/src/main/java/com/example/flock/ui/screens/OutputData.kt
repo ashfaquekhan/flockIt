@@ -801,39 +801,49 @@ class OutputData(
     }
 
     /**
-     * v121: the last 7 days up to the day shown, from the entries: the weight gained (the two weighings nearest 7 days apart, put
-     * to 7 days), the deaths, the feed a bird (feed entered on day N is day N−1's, as on the charts) and the bags, the water. Each with
-     * the company's and the ideal for the same days. A value is null when the days have no entries for it.
+     * v123: a flock week k: days 7(k−1)+1 … 7k (the last one so far up to the day shown). The weight runs from the row that starts it to
+     * the row that ends it, at the hour of the first feeding (FlockCalc), and the feed, deaths and water are the rows after the start up to
+     * the end (FeedBagsUsed of row N is day N−1's) — the same days for both, so the week's FCR is feed ÷ the kilos grown in it.
      */
-    class WeekSum(val from: Int, val to: Int, val gainG: Double?, val gainCom: Double?, val gainIdeal: Double?,
-                  val deaths: Int?, val deathsCom: Double, val deathsPct: Double?, val feedG: Double?, val feedCom: Double?, val feedIdeal: Double?,
-                  val bags: Double?, val waterL: Double?, val waterPerKg: Double?, val fcr: Double?)
-    val week: WeekSum by lazy {
-        val to = day; val from = max(1, day - 6)
-        val days = from..to
-        val got = days.mapNotNull { byDay[it] }
-        // the gain: the last weighing up to the day and the one nearest 7 days before it
-        val w1 = sortedRows.lastOrNull { it.avgWeight != null && it.dayNumber <= to }
-        val w0 = w1?.let { a -> sortedRows.filter { it.avgWeight != null && it.dayNumber < a.dayNumber && it.dayNumber >= a.dayNumber - 10 }
-            .minByOrNull { abs(a.dayNumber - 7 - it.dayNumber) } ?: sortedRows.firstOrNull { it.avgWeight != null && it.dayNumber < a.dayNumber } }
-        val gain = if (w1 != null && w0 != null) (w1.avgWeight!! - w0.avgWeight!!) * 7.0 / (w1.dayNumber - w0.dayNumber) else null
-        fun stdGain(f: (Int) -> Double?): Double? { val a = w1?.dayNumber ?: to; val b = w0?.dayNumber ?: (a - 7)
-            val fa = f(a); val fb = f(max(0, b)); return if (fa == null || fb == null || a == b) null else (fa - fb) * 7.0 / (a - b) }
-        val deaths = if (got.isEmpty()) null else got.sumOf { it.mortality }
-        val deathsCom = entryBirds * (CompanyStandard.cumMortPct(to) - CompanyStandard.cumMortPct(from - 1)) / 100.0
-        val startBirds = bookLiveOn(from - 1).coerceAtLeast(1)
-        val fed = days.mapNotNull { n -> byDay[n]?.let { r -> val kg = usedKg(r); val live = eatersOn(n - 1); if (kg > 0 && live != null) kg * 1000 / live else null } }
-        val feedKg = got.sumOf { usedKg(it) }
-        val water = got.mapNotNull { it.waterMeterL?.takeIf { w -> w > 0 } }
-        val massKg = if (gain != null) bookLiveOn(to).coerceAtLeast(0) * gain / 1000.0 else null
-        WeekSum(from, to, gain, stdGain { CompanyStandard.bw(it) }, stdGain { PhysiologicalEngine.bwFromDay(it.toDouble(), breed) },
-            deaths, deathsCom, deaths?.let { it * 100.0 / startBirds },
-            if (fed.isEmpty()) null else fed.sum(), days.sumOf { CompanyStandard.feedEntered(it) ?: 0.0 }.takeIf { it > 0 },
-            days.sumOf { PhysiologicalEngine.dailyFeedFromDay(it.toDouble(), breed) },
-            got.sumOf { it.feedBagsUsed }.takeIf { it > 0 }, if (water.isEmpty()) null else water.sum(),
-            if (water.isEmpty() || feedKg <= 0) null else water.sum() / feedKg,
-            if (massKg != null && massKg > 0 && feedKg > 0) feedKg / massKg else null)
+    class WeekSum(val k: Int, val from: Int, val to: Int, val full: Boolean,
+                  val endG: Double?, val endCom: Double?, val endIdeal: Double, val weighed: Boolean,
+                  val gainG: Double?, val gainCom: Double?, val gainIdeal: Double,
+                  val deaths: Int?, val deathsCom: Double, val deathsPct: Double?, val feedG: Double?, val feedCom: Double?, val feedIdeal: Double,
+                  val bags: Double?, val waterL: Double?, val waterPerKg: Double?, val fcr: Double?, val fcrCom: Double?, val fcrIdeal: Double, val cumFcr: Double?) {
+        val days get() = to - from + 1
     }
+    /** the bird's weight at row [n] at the hour of the day's first feeding (null: no row) */
+    private fun feedHourBw(n: Int): Double? = if (n <= 0) (byDay[0]?.let { weightOn(it) } ?: CompanyStandard.CHICK_G)
+        else byDay[n]?.let { PhysiologicalEngine.bwFromDay(it.weightAge, breed) }
+    fun weekSum(k: Int): WeekSum {
+        val a = 7 * (k - 1); val b = min(7 * k, day); val rowsIn = (a + 1..b).mapNotNull { byDay[it] }
+        val wa = feedHourBw(a); val wb = feedHourBw(b)
+        val gain = if (wa != null && wb != null) wb - wa else null
+        val deaths = if (rowsIn.isEmpty()) null else rowsIn.sumOf { it.mortality }
+        val fed = (a + 1..b).mapNotNull { n -> byDay[n]?.let { r -> val kg = usedKg(r); val live = eatersOn(n - 1); if (kg > 0 && live != null) kg * 1000 / live else null } }
+        val feedKg = rowsIn.sumOf { usedKg(it) }
+        val water = rowsIn.mapNotNull { it.waterMeterL?.takeIf { w -> w > 0 } }
+        // the kilos grown: the birds in the house at the end and those lifted in the week, less the birds at the start
+        val liftKg = rowsIn.sumOf { it.weightLifted.coerceAtLeast(0.0) }
+        val grownKg = if (wa != null && wb != null) (bookLiveOn(b).coerceAtLeast(0) * wb + 0.0) / 1000.0 + liftKg - bookLiveOn(a).coerceAtLeast(0) * wa / 1000.0 else null
+        val bwI = { n: Int -> PhysiologicalEngine.bwFromDay(n.toDouble(), breed) }
+        val comFeed = (a + 1..b).sumOf { CompanyStandard.feedEntered(it) ?: 0.0 }.takeIf { it > 0 }
+        val idealFeed = (a + 1..b).sumOf { PhysiologicalEngine.dailyFeedFromDay(it.toDouble(), breed) }
+        val comGain = if (b > a) comBw(b) - comBw(a) else null
+        return WeekSum(k, a + 1, b, b == 7 * k, wb, CompanyStandard.bw(b), bwI(b), byDay[b]?.avgWeight != null,
+            gain, comGain, bwI(b) - bwI(a),
+            deaths, entryBirds * (CompanyStandard.cumMortPct(b) - CompanyStandard.cumMortPct(a)) / 100.0, deaths?.let { it * 100.0 / bookLiveOn(a).coerceAtLeast(1) },
+            if (fed.isEmpty()) null else fed.sum(), comFeed, idealFeed,
+            rowsIn.sumOf { it.feedBagsUsed }.takeIf { it > 0 }, if (water.isEmpty()) null else water.sum(),
+            if (water.isEmpty() || feedKg <= 0) null else water.sum() / feedKg,
+            if (grownKg != null && grownKg > 0 && feedKg > 0) feedKg / grownKg else null,
+            if (comFeed != null && comGain != null && comGain > 0) comFeed / comGain else null,
+            idealFeed / (bwI(b) - bwI(a)).coerceAtLeast(1.0), byDay[b]?.fcr)
+    }
+    /** v123: the week the day shown is in */
+    val weekNo: Int get() = max(1, (day + 6) / 7)
+    val week: WeekSum by lazy { weekSum(weekNo) }
+    val weeks: List<WeekSum> by lazy { (1..weekNo).map { weekSum(it) } }
     val waterRatioY: Double? get() = com.example.flock.domain.FeedDecision.waterRatio(e.waterMeterL, usedKg(e))
     val waterLowY: Boolean get() = com.example.flock.domain.FeedDecision.waterLow(waterRatioY,
         (day - 5 until day).mapNotNull { dd -> byDay[dd]?.let { r -> com.example.flock.domain.FeedDecision.waterRatio(r.waterMeterL, usedKg(r)) } })

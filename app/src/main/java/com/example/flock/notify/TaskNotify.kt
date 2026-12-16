@@ -84,6 +84,7 @@ object TaskNotify {
     }
 
     fun postNotification(context: Context, sid: String, fid: String, tid: String, day: Int, label: String, time: String) {
+        if (!HerePrefs.alerts(context, fid)) return       // v123: this phone's alerts off for the flock
         ensureChannel(context)
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val code = reqCode(tid, day)

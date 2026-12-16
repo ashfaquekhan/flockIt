@@ -36,6 +36,7 @@ object CheckNotify {
     }
 
     fun post(ctx: Context, sid: String, farmName: String, d: OutputData, w: FarmChecks.When) {
+        if (!HerePrefs.alerts(ctx, d.flock?.flockId)) return     // v123: this phone's alerts off for the flock
         val ls = lines(ctx, d, w)
         if (ls.isEmpty()) return
         val title = farmName + " · day " + d.day + " · " + (if (w == FarmChecks.When.MIDDAY) "midday check" else "after the entry")

@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -225,6 +226,10 @@ private fun FlockCard(
     onSettings: (() -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val Here = com.example.flock.notify.HerePrefs
+    var alarmsHere by remember(flock.flockId) { mutableStateOf(Here.alarms(ctx, flock.flockId)) }
+    var alertsHere by remember(flock.flockId) { mutableStateOf(Here.alerts(ctx, flock.flockId)) }
     val curDay = remember(flock.startDate, timeZone) {
         try {
             val zone = ZoneId.of(timeZone)
@@ -275,6 +280,20 @@ private fun FlockCard(
                             text = { Text("Batch settings") },
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             onClick = { menuOpen = false; onSettings() }
+                        )
+                        // v123: this phone's own switches for this flock
+                        DropdownMenuItem(
+                            text = { Text("Alarms on this phone") },
+                            leadingIcon = { androidx.compose.material3.Checkbox(checked = alarmsHere, onCheckedChange = null) },
+                            onClick = { alarmsHere = !alarmsHere; Here.setAlarms(ctx, flock.flockId, alarmsHere) },
+                            modifier = Modifier.testTag("here_alarms")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Alerts on this phone") },
+                            leadingIcon = { androidx.compose.material3.Checkbox(checked = alertsHere, onCheckedChange = null) },
+                            onClick = { alertsHere = !alertsHere; Here.setAlerts(ctx, flock.flockId, alertsHere)
+                                if (!alertsHere) { com.example.flock.notify.FeedCheckNotify.cancel(ctx); com.example.flock.notify.NextFeedNotify.cancel(ctx) } },
+                            modifier = Modifier.testTag("here_alerts")
                         )
                         DropdownMenuItem(
                             text = { Text(if (flock.locked) "Unlock (allow edits)" else "Lock (read-only)") },

@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,9 +78,49 @@ fun timeStepped(hhmm: String, steps: Int): String {
     return String.format("%02d:%02d", t / 60, t % 60)
 }
 
-/** v115: a time (HH:mm) set in place, 5 minutes a step. */
+/**
+ * v115: a time (HH:mm) set in place, 5 minutes a step. v123: under it the hours (00–23) and the minutes (00–55) as two strips: a tap
+ * or a slide on each sets it, so any time is two touches; − / + stay for a nudge.
+ */
 @Composable
 fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White, onPick: (String) -> Unit) {
     val now by rememberUpdatedState(valueHHmm)
-    Stepper(valueHHmm, name, tag, modifier, color) { n -> onPick(timeStepped(now, n)) }
+    val pick by rememberUpdatedState(onPick)
+    val p = now.split(":"); val hh = p.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8; val mm = p.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    fun set(h: Int, m: Int) = pick(String.format("%02d:%02d", h.coerceIn(0, 23), m.coerceIn(0, 59)))
+    Column(modifier) {
+        Stepper(valueHHmm, name, tag, Modifier.fillMaxWidth(), color) { n -> pick(timeStepped(now, n)) }
+        TimeStrip(24, hh, { it % 3 == 0 }, { String.format("%02d", it) }, tag + "_hours") { h ->
+            val q = now.split(":"); set(h, q.getOrNull(1)?.toIntOrNull() ?: 0) }
+        TimeStrip(12, mm / 5, { true }, { String.format("%02d", it * 5) }, tag + "_mins") { i ->
+            val q = now.split(":"); set(q.getOrNull(0)?.toIntOrNull() ?: 8, i * 5) }
+    }
+}
+
+/** one strip of [n] cells, [on] marked; tap or slide picks; the cells for which [label] shows get their text */
+@Composable
+private fun TimeStrip(n: Int, on: Int, shows: (Int) -> Boolean, label: (Int) -> String, tag: String, onPick: (Int) -> Unit) {
+    val picked by rememberUpdatedState(onPick)
+    val text = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(34.dp).testTag(tag)
+        .pointerInput(n) {
+            fun at(x: Float) = ((x / size.width) * n).toInt().coerceIn(0, n - 1)
+            detectTapGestures { picked(at(it.x)) }
+        }
+        .pointerInput(n) {
+            fun at(x: Float) = ((x / size.width) * n).toInt().coerceIn(0, n - 1)
+            var last = -1
+            detectHorizontalDragGestures(onDragStart = { last = at(it.x); picked(last) }) { ch, _ -> ch.consume(); val i = at(ch.position.x); if (i != last) { last = i; picked(i) } }
+        }) {
+        val w = size.width / n; val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+        drawRoundRect(Color.White.copy(alpha = 0.35f), size = size, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        drawRoundRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(on * w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r)
+        for (i in 0 until n) {
+            if (i != on && (!shows(i) || kotlin.math.abs(i - on) == 1)) continue
+            val t = measurer.measure(label(i), text.copy(color = if (i == on) Color.Black else Color.White.copy(alpha = 0.7f)))
+            val x = (i * w + w / 2 - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
+            drawText(t, topLeft = androidx.compose.ui.geometry.Offset(x, (size.height - t.size.height) / 2f))
+        }
+    }
 }

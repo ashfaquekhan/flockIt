@@ -240,8 +240,22 @@ fun OutputScreen(
         } else logged + d.daySchedule(d.feedings).feeds.mapIndexed { k, h ->
             FeedEvent(date.atStartOfDay(zone).toInstant().toEpochMilli() + (h * 3600_000).toLong(), d.bagsOf(k, d.feedings)) }.sortedBy { it.t }
     }
+    // v123: the next feeding, when the farm set the ones to come: a notice 15 minutes before it (this phone's alerts on for the flock)
+    val nextFeedings = d.daySchedule(d.feedOptions[d.pickedOption.coerceIn(0, d.feedOptions.size - 1)].feedings).feeds
+    if (isToday) androidx.compose.runtime.LaunchedEffect(d.day, d.poured.size, nextFeedings, d.feedChoice) {
+        val app = ctx.applicationContext
+        val fc = d.feedChoice
+        val set = fc.atDay == d.day || fc.splitDay == d.day || fc.bagsDay == d.day
+        val k = d.poured.size
+        val start = try { java.time.LocalDate.parse(entry.date).atStartOfDay(zone).toInstant().toEpochMilli() } catch (e: Exception) { null }
+        val h = nextFeedings.getOrNull(k)
+        if (set && h != null && start != null && com.example.flock.notify.HerePrefs.alerts(app, d.flock?.flockId))
+            com.example.flock.notify.NextFeedNotify.schedule(app, start + (h * 3600_000).toLong(),
+                "Feeding ${k + 1} at " + hhmmOf(h), "Day ${d.day} · " + Fmt.n(d.bagsOf(k, nextFeedings.size), 1) + " bags")
+        else com.example.flock.notify.NextFeedNotify.cancel(app, keepShown = true)
+    }
     // v110: "Pans empty?" at the hour the last feeding should run out, for every feeding
-    if (isToday && onFeedEmpty != null) androidx.compose.runtime.LaunchedEffect(d.day, d.poured.size, d.pansOutH) {
+    if (isToday && onFeedEmpty != null && com.example.flock.notify.HerePrefs.alerts(ctx, d.flock?.flockId)) androidx.compose.runtime.LaunchedEffect(d.day, d.poured.size, d.pansOutH) {
         val out = d.pansOutH; val n = d.poured.size
         val start = try { java.time.LocalDate.parse(entry.date).atStartOfDay(zone).toInstant().toEpochMilli() } catch (e: Exception) { null }
         if (out != null && start != null && n > 0 && d.seenEmptyOf(d.e).lastOrNull() == null)
@@ -366,7 +380,11 @@ fun OutputScreen(
             onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
             onTimes = { t -> setFeedChoice(feedChoice.copy(at = t, atDay = if (t == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck, onLaterFeeding = onLaterFeeding,
             nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null, onFeedEmpty = onFeedEmpty,
-            onSplit = { s -> setFeedChoice(feedChoice.copy(split = s, splitDay = if (s == null) -1 else dv.day)) }) } }
+            onSplit = { s -> setFeedChoice(feedChoice.copy(split = s, splitDay = if (s == null) -1 else dv.day)) },
+            onPlanChoice = { t, s, b -> setFeedChoice(feedChoice.copy(
+                at = t ?: feedChoice.at, atDay = if (t != null) dv.day else feedChoice.atDay,
+                split = s ?: feedChoice.split, splitDay = if (s != null) dv.day else feedChoice.splitDay,
+                bags = b ?: feedChoice.bags, bagsDay = if (b != null) dv.day else feedChoice.bagsDay)) }) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house

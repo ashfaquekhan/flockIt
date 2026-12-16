@@ -381,9 +381,12 @@ class FarmWatchService : Service() {
                         }
                     }
                 }
-                val active = FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key }
+                // v123: this phone's own switches for the farm's running flock
+                val runId = runCatching { HerePrefs.runningFlockId(db.flockDao().getAllFlocksList(sid)) }.getOrNull()
+                val ringHere = HerePrefs.alarms(this, runId); val tellHere = HerePrefs.alerts(this, runId)
+                val active = if (ringHere) FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key } else emptyMap()
                 // v75: the air outside rising (alerts, quiet): the last hour and a bit of readings
-                if (rules.on) runCatching { FarmAlarms.outsideRise(db.sensorDao().recentReadings(sid, 60), nowS) }.getOrDefault(emptyList()).forEach { a ->
+                if (rules.on && tellHere) runCatching { FarmAlarms.outsideRise(db.sensorDao().recentReadings(sid, 60), nowS) }.getOrDefault(emptyList()).forEach { a ->
                     val id = FarmAlarmNotify.idOf(sid, a.key)
                     if (FarmAlarms.outDue(this, id)) { FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
                 }

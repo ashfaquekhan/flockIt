@@ -154,6 +154,9 @@ fun FarmsScreen(
                                 onToggleLock = { onToggleLock(farm) }
                             )
                         }
+                        // v123: the app's version
+                        item { Text("FlockIt v" + com.example.BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
             }

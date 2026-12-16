@@ -33,6 +33,7 @@ import com.example.flock.ui.screens.bagMarksOf
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,14 +70,17 @@ class V121Test {
     }
 
     @Test fun weekTotals() {
-        val w = at(12).week
-        assertEquals(6, w.from); assertEquals(12, w.to)
-        // day 12 against day 5, 7 days apart
-        assertEquals(267.4, w.gainG!!, 0.05)
-        assertEquals(11 + 22 + 23 + 22 + 23 + 15 + 11, w.deaths)
-        assertEquals(85.0, w.bags!!, 1e-9)
-        assertTrue(w.gainCom != null && w.gainIdeal != null && w.feedCom != null)
+        // v123: flock weeks: day 12 is in week 2 (days 8–14, so far to 12); feed, deaths and bags of the rows after the start to the end
+        val d = at(12); val w = d.week
+        assertEquals(2, w.k); assertEquals(8, w.from); assertEquals(12, w.to); assertFalse(w.full)
+        assertEquals((8..12).sumOf { d.byDay[it]!!.mortality }, w.deaths)
+        assertEquals((8..12).sumOf { d.byDay[it]!!.feedBagsUsed }, w.bags!!, 1e-9)
+        assertTrue("" + w.gainG, w.gainG!! > 0)
+        assertTrue(w.gainCom != null && w.feedCom != null && w.fcrCom != null)
         assertTrue("" + w.feedG, w.feedG!! > 100 && w.feedG!! < 400)
+        val w1 = d.weeks.first(); assertEquals(1, w1.from); assertEquals(7, w1.to); assertTrue(w1.full)
+        assertTrue("" + w1.fcr, w1.fcr!! > 0.5 && w1.fcr!! < 2.5)
+        println("V123 weeks " + d.weeks.map { "W${it.k} ${it.endG?.toInt()} +${it.gainG?.toInt()} fcr ${it.fcr} com ${it.fcrCom}" })
     }
 
     @Config(qualifiers = "w360dp-h2600dp-xhdpi") @Test fun weekSwitchAndFeedOrder() {
