@@ -198,6 +198,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v125 | Gains, feed need, projections, own curve and week sums still used the weight as weighed (v123 fixed only the FCR); a weighing before the first feeding was not moved at all | Each place read `avgWeight` itself | One definition: `FlockCalc.weightAtFeed` (weighShiftH −12…+20 h); all sums use it. SanityTest.aWeighingAtAnyHourIsTheSame |
+| v125 | A second weighing the same day overwrote the first, and the log kept only the changed columns (a new time alone, or w1 without n1) | Events held what changed, not the weighing | WEIGHING events carry every sample + time; `FlockEvents.weighings` reads them back; listed in Entry. SanityTest.everyWeighingIsKept |
+| v125 | Time ± and the clock always on the page | — | TimeStepper = the time + popup ClockDial with Save/Cancel |
 | v124 | Split slider would not move (27 bags in 2 feedings: 13.0 | 14.0 only) | Each part was capped at a full line × lines (`lineMostBags` × 4 = 14), so 2 parts of 27 had only 1 bag of play; the drag end also saved the last drawn parts, not the dragged ones | Cap removed (over a full line waits in the hopper, striped + "+x hopper"); drag keeps its own parts. V124Test.splitMovesPastAFullLine (no drag test existed before) |
 | v124 | Time strips still not the clock the farm knows | — | TimeStepper opens a round ClockDial (sun 00–11 / moon 12–23, 24 h labels). V124Test.roundClock, V123 setAFeedingAhead uses the dial |
 | v123 | FCR on a day weighed in the evening came out ~4 % too good | The weight was paired with the feed entered up to the morning (row N = day N−1) whatever the weighing time | FlockCalc: weight taken back to the first feeding's hour (else 08:00) for FCR/cFCR and the carried weight age; shown weight unchanged. V123Test.eveningWeighingCountsTheDaysFeed |

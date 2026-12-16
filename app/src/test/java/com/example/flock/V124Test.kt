@@ -93,11 +93,13 @@ class V124Test {
             com.example.flock.ui.components.TimeStepper(v, "time", "tt") { v = it; t = it } } } }
         rule.onNodeWithTag("tt_open").performClick()
         rule.onNodeWithTag("tt_dial").performTouchInput { val r = width * 0.4f; click(androidx.compose.ui.geometry.Offset(centerX + r, centerY)) }
-        rule.waitForIdle(); assertEquals("03:45", t)
-        rule.onNodeWithTag("tt_pm").performClick(); rule.waitForIdle(); assertEquals("15:45", t)
+        rule.onNodeWithTag("tt_pm").performClick()
         rule.onNodeWithTag("tt_dial").performTouchInput { val r = width * 0.4f; click(androidx.compose.ui.geometry.Offset(centerX, centerY - r)) }
-        rule.waitForIdle(); assertEquals("15:00", t)
-        rule.onNodeWithTag("tt_more").performClick(); rule.waitForIdle(); assertEquals("15:05", t)
-        rule.onRoot().captureRoboImage("src/test/screenshots/v124_clock.png")
+        rule.waitForIdle(); assertEquals("06:45", t)          // nothing set until Save
+        rule.onNodeWithTag("tt_save").performClick(); rule.waitForIdle(); assertEquals("15:00", t)
+        rule.onNodeWithTag("tt_open").performClick()
+        rule.onNodeWithTag("tt_am").performClick(); rule.onNodeWithTag("tt_cancel").performClick(); rule.waitForIdle(); assertEquals("15:00", t)
+        rule.onNodeWithTag("tt_open").performClick(); rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.isRoot())[1].captureRoboImage("src/test/screenshots/v125_clock.png")
     }
 }

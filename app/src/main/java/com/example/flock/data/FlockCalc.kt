@@ -57,7 +57,7 @@ object FlockCalc {
         val m = massByDay ?: mass(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows, kgOf).associateBy { it.day }
         return com.example.flock.domain.Projection.history(
             rows.map {
-                com.example.flock.domain.Projection.DayIn(it.dayNumber, it.avgWeight, it.inHouse, it.mortality,
+                com.example.flock.domain.Projection.DayIn(it.dayNumber, weightAtFeed(it, zone, flock.breed), it.inHouse, it.mortality,
                     usedKg(it, kgOf, bag), planEatenKg(it, zone), eaters(it, zone), m[it.dayNumber]?.liftedKg ?: 0.0,
                     m[it.dayNumber]?.takeIf { x -> x.liftedToday > 0 }?.avgAfterKg?.times(1000.0))
             },
@@ -170,6 +170,8 @@ object FlockCalc {
      * the feed poured (entered with the next day's entry) and the feeding check. [rows] after [compute], in day order.
      */
     fun feedDays(rows: List<DailyDataEntity>, masses: Map<Int, Mass>, kgOf: Map<String, Double>, bagKg: Double, zone: java.time.ZoneId,
+                 /** v125: for the weighing taken to the feed's hour */
+                 breed: String = "Ross308",
                  feedings: (Int) -> Int = { if (it <= 7) 4 else 2 },
                  check: (DailyDataEntity) -> com.example.flock.domain.FeedDecision.Check? = { com.example.flock.domain.FeedDecision.Check.of(it.feedLoadedAt, it.pansEmptyAt) },
                  /** the feed of a day whose next entry is not in yet (kg; 0: not known) */
@@ -177,7 +179,7 @@ object FlockCalc {
         val by = rows.associateBy { it.dayNumber }
         return rows.map { r ->
             val poured = by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 } ?: notEntered(r)
-            com.example.flock.domain.FeedNeed.Day(r.dayNumber, r.avgWeight?.takeIf { it > 0 },
+            com.example.flock.domain.FeedNeed.Day(r.dayNumber, weightAtFeed(r, zone, breed),
                 r.filledSamples().sumOf { it.second } + PhysiologicalEngine.parseWeights(r.indivWeights).size, eaters(r, zone), poured, check(r), feedings(r.dayNumber),
                 masses[r.dayNumber]?.takeIf { it.liftedToday > 0 }?.let { it.avgAfterKg * 1000 })
         }
@@ -186,8 +188,19 @@ object FlockCalc {
     /** v106: an earlier batch of the farm, for the feed model */
     fun feedPast(flock: FlockEntity, farm: FarmEntity, rows: List<DailyDataEntity>, kgOf: Map<String, Double>): com.example.flock.domain.FeedNeed.Past {
         val (r, m) = computeAll(flock, farm, ConfigEntity(spreadsheetId = farm.spreadsheetId), rows.sortedBy { it.dayNumber }, kgOf)
-        return com.example.flock.domain.FeedNeed.past(feedDays(r, m.associateBy { it.day }, kgOf, if (farm.feedBagKg > 0) farm.feedBagKg else 50.0, zoneOf(farm)))
+        return com.example.flock.domain.FeedNeed.past(feedDays(r, m.associateBy { it.day }, kgOf, if (farm.feedBagKg > 0) farm.feedBagKg else 50.0, zoneOf(farm), flock.breed))
     }
+
+    /**
+     * v125: the hours a weighing stands from the hour the feed entered so far was eaten by — the day's first feeding (else 08:00):
+     * + weighed later (the birds have eaten and grown since), − weighed before it. 0 with no weighing time.
+     */
+    fun weighShiftH(r: DailyDataEntity, zone: java.time.ZoneId): Double =
+        hourOf(r.weighedAt, zone)?.let { (it - (hourOfHHmm(r.feedLoadedAt) ?: 8.0)).coerceIn(-12.0, 20.0) } ?: 0.0
+
+    /** v125: the day's weighed average taken along the curve to that hour — what every sum pairs with the feed (null: not weighed) */
+    fun weightAtFeed(r: DailyDataEntity, zone: java.time.ZoneId, breed: String): Double? = r.avgWeight?.takeIf { it > 0 }?.let { w ->
+        val s = weighShiftH(r, zone); if (s == 0.0) w else grow(w, -s / 24.0, breed) }
 
     /** Hour of the day (farm time) of an epoch-ms moment; null when not known. */
     private fun hourOfHHmm(t: String): Double? = t.trim().split(":").takeIf { it.size == 2 }?.let { p ->
@@ -272,8 +285,8 @@ object FlockCalc {
             // v123: the feed entered up to this row (FeedBagsUsed of row N is day N−1's) is eaten by the day's first feeding; a
             // weighing later in the day is of birds that have eaten and grown since. For the FCR (and the days carried on from
             // it) the weight is taken back along the curve to that hour; the weight shown is the one weighed.
-            val refH = hourOfHHmm(r.feedLoadedAt) ?: 8.0
-            val laterH = if (sampleRes.hasSample) (hourOf(r.weighedAt, zone)?.let { it - refH } ?: 0.0).coerceIn(0.0, 20.0) else 0.0
+            // v125: earlier than that hour too (−), so a weighing at any hour, again later the same day, pairs with the same feed
+            val laterH = if (sampleRes.hasSample) weighShiftH(r, zone) else 0.0
             if (sampleRes.hasSample) {
                 weightAge = PhysiologicalEngine.weightAgeFromBW(sampleRes.flockAvgG, flock.breed) - laterH / 24.0
                 lastSample = day to weightAge
@@ -319,7 +332,7 @@ object FlockCalc {
             val liveKg = live * avgAfterKg
             val producedKg = liveKg + cumLiftKg
             /** v123: as [producedKg], with the birds in the house at the hour the feed entered so far was eaten */
-            val atFeedKg = if (laterH > 0 && avgKg > 0) live * avgAfterKg * (grow(avgKg * 1000.0, -laterH / 24.0, flock.breed) / 1000.0 / avgKg) + cumLiftKg else producedKg
+            val atFeedKg = if (laterH != 0.0 && avgKg > 0) live * avgAfterKg * (grow(avgKg * 1000.0, -laterH / 24.0, flock.breed) / 1000.0 / avgKg) + cumLiftKg else producedKg
             val producedBirds = live + cumLift
             val cumBwKg = if (producedBirds > 0) producedKg / producedBirds else avgKg
 
@@ -384,7 +397,7 @@ object FlockCalc {
             val refBwKg = if (producedBirds > 0) atFeedKg / producedBirds else cumBwKg
             val cFcr = if (fcr != null) PhysiologicalEngine.computeCorrectedFcr(refBwKg, fcr, config.cFcrDivisor) else null
             masses += Mass(day, cumLift, cumLiftKg, r.birdsLifted, liftAvg, avgKg, avgAfterKg, liveKg, cumDeadKg, producedKg, cumBwKg,
-                fcr, if (cumFeedKg > 0 && producedKg + cumDeadKg > 0) cumFeedKg / (producedKg + cumDeadKg) else null,
+                fcr, if (cumFeedKg > 0 && atFeedKg + cumDeadKg > 0) cumFeedKg / (atFeedKg + cumDeadKg) else null,
                 cFcr, fcr?.let { breedCorrectedFcr(it, refBwKg, flock.breed) }, avgAtLift, afterHeld)
 
             // Reception / transit deaths only reduce the entry flock; they are not flock mortality.

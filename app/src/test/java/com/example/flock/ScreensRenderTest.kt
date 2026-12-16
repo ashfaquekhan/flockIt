@@ -572,7 +572,7 @@ class ScreensRenderTest {
         // v52: plain headings, no numbers; v115: the time stands over the Save button, no popup
         rule.onAllNodesWithText("Weight samples")[0].assertExists()
         assertTrue(rule.onAllNodesWithText("1. Weight", substring = true).fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithTag("entry_time").assertExists()
+        rule.onNodeWithTag("entry_time", useUnmergedTree = true).assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/screen_entry_save_time.png")
     }
     /** v68: the Fans view has the house and its fans only: the "Fans for the air outside" card with its dials is gone. */
@@ -625,8 +625,20 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(300)
         // v119: the day's other entries keep the time they were saved at (08:16); the weighing its own (08:15)
         assertEquals(at + 60_000, got?.at); assertEquals(at, got?.weighAt)
-        rule.onNodeWithTag("weigh_time").assertTextEquals("08:15")
+        // v125: saved weights lock; "Weigh again" opens them for a new weighing at the time now, one Save
+        rule.onNodeWithTag("weights_saved", useUnmergedTree = true).assertTextEquals("Weights saved at 08:15")
+        rule.onNodeWithTag("w1_input").assertIsNotEnabled()
+        rule.onNodeWithTag("update_weights").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("w1_input").assertIsEnabled()
+        rule.onAllNodesWithText("weighed at, now", substring = true)[0].assertExists()
+        rule.onNodeWithTag("w1_input").performTextReplacement("650"); rule.mainClock.advanceTimeBy(300)
+        rule.onRoot().captureRoboImage("src/test/screenshots/v125_weigh_again.png")
+        assertTrue(rule.onAllNodesWithTag("weights_hold_now").fetchSemanticsNodes().isEmpty())
+        got = null
+        rule.onNodeWithTag("weights_hold").performScrollTo(); rule.onNodeWithTag("weights_hold").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1200); rule.onRoot().performTouchInput { up() }; rule.mainClock.advanceTimeBy(300)
+        assertTrue(got!!.weightsOnly); org.junit.Assert.assertNull(got!!.weighAt)          // now
+        rule.onNodeWithTag("w1_input").assertIsNotEnabled()
         // unlocked, the entries open again
         rule.onNodeWithTag("unlock_day").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("mortality_input").assertIsEnabled()
@@ -634,7 +646,7 @@ class ScreensRenderTest {
         // updating it: after the hold the time offered is the one first saved (08:15), and that is what is saved
         got = null
         rule.onAllNodesWithText("time, as saved", substring = true)[0].assertExists()
-        rule.onNodeWithTag("entry_time").assertTextEquals("08:16")
+        rule.onNodeWithTag("entry_time", useUnmergedTree = true).assertTextEquals("08:16")
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)
         rule.onAllNodesWithTag("hold_button")[0].performTouchInput { up() }
@@ -654,10 +666,10 @@ class ScreensRenderTest {
         // the morning's entries locked, the weights open with their own time (a past day: 08:00 until moved)
         rule.onNodeWithTag("mortality_input").assertIsNotEnabled()
         rule.onNodeWithTag("w1_input").assertIsEnabled()
-        rule.onNodeWithTag("weigh_time").assertTextEquals("08:00")
+        rule.onNodeWithTag("weigh_time", useUnmergedTree = true).assertTextEquals("08:00")
         rule.onNodeWithTag("w1_input").performTextInput("1300")
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithTag("weigh_time").performScrollTo()
+        rule.onNodeWithTag("weigh_time_open").performScrollTo()
         rule.onRoot().captureRoboImage("src/test/screenshots/v119_weights_own_save.png")
         rule.onNodeWithTag("weights_hold").performScrollTo()
         rule.onNodeWithTag("weights_hold").performTouchInput { down(center) }
@@ -701,7 +713,7 @@ class ScreensRenderTest {
         rule.mainClock.advanceTimeBy(300)
         assertEquals(0, got?.birdsLifted); assertEquals(at + 60_000, got?.at); assertEquals(at, got?.weighAt)
         // the lifting's Save: its own time (a past day: 20:00), then the reminder
-        rule.onNodeWithTag("lift_time").assertTextEquals("20:00")
+        rule.onNodeWithTag("lift_time", useUnmergedTree = true).assertTextEquals("20:00")
         rule.onNodeWithTag("lift_hold").performScrollTo()
         rule.onNodeWithTag("lift_hold").performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)

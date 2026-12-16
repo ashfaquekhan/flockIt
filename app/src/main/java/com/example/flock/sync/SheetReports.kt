@@ -187,8 +187,10 @@ object SheetReports {
                 val samples = d.filledSamples()
                 val singles = PhysiologicalEngine.parseWeights(d.indivWeights)
                 val w = d.avgWeight ?: PhysiologicalEngine.bwFromDay(d.weightAge, f.breed)
-                val gain = d.avgWeight?.let { now -> prevW?.let { (pd, pw) -> (now - pw) / (d.dayNumber - pd) } }
-                if (d.avgWeight != null) prevW = d.dayNumber to d.avgWeight
+                // v125: gains between weighings taken to the same hour of each day (the feed's), not as weighed
+                val wf = com.example.flock.data.FlockCalc.weightAtFeed(d, com.example.flock.data.FlockCalc.zoneOf(c.farm), f.breed)
+                val gain = wf?.let { now -> prevW?.let { (pd, pw) -> (now - pw) / (d.dayNumber - pd) } }
+                if (wf != null) prevW = d.dayNumber to wf
                 val fcr = d.fcr; val liv = d.livability
                 val epef = com.example.flock.data.FlockCalc.epef(d.dayNumber, liv, mass[d.dayNumber]?.cumBwKg ?: (w / 1000), fcr)
                 out += listOf<Any>(

@@ -137,7 +137,9 @@ fun EntriesScreen(
     /** The day's liftings one by one (v59: a truck or a lap each); [done] runs once they are saved. Null: [onSaveLift] with the day's sum. */
     onSaveLaps: ((laps: List<com.example.flock.data.LiftLap>, done: () -> Unit) -> Unit)? = null,
     /** a closed batch (v59): nothing can be entered — the page shows what was saved */
-    readOnly: Boolean = false
+    readOnly: Boolean = false,
+    /** v125: the day's weighings so far, from the event log (each kept; the day row holds the last) */
+    weighings: List<com.example.flock.graph.FlockEvents.Weighing> = emptyList()
 ) {
     val startType = lastFeedType?.takeIf { code -> feedTypes.isEmpty() || feedTypes.any { it.code == code } } ?: (feedTypes.firstOrNull()?.code ?: "B1")
     // sample locations: as many as the last weighing had (5 to start with); + and − change the number
@@ -276,7 +278,9 @@ fun EntriesScreen(
     // the lifting has its own save (v57) and stays open on a locked day, like the notes
     // v119: the weights have their own save and time too: open on a locked day, and saved alone they do not lock it
     val dayLocked = openDay && !unlocked && (entry?.updatedAt ?: 0L) > 0 && saved.any { it != "W" }
-    val weightsEnabled = openDay
+    var weightsOpen by androidx.compose.runtime.saveable.rememberSaveable(draftKey) { mutableStateOf(false) }
+    val weightsSaved = (entry?.weighedAt ?: 0L) > 0 || (entry?.savedGroups().orEmpty().contains("W") && entry?.avgWeight != null)
+    val weightsEnabled = openDay && (!weightsSaved || weightsOpen)
     val mortEnabled = openDay && !dayLocked
     val feedEnabled = openDay && !dayLocked
     val othersEnabled = !isHardLocked && !dayLocked
@@ -309,8 +313,10 @@ fun EntriesScreen(
     fun entryAt(): Long? = momentOf(pickedAt, savedAtMs, shownHHmm)
     // v119: when the birds were weighed: as saved, else now (a past day 08:00), unless picked
     var weighPicked by remember(draftKey) { mutableStateOf<String?>(null) }
-    val weighHHmm = weighPicked ?: weighedHHmm ?: if (isToday) nowHHmm else "08:00"
-    fun weighAt(): Long? = momentOf(weighPicked, weighedMs, weighHHmm)
+    // v125: weights saved lock like the day; "Weigh again" opens them for a new weighing — at the time now (a past day: the time
+    // saved) unless picked. It replaces the day's weights; every weighing stays in the log (the Events tab)
+    val weighHHmm = weighPicked ?: (if (weightsOpen && isToday) nowHHmm else weighedHHmm) ?: if (isToday) nowHHmm else "08:00"
+    fun weighAt(): Long? = momentOf(weighPicked, if (weightsOpen && isToday) null else weighedMs, weighHHmm)
     // the lifting's own time: as saved, else now (today) or 20:00 (a past day: the trucks are loaded in the evening)
     val laps = remember(entry?.liftLaps, entry?.birdsLifted, entry?.weightLifted, entry?.liftedAt) { entry?.lapsShown(zone).orEmpty() }
     var liftPicked by remember(draftKey) { mutableStateOf<String?>(null) }
@@ -402,8 +408,7 @@ fun EntriesScreen(
     fun savedWeights(): List<Any?> = entry?.let { e -> listOf(
         listOf(e.w1 to e.n1, e.w2 to e.n2, e.w3 to e.n3, e.w4 to e.n4, e.w5 to e.n5), e.moreSamples,
         PhysiologicalEngine.parseWeights(e.indivWeights).joinToString(", ") { it.fmt() }) } ?: emptyList()
-    fun doSaveWeights() {
-        val at = weighAt()
+    fun doSaveWeights(at: Long? = weighAt()) {
         onSave(DailyInputs(
             w1 = locs.getOrNull(0)?.w?.toNum(), n1 = locs.getOrNull(0)?.n?.toCount(),
             w2 = locs.getOrNull(1)?.w?.toNum(), n2 = locs.getOrNull(1)?.n?.toCount(),
@@ -418,6 +423,7 @@ fun EntriesScreen(
             broodingLength = null, actualFans = null, actualFanTime = null, outTemp = null, outRH = null, notes = "",
             at = at, weighAt = at, weightsOnly = true))
         weighPicked = null
+        weightsOpen = false
     }
     val scrollState = rememberScrollState()
 
@@ -539,16 +545,39 @@ fun EntriesScreen(
             }
             // v119: the weights' own time and save, apart from the day's other entries
             val weightsChanged = entry != null && (liveSampleRes.hasSample || "W" in saved) && weightInputs() != savedWeights()
-            if (openDay && entry != null) {
+            // v125: the day's weighings, each at its time (the last is the day's)
+            if (weighings.size > 1) Column(Modifier.fillMaxWidth().testTag("weighings_list")) {
+                val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
+                weighings.forEach { w ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(hhmmOf(w.at), style = mono, color = Color.White, modifier = Modifier.width(64.dp))
+                        Text(String.format("%.1f g", w.avgG), style = mono.copy(color = com.example.ui.theme.ValuePresent), modifier = Modifier.weight(1f))
+                        Text("${w.birds} birds", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            }
+            if (openDay && entry != null && weightsSaved && !weightsOpen) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Weights saved" + (weighedHHmm?.let { " at $it" } ?: ""), style = MaterialTheme.typography.titleSmall, color = Color.White,
+                        modifier = Modifier.weight(1f).testTag("weights_saved"))
+                    OutlinedButton(onClick = { weightsOpen = true; weighPicked = null }, shape = RoundedCornerShape(10.dp), modifier = Modifier.heightIn(min = 48.dp).testTag("update_weights")) {
+                        Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Weigh again")
+                    }
+                }
+            } else if (openDay && entry != null) {
                 com.example.flock.ui.components.TimeStepper(weighHHmm,
-                    if (weighPicked == null && weighedHHmm != null) "weighed at, as saved" else if (weighPicked == null && isToday) "weighed at, now" else "weighed at",
+                    if (weighPicked == null && !weightsOpen && weighedHHmm != null) "weighed at, as saved" else if (weighPicked == null && isToday) "weighed at, now" else "weighed at",
                     "weigh_time") { t -> weighPicked = if (isToday && t > nowHHmm) nowHHmm else t }
                 HoldButton(
-                    label = if (weighedHHmm != null) "Hold to update the weights" else "Hold to save the weights",
+                    label = "Hold to save the weights · $weighHHmm",
                     onComplete = { doSaveWeights() },
-                    enabled = weightsChanged || (weighPicked != null && weighedHHmm != null && weighPicked != weighedHHmm),
+                    enabled = weightsChanged || (weightsOpen && weighPicked != null) || (weighPicked != null && weighedHHmm != null && weighPicked != weighedHHmm),
                     icon = Icons.Default.Check, height = 48, tag = "weights_hold"
                 )
+                if (weightsSaved) Text("Cancel", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                    modifier = Modifier.clickable { weightsOpen = false; weighPicked = null }.padding(8.dp).testTag("weights_cancel"))
             }
         }
 

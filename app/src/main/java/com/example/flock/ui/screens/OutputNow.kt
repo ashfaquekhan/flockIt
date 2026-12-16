@@ -278,10 +278,10 @@ private val BOOK_KEY = Color(0xFFFFC94D)
 
 /** Daily gain since the weighing before (g a day), on a day with a weighing. */
 private fun gainOn(d: OutputData, r: com.example.flock.data.DailyDataEntity): Double? {
-    val w = r.avgWeight ?: return null
+    val w = d.wAt(r) ?: return null
     val prev = d.rows.filter { it.dayNumber < r.dayNumber && it.avgWeight != null }.maxByOrNull { it.dayNumber } ?: return null
     val n = r.dayNumber - prev.dayNumber
-    return if (n > 0) (w - prev.avgWeight!!) / n else null
+    return if (n > 0) (w - d.wAt(prev)!!) / n else null
 }
 
 /**

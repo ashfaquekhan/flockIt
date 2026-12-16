@@ -95,12 +95,15 @@ class V123Test {
         // v124: the round clock: the moon (12–23), then 4 on the ring sets 16:mm, then 6 on the minutes ring 30
         println("V123 feeds " + feeds)
         rule.mainClock.autoAdvance = true
+        // v125: a tap on the time opens the round clock; the moon (12–23), 4 on the ring, 6 on the minutes, Save
+        rule.onNodeWithTag("feedcheck_time_open").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("feedcheck_time_pm").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { click(dialAt(4)) }
         rule.mainClock.advanceTimeBy(300)
-        rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("16:" + String.format("%02d", ((feeds[1] % 1) * 60).roundToInt()))
+        rule.onNodeWithTag("feedcheck_time_dial_h", useUnmergedTree = true).assertTextEquals("16")
         rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { click(dialAt(6)) }
         rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("feedcheck_time_save").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("16:30")
         rule.onRoot().captureRoboImage("src/test/screenshots/v123_plan_ahead.png")
         rule.onNodeWithTag("feedcheck_bags_n_more").performClick(); rule.mainClock.advanceTimeBy(300)

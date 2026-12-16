@@ -94,12 +94,19 @@ class V114Test {
         } } }
         fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300) }
         fun roots() = rule.onAllNodes(isRoot()).fetchSemanticsNodes().size
+        // v125: a time is set on the round clock that pops up: sun/moon, the hour, the minutes, Save
+        fun setTime(hh: Int, mm: Int) {
+            tap("feedcheck_time_open"); tap(if (hh >= 12) "feedcheck_time_pm" else "feedcheck_time_am")
+            fun at(i: Int) = rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { val r = width * 0.4f; val a = i * Math.PI / 6
+                click(androidx.compose.ui.geometry.Offset(centerX + r * kotlin.math.sin(a).toFloat(), centerY - r * kotlin.math.cos(a).toFloat())) }
+            at(hh % 12); rule.mainClock.advanceTimeBy(300); at(mm / 5); rule.mainClock.advanceTimeBy(300); tap("feedcheck_time_save")
+        }
         rule.mainClock.advanceTimeBy(500)
         assertEquals(1, roots()); rule.onRoot().captureRoboImage("src/test/screenshots/v115_morning.png")
         // the entry is out without a tap, at yesterday's last pans; then the first feeding: a tap on its cell
         rule.onNodeWithText("Yesterday's pans empty at", useUnmergedTree = true).assertExists(); tap("feedcheck_save"); assertEquals(12, empty!!.first); assertEquals("18:30", empty!!.second)
         tap("feedcheck_loaded"); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("05:54")
-        tap("feedcheck_time_less"); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("05:50")
+        setTime(5, 50); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("05:50")
         val b = Math.round(d.bagsOf(0, 2) * 2) / 2.0; tap("feedcheck_bags_n_more"); tap("feedcheck_save")
         assertEquals("05:50", check!!.first); assertEquals(b + 0.5, check!!.third!!, 0.0); assertEquals(1, roots())
         // loaded: the entry goes on to its pans, then to the second feeding; a time after now can't be saved
@@ -107,8 +114,8 @@ class V114Test {
         rule.onNodeWithText("Feeding 1, pans empty at", useUnmergedTree = true).assertExists()
         d = fed("05:50=10"); h = 18.0; rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithText("Feeding 2, loaded at", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_second.png")
-        tap("feedcheck_time_more"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("after now"); tap("feedcheck_save"); assertNull(later)
-        tap("feedcheck_time_less"); tap("feedcheck_save"); assertEquals("18:00", later!!.second); assertNull(later!!.first)
+        setTime(18, 5); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("after now"); tap("feedcheck_save"); assertNull(later)
+        setTime(18, 0); tap("feedcheck_save"); assertEquals("18:00", later!!.second); assertNull(later!!.first)
         // held, + goes on
         rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { down(center) }; rule.mainClock.advanceTimeBy(1500)
         rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { up() }; rule.mainClock.advanceTimeBy(300)

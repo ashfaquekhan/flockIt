@@ -266,6 +266,7 @@ fun MainFlockScreen(
                     readOnly = closedBatch,
                     farm = farm,
                     isToday = isTodayShown,
+                    weighings = com.example.flock.graph.FlockEvents.weighings(flockEvents, selectedDay),
                     lastFeedType = dailyRows.filter { it.dayNumber < selectedDay && it.feedBagsUsed > 0 }.maxByOrNull { it.dayNumber }
                         ?.let { r -> com.example.flock.data.FlockCalc.usedSplit(r).maxByOrNull { it.value }?.key }
                 )

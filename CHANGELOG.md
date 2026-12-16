@@ -8,6 +8,18 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v125 — 2026-12-17 · A weighing at any hour (and again the same day) counts the same, every weighing kept, the clock pops up, a maths check · no DB change · no sheet change
+- **Weighing at any hour:** every number made from a weight now takes it to the hour of the day's first feeding (else 08:00), later or
+  EARLIER (v123 only took later ones back): FCR, FCR with the dead, gains (today, yesterday, the flock book, the sheet report), the feed
+  need, the projections and their accuracy, the flock's own curve, the growth forecast, the weeks. The same birds weighed at 05:00,
+  12:00, 18:00 or 22:30 give the same FCR, gain, feed need and weight age. The weight shown is the one weighed.
+- **Weigh again:** saved weights lock; "Weigh again" opens them for a new weighing at the time now (tap the time to change it), one
+  Save. The day's numbers use the last weighing; every weighing stays in the log (Events tab) whole — each sample and its time, not only
+  what changed — and the day's weighings are listed under the samples (time · average · birds).
+- **Time:** only the time is shown; a tap opens the round clock over the page (sun 00–11, moon 12–23), Save or Cancel. No − / +.
+- **Maths check (SanityTest):** live birds, mortality %, FCR by hand, feed a bird, any weighing hour, both weighings kept, the split and
+  the day's bags, the ladder's hours, the week's bags and deaths, the units (ft, cfm, ft/min) — all agree.
+
 ## v124 — 2026-12-17 · The split moves freely, the Feed card in order, the round clock · no DB change · no sheet change
 - **Split slider was held:** a part could not go over one full line × the lines (4 lines × 3.5 = 14.0), so 27 bags in 2 feedings could only be
   13.0 | 14.0 and the handle seemed stuck. A pour over a full line waits in the hopper and runs on as the pans empty (as LineReach already

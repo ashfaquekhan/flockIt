@@ -18,8 +18,8 @@ android {
     applicationId = "com.ashfaque.flockit"
     minSdk = 24
     targetSdk = 36
-    versionCode = 124
-    versionName = "124"
+    versionCode = 125
+    versionName = "125"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

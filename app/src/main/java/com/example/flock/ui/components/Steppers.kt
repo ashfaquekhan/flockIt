@@ -85,31 +85,41 @@ fun timeStepped(hhmm: String, steps: Int): String {
 }
 
 /**
- * v115: a time (HH:mm) set in place, 5 minutes a step. v124: a tap on the time (or the clock) opens the round clock under it — 12 hours on
- * the ring, the sun for 00–11 and the moon for 12–23, the hours written 24 h; a tap or a slide sets the hour, then the minutes (5 a step).
- * − / + stay for a nudge. [dialOpen]: the clock open at the start.
+ * v125: a time (HH:mm): the time alone, a tap opens the round clock over the page, set it and Save (Cancel leaves it). No − / +.
+ * ([dialOpen] is kept for the callers; the clock opens on a tap.)
  */
 @Composable
 fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White,
                 dialOpen: Boolean = false, onPick: (String) -> Unit) {
-    val now by rememberUpdatedState(valueHHmm)
-    val pick by rememberUpdatedState(onPick)
-    var open by remember { mutableStateOf(dialOpen) }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton("−", "$name less", tag + "_less") { pick(timeStepped(now, -it)) }
-            Column(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { open = !open } }.testTag(tag + "_open"), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Schedule, null, tint = Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.size(18.dp).padding(end = 4.dp))
-                    Text(valueHHmm, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
-                        maxLines = 1, softWrap = false, modifier = Modifier.testTag(tag))
-                }
-                Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
+    var open by remember { mutableStateOf(false) }
+    Row(modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+        .testTag(tag + "_open"), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Schedule, null, tint = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.size(22.dp).padding(end = 6.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+        Text(valueHHmm, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
+            maxLines = 1, softWrap = false, modifier = Modifier.testTag(tag))
+    }
+    if (open) ClockPopup(valueHHmm, name, tag, onDismiss = { open = false }) { onPick(it); open = false }
+}
+
+/** v125: the round clock in a popup: set the hour, then the minutes, then Save */
+@Composable
+fun ClockPopup(valueHHmm: String, name: String, tag: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var draft by remember { mutableStateOf(valueHHmm) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.background(Color(0xFF15181C), RoundedCornerShape(18.dp)).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
+            ClockDial(draft, tag) { draft = it }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                Text("Cancel", style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { onDismiss() }
+                        .padding(vertical = 12.dp).testTag(tag + "_cancel"))
+                Text("Save", style = MaterialTheme.typography.labelLarge, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(10.dp)).clickable { onSave(draft) }
+                        .padding(vertical = 12.dp).testTag(tag + "_save"))
             }
-            StepButton("+", "$name more", tag + "_more") { pick(timeStepped(now, it)) }
         }
-        if (open) ClockDial(valueHHmm, tag, onPick)
     }
 }
 

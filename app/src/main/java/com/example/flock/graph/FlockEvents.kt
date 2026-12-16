@@ -65,8 +65,12 @@ object FlockEvents {
                  feedingAt: Long? = null): List<FlockEventEntity> {
         if (cols.isEmpty()) return emptyList()
         val a = SheetSchema.dayValues(after); val b = SheetSchema.dayValues(before)
-        return cols.groupBy { EventKind.ofColumn(it) }.mapNotNull { (kind, cs) ->
+        return cols.groupBy { EventKind.ofColumn(it) }.mapNotNull { (kind, cs0) ->
             kind ?: return@mapNotNull null
+            // v125: a weighing is kept whole — every sample and its time, not only what changed — so each weighing of a day (they
+            // may be several) stands on its own in the log, for the feed–weight relation later
+            val cs = if (kind == EventKind.WEIGHING) (cs0 + (a.keys + b.keys).filter { (SheetSchema.isWeightColumn(it) || it == "locations" || it == "weighedat") &&
+                (SheetSchema.cellText(a[it]).isNotBlank() || SheetSchema.cellText(b[it]).isNotBlank()) }).distinct() else cs0
             val happened = when (kind) {
                 EventKind.WEIGHING -> after.weighedAt.takeIf { it > 0 } ?: at ?: now
                 EventKind.LIFTING -> after.liftedAt.takeIf { it > 0 } ?: at ?: now
@@ -88,6 +92,20 @@ object FlockEvents {
         id = java.util.UUID.randomUUID().toString(), spreadsheetId = sid, flockId = flockId, day = day, kind = kind.key,
         happenedAt = happenedAt, enteredAt = now, enteredBy = by, touches = kind.touches.joinToString(","),
         newValues = json(values), oldValues = json(before))
+
+    /** v125: one weighing of a day as kept in the log: when, the birds weighed and their average (g) */
+    data class Weighing(val at: Long, val birds: Int, val avgG: Double, val enteredAt: Long)
+
+    /** v125: every weighing of day [day], oldest first, from the log (each WEIGHING event holds the whole weighing) */
+    fun weighings(events: List<FlockEventEntity>, day: Int): List<Weighing> = events.filter { it.day == day && it.kind == EventKind.WEIGHING.key }
+        .mapNotNull { e -> val v = map(e.newValues)
+            var g = 0.0; var n = 0
+            for (i in 1..40) { val w = v["w$i"]?.toDoubleOrNull() ?: continue; val c = v["n$i"]?.toDoubleOrNull()?.toInt() ?: continue
+                if (w > 0 && c > 0) { g += w; n += c } }
+            val singles = v["individualweights"].orEmpty().split(",", ";", " ").mapNotNull { it.trim().toDoubleOrNull() }.filter { it > 0 }
+            g += singles.sum(); n += singles.size
+            if (n > 0) Weighing(e.happenedAt, n, g / n, e.enteredAt) else null }
+        .sortedWith(compareBy({ it.at }, { it.enteredAt }))
 
     fun json(m: Map<String, String>): String = JSONObject().apply { m.forEach { (k, v) -> put(k, v) } }.toString()
     fun map(s: String): Map<String, String> = try {
