@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v120 — 2026-12-16 · CO₂, ammonia and the flock's water from the birds and the air moved · no DB change · no sheet change
+- **Air view:** "CO₂" in ppm (max 3,000) for the air the fans move (the controller's, else the plan's for the hour), and "Water
+  breathed out" in L an hour with the flock's heat in kW. CIGR 2002: 10.62 × kg^0.75 W a bird, 2 % less a °C above 20 °C,
+  0.185 L CO₂ an hour per W, the water from the latent heat.
+- **Ammonia** (Litter view, the litter drawing and Glance) is now what the birds give off on new bedding by age (Wheeler et al.
+  2006/2008: none to day 6, 0.25 g a bird a day at day 21, 0.63 at 35) in the air moved; reused litter's figure under it.
+  Before: a made-up litter formula.
+- Numbers are worked out (yellow), never green; a CO₂ or NH₃ sensor would be the measured one.
+
 ## v119 — 2026-12-15 · Weights entered or updated at their own time · no DB change · no sheet change
 - **Weight samples have their own time and Save**, like the lifting: "weighed at" (as saved; today now, a past day 08:00 until moved) and
   "Hold to save the weights" under the samples. Saving them leaves mortality, feed and the rest of the page as saved or as typed.

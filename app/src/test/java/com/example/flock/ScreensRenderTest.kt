@@ -244,6 +244,11 @@ class ScreensRenderTest {
         rule.onAllNodesWithText("29.4", substring = true, useUnmergedTree = true)[0].assertExists()
         // v71: the fans view leads with the controller's level and timer against the plan; no pads chip (pads are in Air)
         rule.onNodeWithTag("pads", useUnmergedTree = true).assertExists()
+        // v120: what the flock puts into the air
+        rule.onNodeWithTag("air_co2", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("air_water", useUnmergedTree = true).assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/v120_air.png")
+        println("V120Y " + rule.onNodeWithTag("air_co2", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value)
         assertTrue(rule.onAllNodesWithTag("air_view_pads").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag("air_view_fans").performClick()
         rule.mainClock.advanceTimeBy(600)
@@ -251,6 +256,7 @@ class ScreensRenderTest {
         rule.onNodeWithTag("air_view_litter").performClick()
         rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithTag("litter_drying", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("nh3", useUnmergedTree = true).assertExists()
         // the window: humidity as fog, the floor's temperature as a map
         rule.onNodeWithTag("coop_layer_1").performClick()
         rule.mainClock.advanceTimeBy(600)

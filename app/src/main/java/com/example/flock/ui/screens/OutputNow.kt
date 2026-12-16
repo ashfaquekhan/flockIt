@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.flock.domain.Litter
+import com.example.flock.domain.AirLoad
 import com.example.flock.engine.CompanyStandard
 import com.example.flock.engine.PhysiologicalEngine
 import com.example.flock.ui.Fmt
@@ -88,9 +89,20 @@ fun litterOf(d: OutputData, hour: Int, ctl: com.example.flock.data.SensorReading
     // v71: the house air the controller measured, and the air its fans move (time average over the cross-section)
     val ctlFpm = ctl?.airM3h?.let { it * com.example.flock.domain.Ventilation.M3H_TO_CFM / d.plan.crossFt2 }
     val fpm = ctlFpm ?: h?.air?.airFpm?.takeIf { it > 0 } ?: d.airFpm(d.minLevel.avgFans)
-    return Litter.state(Litter.In(day = d.day, kgM2 = d.space.kgM2, feedKgTD = d.usedKgTD, floorM2 = d.areaInUseFt2 / 10.7639,
+    val st = Litter.state(Litter.In(day = d.day, kgM2 = d.space.kgM2, feedKgTD = d.usedKgTD, floorM2 = d.areaInUseFt2 / 10.7639,
         airC = ctl?.avgTemp ?: h?.air?.tempC ?: d.e.tempIdeal, rhPct = ctl?.humidity ?: h?.air?.rhPct ?: d.e.rhIdeal, airSpeedMs = fpm * 0.00508))
+    // v120: the ammonia from what the birds give off on new bedding (Wheeler et al.) in the air the fans move
+    return st.copy(nh3Ppm = AirLoad.nh3Ppm(d.bookLive.toDouble(), AirLoad.nh3FreshG(d.day), airCfmOf(d, hour, ctl)) ?: st.nh3Ppm)
 }
+
+/** v120: the air the fans move in the hour shown, cfm: the controller's, else the plan's for that hour, else the minimum. */
+fun airCfmOf(d: OutputData, hour: Int, ctl: com.example.flock.data.SensorReadingEntity? = null): Double =
+    ctl?.airM3h?.takeIf { it > 0 }?.let { it * com.example.flock.domain.Ventilation.M3H_TO_CFM }
+        ?: d.envAt(hour)?.fans?.takeIf { it > 0 }?.let { it * d.fanCfm } ?: d.minAvgCfm
+
+/** v120: the house temperature for the hour shown: the controller's, else the plan's, else the ideal. */
+fun houseCOf(d: OutputData, hour: Int, ctl: com.example.flock.data.SensorReadingEntity? = null): Double =
+    ctl?.avgTemp ?: d.envAt(hour)?.air?.tempC ?: d.e.tempIdeal
 
 /**
  * The litter cut open from the side: the concrete, the bed of litter (coloured by how wet it is, darker and caked

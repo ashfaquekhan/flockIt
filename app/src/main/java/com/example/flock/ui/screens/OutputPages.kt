@@ -805,8 +805,10 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
                 sub = if (ctl?.avgTemp != null) "from the house air measured " + Fmt.n(ctl.avgTemp, 1) + " °C" else null, subKind = if (ctl?.avgTemp != null) P else null))
             add(PLine("Under drinkers", v(l.underDrinkersPct, 1, PR), "%", rangeTrend(l.underDrinkersPct, null, Litter.MOIST_MAX), actual = l.underDrinkersPct,
                 max = Litter.MOIST_MAX, band = Litter.IDEAL_MOIST_LO to Litter.IDEAL_MOIST_HI, idealText = Fmt.n(Litter.IDEAL_MOIST_LO, 0) + "–" + Fmt.n(Litter.IDEAL_MOIST_HI, 0)))
+            val reusedNh3 = com.example.flock.domain.AirLoad.nh3Ppm(ctlLive, com.example.flock.domain.AirLoad.nh3ReusedG(d.day), airCfmOf(d, hour, ctl))
             add(PLine("Ammonia", v(l.nh3Ppm, 1, PR), "ppm", rangeTrend(l.nh3Ppm, null, Litter.NH3_MAX), actual = l.nh3Ppm, max = Litter.NH3_MAX,
-                band = 0.0 to Litter.NH3_IDEAL, idealText = "≤ " + Fmt.n(Litter.NH3_IDEAL, 0), sensor = true))
+                band = 0.0 to Litter.NH3_IDEAL, idealText = "≤ " + Fmt.n(Litter.NH3_IDEAL, 0), sensor = true,
+                sub = "new bedding · reused " + Fmt.n(reusedNh3, 1) + " ppm · " + Fmt.i(airCfmOf(d, hour, ctl).roundToInt()) + " cfm", subKind = PR, tag = "nh3"))
             add(PLine("Depth", v(U.inch(l.depthCm), 1, PR), "in", null, actual = U.inch(l.depthCm), band = U.inch(Litter.IDEAL_DEPTH_LO) to U.inch(Litter.IDEAL_DEPTH_HI),
                 idealText = Fmt.n(U.inch(Litter.IDEAL_DEPTH_LO), 1) + "–" + Fmt.n(U.inch(Litter.IDEAL_DEPTH_HI), 1), sub = "bedding " + Fmt.n(U.inch(l.beddingCm), 1) + " in", subKind = I))
             add(PLine("Caked floor", v(l.cakedPct, 1, PR), "%", rangeTrend(l.cakedPct, null, 20.0), ideal = 0.0, actual = l.cakedPct, max = 20.0))
@@ -826,6 +828,15 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
                 ideal = d.plan.comfort, actual = ctl?.feltTemp, better = Better.CLOSER, own = own { it.feltTemp },
                 refs = listOf("ideal " + Fmt.n(d.plan.comfort, 1) to kindColor(I)), sub = ctl?.chill?.let { "chill " + Fmt.n(it, 1) + " °C" },
                 subKind = if (ctl != null) P else null, tag = "air_felt"))
+            // v120: what the flock puts into the air (CIGR 2002) and what it makes in the air the fans move
+            val cfmNow = airCfmOf(d, hour, ctl); val tNow = houseCOf(d, hour, ctl); val kgNow = d.bw / 1000.0
+            val co2 = com.example.flock.domain.AirLoad.co2Ppm(ctlLive, kgNow, tNow, cfmNow)
+            val co2Max = com.example.flock.domain.AirLoad.CO2_MAX_PPM
+            add(PLine("CO₂", co2?.let { vi(it.roundToInt(), PR) } ?: vt("—", NE), "ppm", rangeTrend(co2, null, co2Max), actual = co2, max = co2Max, dec = 0,
+                refs = listOf("max " + Fmt.i(co2Max.roundToInt()) to kindColor(MX)), sub = Fmt.i(cfmNow.roundToInt()) + " cfm", subKind = PR, tag = "air_co2"))
+            val wetLh = com.example.flock.domain.AirLoad.moistureLh(ctlLive, kgNow, tNow)
+            add(PLine("Water breathed out", vi(wetLh.roundToInt(), PR), "L an hour", null, refs = emptyList(), dec = 0,
+                sub = "heat " + Fmt.i((ctlLive * com.example.flock.domain.AirLoad.heatW(kgNow, tNow) / 1000.0).roundToInt()) + " kW", subKind = PR, tag = "air_water"))
             // the pads in the air view (v71): whether they would help now, and how much they could cool the outside air
             add(PLine("Pads", vt(pad?.pads?.word ?: "—", I), "", null,
                 refs = listOfNotNull(pad?.let { "could cool to " + Fmt.n(it.padAirC, 1) + " °C" to kindColor(I) }),
