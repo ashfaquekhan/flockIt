@@ -31,6 +31,30 @@ object Ventilation {
     fun inletSpeedMs(pa: Double): Double = INLET_CD * kotlin.math.sqrt(2.0 * pa.coerceAtLeast(0.0) / 1.2)
     const val CYCLE_PREFERRED_S = 300
     const val CYCLE_MAX_S = 600
+    // ---- v129: least open area and the pressure, side holes and pads (research 17 Dec 2026: Downloads/reports/Broiler air inlets pads and feed split.md)
+    const val PA_PER_IN = 249.089
+    /** air speed through an opening at [inWc] inches of water (UGA: 1,200 ft/min at 0.10 in): 4005 · √ΔP */
+    fun holeFpm(inWc: Double): Double = 4005.0 * kotlin.math.sqrt(inWc.coerceAtLeast(0.0))
+    /** the side holes' pressure: 0.01 in for every 2 ft the air is thrown (Cobb), half the width with holes on both walls; chicks in a
+     *  cold house want a faster jet: 500 + 27 ft/min for every °C the house is over the outside (UGA, two points); 0.05–0.15 in */
+    fun sidePressureIn(widthFt: Double, insideOverOutsideC: Double? = null): Double {
+        val byWidth = 0.0025 * widthFt
+        val byCold = insideOverOutsideC?.takeIf { it > 0 }?.let { (500 + 27 * it) / 4005.0 }?.let { it * it } ?: 0.0
+        return max(byWidth, byCold).coerceIn(0.05, 0.15)
+    }
+    /** the least open area of the side holes for [cfm] of fans running at [inWc] (discharge 0.6; UGA 750 cfm a ft² at 0.10 in) */
+    fun sideAreaFt2(cfm: Double, inWc: Double): Double = cfm / (INLET_CD * holeFpm(inWc))
+    /** the most air through the pads' face: 350 ft/min for 6 in pads (Ross 2025, UGA), 225 for 4 in (UGA); in between on a line */
+    fun padMaxFpm(thickIn: Double): Double = when { thickIn >= 6.0 -> 350.0; thickIn <= 4.0 -> 225.0; else -> 225.0 + (thickIn - 4.0) / 2.0 * 125.0 }
+    /** the least pad area for [cfm] of tunnel air */
+    fun padLeastFt2(cfm: Double, thickIn: Double): Double = cfm / padMaxFpm(thickIn)
+    /** the house in tunnel: 0.05–0.10 in (Auburn, Aviagen), high to 0.12, too high after (Mississippi State) */
+    const val TUNNEL_LO_IN = 0.05
+    const val TUNNEL_HI_IN = 0.10
+    const val TUNNEL_MAX_IN = 0.12
+    /** an open end or holes with no pads: at most 900 ft/min through them (Univ. of Kentucky) */
+    const val OPEN_MAX_FPM = 900.0
+
     const val PAD_EFFICIENCY = 0.75
     const val PADS_FROM_HOUSE_C = 28.0
     const val LITTER_AW_RH = 95.0

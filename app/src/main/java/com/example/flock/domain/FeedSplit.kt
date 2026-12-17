@@ -99,13 +99,43 @@ object FeedSplit {
     }
 
     /**
-     * [left] bags over the pours at [times] (the last lasts to [end]). Each is what is eaten until the next one, less its gap; never
-     * under [least] (feed that stops short of the sensor leaves the far pans empty all day) unless a gap goes over an hour past [maxGap] for it. More feed than the hours can take is shared as the hours are.
+     * [left] bags over the pours at [times] (the last lasts to [end]). v129, the night first (research 17 Dec 2026: the cool night is
+     * when the birds eat most, so it is the worst time for empty pans; withdrawal belongs in the heat): when the bags are fewer than
+     * the hours eat, every stretch but the warm one gets what is eaten until the next pour, the last (the night) first, and the warm
+     * stretch takes what is left, so its pans run out as the heat starts. No warm hours: each stretch's gap by its length (as before).
+     * Never under [least] (feed that stops short of the sensor leaves the far pans empty all day) unless a gap goes over an hour past
+     * [maxGap] for it. More feed than the hours can take is shared as the hours are.
      */
     fun pours(times: List<Double>, end: Double, left: Double, rate: (Double) -> Double, warm: Warm?, maxGap: Double, least: Double = 0.0): List<Double> {
         val n = times.size; if (n == 0) return emptyList(); if (left <= 0) return List(n) { 0.0 }
+        val to = List(n) { if (it < n - 1) times[it + 1] else end }
+        val need = List(n) { eaten(times[it], to[it], rate) }
+        val k = if (warm == null || n < 2) -1 else (0 until n).indexOfFirst { warm.to - 0.25 > times[it] && warm.to - 0.25 <= to[it] }
+        if (k >= 0 && need.sum() > left + 1e-9) {
+            val b = MutableList(n) { 0.0 }; var rem = left
+            val keep = min(least, left / n)
+            for (i in (0 until n).reversed()) if (i != k) { b[i] = min(need[i], max(0.0, rem - keep)); rem -= b[i] }
+            b[k] = rem
+            // v129: when even so the hot stretch's pans stand empty past the limit, the night gives up to [NIGHT_BREAK_H] at its end
+            // (asked 18 Dec: an hour or two of break in the cool night rather than the heat's gap over its limit)
+            val last = n - 1
+            if (last != k && maxGap > 0) {
+                val out = emptyAt(times[k], b[k], rate); val over = (to[k] - out) - maxGap
+                val nightOut = emptyAt(times[last], b[last], rate); val room = NIGHT_BREAK_H - max(0.0, to[last] - nightOut)
+                if (over > 1e-6 && room > 1e-6) {
+                    val x = min(eaten(max(times[last], nightOut - room), nightOut, rate), eaten(out, out + over, rate)).coerceAtMost(b[last])
+                    b[last] -= x; b[k] += x
+                }
+            }
+            if (b[k] < least - 1e-9 && least * n <= left) {
+                // the warm one must still reach the sensor pans: the others give it what it lacks, the earliest first
+                var lack = least - b[k]; b[k] = least
+                for (i in 0 until n) if (i != k && lack > 1e-9) { val take = min(lack, max(0.0, b[i] - least)); b[i] -= take; lack -= take }
+            }
+            return b
+        }
         val g = gaps(times, end, left, rate, warm, maxGap)
-        val b = MutableList(n) { eaten(times[it], max(times[it], (if (it < n - 1) times[it + 1] else end) - g[it]), rate) }
+        val b = MutableList(n) { eaten(times[it], max(times[it], to[it] - g[it]), rate) }
         val s = b.sum(); if (s <= 0) return List(n) { left / n }
         for (i in 0 until n) b[i] = b[i] * left / s
         val low = b.indices.filter { b[it] < least }
@@ -116,6 +146,8 @@ object FeedSplit {
         return if (c.any { it < least - 1e-9 } || emptyHours(times, end, c, rate).any { it > most }) b else c
     }
 
+    /** v129: the most the night's pans give up when the hot gap would go past its limit (aim: under 2 h in cool hours, research 17 Dec) */
+    const val NIGHT_BREAK_H = 2.0
     private fun q(h: Double) = Math.round(h * 4) / 4.0
     const val APART_H = 1.0
     /**

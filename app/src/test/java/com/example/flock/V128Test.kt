@@ -94,10 +94,12 @@ class V128Test {
             com.example.flock.ui.screens.SplitSlider(d, o.feedings) { set = it } } } }
         rule.onNodeWithTag("feed_split_suggest", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/v128_split_suggest.png")
+        // v129: the day starts at the ★ split; Even is a split saved like any other
         val sug = d.suggestedShares(o.feedings)!!
+        d.sharesFor(o.feedings).zip(sug).forEach { (a, b) -> assertEquals(b, a, 0.05) }
         if (sug.any { kotlin.math.abs(it - 1.0 / o.feedings) > 0.02 }) {
-            rule.onNodeWithTag("feed_split_suggest").performClick(); rule.waitForIdle()
-            assertEquals(sug.size, set!!.size); set!!.zip(sug).forEach { (a, b) -> assertEquals(b, a, 0.01) }
+            rule.onNodeWithTag("feed_split_even").performClick(); rule.waitForIdle()
+            assertEquals(sug.size, set!!.size); set!!.forEach { assertEquals(1.0 / o.feedings, it, 1e-9) }
         }
     }
 }

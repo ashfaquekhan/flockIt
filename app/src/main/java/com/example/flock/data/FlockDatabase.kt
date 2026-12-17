@@ -109,6 +109,13 @@ val MIGRATION_30_31 = object : androidx.room.migration.Migration(30, 31) {
     }
 }
 
+/** v32 (v129): the pads' thickness. */
+val MIGRATION_31_32 = object : androidx.room.migration.Migration(31, 32) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE farm ADD COLUMN padThickIn REAL NOT NULL DEFAULT 6.0")
+    }
+}
+
 /** v29 (v86): the temperature probes' places, the feed and growth trims, the goals by day. */
 val MIGRATION_29_30 = object : androidx.room.migration.Migration(29, 30) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -190,7 +197,7 @@ val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
         FlockEventEntity::class,
         SensorReadingEntity::class
     ],
-    version = 31,
+    version = 32,
     exportSchema = false
 )
 abstract class FlockDatabase : RoomDatabase() {
@@ -217,7 +224,7 @@ abstract class FlockDatabase : RoomDatabase() {
                     FlockDatabase::class.java,
                     "flockit_database"
                 )
-                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31)
+                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32)
                     .fallbackToDestructiveMigration()
                     .addCallback(FlockDatabaseCallback(scope))
                     .build()

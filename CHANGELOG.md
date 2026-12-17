@@ -8,6 +8,41 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v129 — 2026-12-18 · The day starts at the ★ split (night first), the ★ day over yours, the hours the bags last, side holes and pads · DB 32 (farm.padThickIn, no clearing) · sheet: _Farm key padThickIn
+- **Night first (research 17 Dec 2026, reports/Broiler air inlets pads and feed split.md):** when the bags are fewer than the hours eat,
+  every stretch but the hot one gets what the birds eat until the next pour, the evening (night) first; the stretch with the heat takes
+  the rest, so its pans run out as the heat starts and the cool night stays fed (`FeedSplit.pours`). Still never under the bags that
+  reach the sensor pans. Before, a short day was cut from every stretch alike and the night went empty.
+- **The day starts at ★:** not moved on the slider, the split is the ★ one for the whole day, set in the morning from the speed up to
+  yesterday (`OutputData.autoShares`; on the farm's day 15 it gives 40 | 60, the farm poured 8 | 16; day 17 9.0 | 16.5 where 13 | 13 was
+  poured). Even is now a split of its own (saved when tapped).
+- **★ day over yours:** above the feed bar an outlined row: the ★ split at the same hours, nothing entered counted (`idealDay`). Over the
+  bar "★ 9.0 | 16.5 · yours 13.0 | 13.0". Under each stretch its ★ range and length when 10 min or more off.
+- **Empty pans:** faded grey up to the age's limit, amber stripes for the time past it, on both rows; the list says "Empty · 46 m over".
+- **Finer time scale:** a tick every hour, the hour written every 2 (06 08 10 …).
+- **Bags last:** under the bags, how long the day's bags keep feed in the pans on the ★ day and the empty time ("20 h 40 m · empty 3 h 20 m"):
+  birds eat faster than bags ÷ 24 while feed is there, so the day's bags run out before 24 h; that is normal, where it falls is what counts.
+- **Side holes (Air → fans):** the least open area for the fans running (else the minimum air) at the pressure that throws the air to the
+  middle: 0.0025 in a ft of house width (Cobb: 0.01 in for every 2 ft, holes on both walls), more in a cold brooding house
+  (500 + 27 ft/min a °C inside over outside, UGA), 0.05–0.15 in; area = cfm ÷ (0.6 × 4005 × √in) (UGA 750 cfm a ft² at 0.10 in).
+  Shown in inches of water (was Pa). Replaces the "Air inlet" line.
+- **Through the pads:** air speed through the pads' face with every tunnel fan on (fans × rated cfm × (1 − derate) ÷ pad area) against the
+  most the pads take (350 ft/min 6 in, 225 ft/min 4 in; Ross 2025, UGA), the least pad area, and the house 0.05–0.10 in in tunnel.
+  **Open end, no pads:** cfm ÷ 900 ft/min.
+- **Pad thickness** in Farm settings beside the pad area (inches, default 6).
+- **A feeding in the night saves (18 Dec):** a loading before the day's entry made "Day entry not found"; the day's row is now made for it
+  (`FlockRepository.dayRowOrNew`, also for later feedings).
+- **Warnings never block:** a time that looks wrong ("after now", "before the first", "too near feeding 2"…) asks in a popup —
+  Save anyway / Back — instead of greying out Save.
+- **Bags to the heat:** in the loading entry, "to 13:00 heat · 16.0 bags": what lasts from the time set until the no-feed hours start,
+  by the flock's speed (feed already in the hopper not counted); one tap puts it in (`OutputData.bagsUntilHeat`).
+- **Each feeding's pans under the split:** one line a feeding: hour, bags, ●●●○, "3 on · 1 off", pans open in the house.
+- **Short of bags, a night break:** when even night first the hot gap would go past its limit, the night gives up to 2 h at its end
+  (`FeedSplit.NIGHT_BREAK_H`): 21 bags at 1.08 an hour → the heat's gap 4 h, the night 33 m.
+- **Feed bar pins only show** (the ★ split, the farm's or what was loaded) and move with the entries, not by hand; times are set in the
+  feedings table. A finger on the bar reads the hour: "14:20 · Empty · 1 h 20 m of 4 h 31 m · ok to 4 h · house hot", and the ★ stretch
+  there. Each empty stretch says how long it may last: the heat's window in the hot hours, the cool hours' limit elsewhere.
+
 ## v128 — 2026-12-17 · Split suggested, a clearer feed bar, how hot is hot by weight, the Feed card in groups · no DB change · no sheet change
 - **Split suggested (★):** next to Even, "★ 9.0 | 13.5": each feeding still to come gets what the birds eat until the next one (the
   flock's speed), less the empty hours allowed (the hot stretch at this age), never less than a feeding needs to reach the sensor pans,

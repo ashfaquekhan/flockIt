@@ -193,11 +193,19 @@ is not made twice. Newest first. Open items at the top. Update together with
 | O160 | Set temperature 0.1–0.8 °C warmer on days 12–27 | v95: the curve now sits on Aviagen's own 50 % RH column; it ran under it. The controller plan's SET and HEAT move with it. Watch the birds, not only the number. |
 | O152 | FlockIt tabs left in 29 of the user's own sheets | Written by the upgrade on 9 Dec (see v91; v92 makes the check match the number as read). The app no longer lists or writes to them; the added tabs are still in those files until removed (the user's own tabs are untouched). |
 | O151 | The read limit is shared | 60 Sheets reads a minute for the account across the phone(s) and the desktop uploader (same Google project). v90 stops retrying refused reads; a refresh right after a refusal shows the phone's copy until the next one. |
+| O194 | Side hole pressure and the cold-jet line are derived | 0.0025 in a ft of width (Cobb's 0.01 in per 2 ft), 500 + 27 ft/min a °C (UGA, two points), discharge 0.6: no published pressure by age. Real inlets at 1–2 in openings pass 40–70 % more, so the area errs large. Holes on one wall only need about twice the pressure: not handled. |
+| O195 | Pad face speeds use the rated fan cfm less the derate | Fans give less at the house's real pressure (16 % at 0.15 in); a tight or dirty-pad house reads lower. 4 in pads at 225 ft/min is UGA's figure; no Cobb or Aviagen figure for 100 mm was found. |
+| O196 | The ★ split rests on the flock's speed and two to five Empty times | Night speed only once a night Empty is entered (else the day speed). With few bags the morning pour is held at the least that reaches the sensor pans, so an hour of the night can still go empty (day 17: 25.5 bags, 1 h). If the gap in the heat goes over the limit two days running, the split already night first and the weight at or under the curve: the bags are short (report, not applied). |
 | O150 | Sheet report tabs keep kg per m2 | The Computed / DailySummary report columns are named "Density kg per m2"; renaming them would change the sheet layout (an upgrade with a snapshot copy, many reads). The screen shows kg/ft². |
 
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v129 | A feeding loaded in the night (02:33) could not be saved | `setFeedCheck` / `setFeedings` needed the day's row, made only by the day's entry | `dayRowOrNew` makes it |
+| v129 | Warnings blocked Save | The entry's note disabled the button | Popup with Save anyway |
+| v129 | A short day (fewer bags than the hours eat) left the cool night empty | `FeedSplit.pours` scaled every stretch down alike; the slider started even | Night first: every stretch but the hot one gets its full hours, the hot one the rest; the day starts at ★. V129Test.theNightFirst, day17StartsAtTheStar |
+| v129 | The ideal split and the farm's could not be compared; the feed bar's hours were coarse | Only one row, labels every 3 h | ★ row over yours, "★ 9.0 \| 16.5 · yours 13.0 \| 13.0", ★ times under each stretch, hour ticks. V129Test.idealOverYours |
+| v129 | Side inlet area shown in Pa and for one pressure only; nothing on pads | v84 line | Side holes ft² at the pressure for the house width (in of water), pad face speed against the pad thickness, open end. V129Test.holesAndPads |
 | v128 | The split was never suggested: only Even | v118 made the split the farm's (even at start) and dropped the plan's | ★ chip + mark from `suggestedShares`; one tap sets it. V128Test.theSplitIsSuggested |
 | v128 | Feed bar: empty, expected and at-target hours hard to read | Thin strips, pale colours, no numbers | Calm palette (blue/green/grey, amber only for attention); every stretch listed with HH:mm–HH:mm and its duration |
 | v128 | Feed card repeated the bags (a second slider) and had no grouping | Grown over versions | Groups How much / How / When / Where / Numbers; glance slider removed from the card |

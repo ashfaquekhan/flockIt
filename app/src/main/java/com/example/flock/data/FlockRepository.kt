@@ -710,8 +710,8 @@ class FlockRepository(
                              /** v110: the feeding [emptyAt] belongs to, by its time (null: the first) */ emptyOf: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             ioLock.withLock {
-                val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
-                    ?: return@withLock Result.failure(Exception("Day entry not found"))
+                val existing = dayRowOrNew(spreadsheetId, flockId, dayNumber)
+                    ?: return@withLock Result.failure(Exception("Day $dayNumber is not in this batch"))
                 val row0 = existing.copy(feedLoadedAt = loadedAt ?: existing.feedLoadedAt, pansEmptyAt = if (emptyAt == null) existing.pansEmptyAt else existing.emptiesWith(emptyOf, emptyAt),
                     waterMeterL = if (clearWater) null else waterL ?: existing.waterMeterL,
                     feedings = if (loadedAt == null && bags == null) existing.feedings else existing.feedingsWithLoaded(loadedAt ?: existing.feedLoadedAt, bags))
@@ -732,13 +732,27 @@ class FlockRepository(
             }
         }
 
+    /**
+     * v129: the day's row, made when it is not there yet (a feeding loaded in the night before the day's entry: on 18 Dec the farm could
+     * not save one at 02:33, "Day entry not found"). Null: the batch is unknown or the day is past its days.
+     */
+    private suspend fun dayRowOrNew(spreadsheetId: String, flockId: String, dayNumber: Int): DailyDataEntity? {
+        dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)?.let { return it }
+        val flock = flockDao.getFlockById(spreadsheetId, flockId) ?: return null
+        if (dayNumber < 0 || dayNumber > PhysiologicalEngine.MAX_FLOCK_DAY) return null
+        val start = try { LocalDate.parse(flock.startDate, DateTimeFormatter.ISO_LOCAL_DATE) } catch (e: Exception) { return null }
+        dailyDataDao.insertDailyData(listOf(DailyDataEntity(spreadsheetId = spreadsheetId, flockId = flockId, dayNumber = dayNumber,
+            date = start.plusDays(dayNumber.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE))))
+        return dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
+    }
+
     /** The feedings poured on a day ("HH:mm=bags;…"), sent to the sheet like any other entry. */
     suspend fun setFeedings(spreadsheetId: String, flockId: String, dayNumber: Int, feedings: String, userEmail: String, at: Long? = null,
                             /** v110: the empty times that go with them (null: as they are) */ empties: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             ioLock.withLock {
-                val existing = dailyDataDao.getDayEntry(spreadsheetId, flockId, dayNumber)
-                    ?: return@withLock Result.failure(Exception("Day entry not found"))
+                val existing = dayRowOrNew(spreadsheetId, flockId, dayNumber)
+                    ?: return@withLock Result.failure(Exception("Day $dayNumber is not in this batch"))
                 val cols = setOfNotNull(if (existing.feedings != feedings) "feedings" else null, if (empties != null && empties != existing.pansEmptyAt) "pansemptyat" else null)
                 if (cols.isEmpty()) return@withLock Result.success(Unit)
                 val now = System.currentTimeMillis()

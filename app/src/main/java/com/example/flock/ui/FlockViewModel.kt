@@ -809,7 +809,8 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     fun setLaterFeeding(old: String?, new: String?, bags: Double?) {
         val flock = _activeFlock.value ?: return
         val day = _selectedDay.value
-        val row = _dailyRows.value.firstOrNull { it.dayNumber == day } ?: return
+        // v129: no row yet (a feeding in the night before the day's entry): one is made for it
+        val row = _dailyRows.value.firstOrNull { it.dayNumber == day } ?: DailyDataEntity(spreadsheetId = _selectedSpreadsheetId.value, flockId = flock.flockId, dayNumber = day, date = "")
         busy("Saving the feeding") {
             repository.setFeedings(_selectedSpreadsheetId.value, flock.flockId, day, row.feedingsWith(old, new, bags), authState.value.email, empties = row.emptiesMoved(old, new))
                 .onFailure { _userMessage.value = it.message ?: "Could not save the feeding" }

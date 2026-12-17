@@ -63,13 +63,14 @@ class V118Test {
 
     @Test fun evenUntilMovedAndKeptPerDay() {
         val d = today(null)
-        assertEquals(listOf(0.5, 0.5), d.sharesFor(2))
-        val b = bags(d); assertEquals(b[0], b[1], 0.01); assertEquals(d.dayBags, b.sum(), 0.01)
+        // v129: not moved, the day starts at the ★ split: the night first, more in the evening (the farm poured 8 | 16 that day)
+        val a = d.sharesFor(2); println("PROBE auto " + a); assertEquals(1.0, a.sum(), 1e-9); assertTrue(a[1] > a[0] + 0.1)
+        val b = bags(d); assertEquals(a[0] * d.dayBags, b[0], 0.01); assertEquals(d.dayBags, b.sum(), 0.01)
         val s = today(null, FeedChoice(hand = false, times = 2, split = listOf(0.4, 0.6), splitDay = 15))
         assertEquals(0.4 * s.dayBags, bags(s)[0], 0.01); assertEquals(0.6 * s.dayBags, bags(s)[1], 0.01)
-        // set for another day: even again
+        // set for another day: back to the ★ split
         val old = today(null, FeedChoice(hand = false, times = 2, split = listOf(0.4, 0.6), splitDay = 14))
-        assertEquals(listOf(0.5, 0.5), old.sharesFor(2))
+        assertEquals(a, old.sharesFor(2))
         // 3 feedings, 8 loaded: the rest goes to the two to come in their shares (1 : 2)
         val t = today("07:00=8", FeedChoice(hand = false, times = 3, split = listOf(0.2, 0.25, 0.5), splitDay = 15))
         val tb = bags(t); println("PROBE3 " + tb + " day " + t.dayBags)

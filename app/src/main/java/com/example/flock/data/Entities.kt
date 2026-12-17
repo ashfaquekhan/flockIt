@@ -113,7 +113,9 @@ data class FarmEntity(
     val growthTrimPct: Double = 0.0,
     val goals: String = "",
     /** v126: alarm and alert switches saved for every phone, "flockId,alarms 0/1,alerts 0/1,savedAtMs;…" (latest per flock) */
-    val alarmsAll: String = ""
+    val alarmsAll: String = "",
+    /** v129: the cooling pads' thickness (in): 6 in pads take air up to 350 ft/min through their face, 4 in pads 225 */
+    val padThickIn: Double = 6.0
 )
 
 @Entity(tableName = "config")

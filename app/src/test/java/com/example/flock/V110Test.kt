@@ -68,8 +68,10 @@ class V110Test {
     @Test fun theSplitAddsUpAndFillsTheHours() {
         val r = { _: Double -> 1.08 }; val w = FeedSplit.Warm(11.0, 17.0)
         val t = FeedSplit.times(2, 6.0, 19.0, r, w, 4.0); assertEquals(listOf(6.0, 17.0), t)
-        val b = FeedSplit.pours(t, 30.0, 19.0, r, w, 4.0); println("PROBE " + b); assertEquals(19.0, b.sum(), 1e-9); assertEquals(7 * 1.08, b[0], 0.1)
-        val g = FeedSplit.emptyHours(t, 30.0, b, r); assertEquals(4.0, g[1], 0.1); assertEquals(24 - 19 / 1.08 - 4, g[2], 0.1)
+        val b = FeedSplit.pours(t, 30.0, 19.0, r, w, 4.0); println("PROBE " + b); assertEquals(19.0, b.sum(), 1e-9); assertEquals(11 * 1.08, b[1], 0.1)
+        // v129: the night first: the evening pour lasts to the morning, the morning one takes what is left and runs out in the heat;
+        // so few bags the heat's gap goes past 4 h: the night gives its last 2 h
+        val g = FeedSplit.emptyHours(t, 30.0, b, r); assertEquals(2.0, g[2], 0.1); assertEquals(24 - 19 / 1.08 - 2, g[1], 0.1)
         for (n in 1..5) for (bags in listOf(0.5, 4.0, 12.0, 19.0, 24.0, 26.0, 40.0)) for (first in listOf(4.0, 6.0, 8.5, 12.0, 16.0, 20.0)) for (x in listOf(w, null)) for (max in listOf(0.0, 2.0, 4.0, 6.0)) for (least in listOf(0.0, 3.0, 99.0)) {
             val at = FeedSplit.times(n, first, bags, r, x, max); assertTrue("$at", at.zipWithNext().all { (a, b) -> b - a >= 0.99 } && at[0] == first)
             val p = FeedSplit.pours(at, first + 24, bags, r, x, max, least); assertEquals("$n $bags $first", bags, p.sum(), 1e-6); assertTrue("$p", p.all { it >= -1e-9 })

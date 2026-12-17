@@ -167,7 +167,10 @@ class V102Test {
         // three times a day: the last one slides, and is kept
         d = today("08:30", "15:50", "16:30=6", FeedChoice(times = 3), "16:40", house); rule.mainClock.advanceTimeBy(600)
         rule.onRoot().captureRoboImage("src/test/screenshots/v102_card_3.png")
+        // v129: the pins don't move by hand any more (they follow the entries); the finger reads the hour instead
+        val before = times
         rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.75f, centerY), androidx.compose.ui.geometry.Offset(width * 0.62f, centerY), 300) }
-        rule.mainClock.advanceTimeBy(600); assertEquals(3, times!!.size); assertTrue("$times", times!![2] in 17.5..21.0); assertEquals(16.5, times!![1], 1e-9)
+        rule.mainClock.advanceTimeBy(600); assertEquals(before, times)
+        rule.onNodeWithTag("feed_scrub_at", useUnmergedTree = true).assertExists()
     }
 }

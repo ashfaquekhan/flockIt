@@ -562,7 +562,7 @@ object SheetSchema {
         listOf("alarmHotAbove", sv(farm.alarmHotAbove)), listOf("alarmHumAbove", sv(farm.alarmHumAbove)),
         listOf("sensorSetup", farm.sensorSetup), listOf("feedTrimPct", sv(farm.feedTrimPct)),
         listOf("growthTrimPct", sv(farm.growthTrimPct)), listOf("goals", farm.goals),
-        listOf("alarmsAll", farm.alarmsAll)
+        listOf("alarmsAll", farm.alarmsAll), listOf("padThickIn", sv(farm.padThickIn))
     )
 
     /** Farm settings from the _Farm key/value tab, laid over [base]; a key the sheet lacks keeps the base value. Keys match case-insensitively. */
@@ -613,7 +613,8 @@ object SheetSchema {
             feedTrimPct = db("feedTrimPct", base.feedTrimPct).coerceIn(-30.0, 30.0),
             growthTrimPct = db("growthTrimPct", base.growthTrimPct).coerceIn(-30.0, 30.0),
             goals = st("goals", base.goals),
-            alarmsAll = st("alarmsAll", base.alarmsAll)
+            alarmsAll = st("alarmsAll", base.alarmsAll),
+            padThickIn = db("padThickIn", base.padThickIn).coerceIn(2.0, 12.0)
         )
     }
 

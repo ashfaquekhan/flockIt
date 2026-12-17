@@ -695,15 +695,40 @@ class OutputData(
     private fun freshTimes(n: Int, bags: Double, own: Boolean, r: (Double) -> Double): List<Double> = (if (own) pinnedTimes(n) else null)?.let { onwards(it) }
         ?: com.example.flock.domain.FeedSplit.times(n, firstH, bags, r, noFeedAm, maxGapH, 24 + steady(firstH))
     /** the smallest of [n] pours of [bags] as planned before the day's first: the pans are set for it, and stay so through the day */
-    private fun smallestPour(bags: Double, n: Int): Double = if (bags <= 0) 0.0 else bags * sharesFor(n).min()
+    private fun smallestPour(bags: Double, n: Int): Double = if (bags <= 0) 0.0 else bags * sharesFor(n, bags).min()
     /**
      * v118: the share of the day's bags each of [n] feedings gets: as the farm set it on the split slider for this day, else even (the
      * slider's centre). Before, the plan split by the hours each feeding had to last (5 bags in the morning, 17 at night).
      */
-    fun sharesFor(n: Int): List<Double> {
+    fun sharesFor(n: Int, bags: Double = dayBags): List<Double> {
         if (n <= 0) return emptyList()
         val s = feedChoice.split?.takeIf { feedChoice.splitDay == day && it.size == n && it.all { x -> x >= 0 } && it.sum() > 1e-6 }
-        return s?.let { l -> val t = l.sum(); l.map { it / t } } ?: List(n) { 1.0 / n }
+        return s?.let { l -> val t = l.sum(); l.map { it / t } } ?: autoShares(n, bags) ?: List(n) { 1.0 / n }
+    }
+    /**
+     * v129: the split the day starts at when the farm has not moved the slider: the ★ one for the whole day (the night first,
+     * [com.example.flock.domain.FeedSplit.pours]) at the planned hours, by the speed up to yesterday so it is set once in the morning
+     * and does not move with today's entries; in half bags. Null (even): no speed yet, or one feeding.
+     */
+    fun autoShares(n: Int, bags: Double = dayBags): List<Double>? {
+        val cache = autoCache ?: return null
+        if (n < 2 || bags <= 0) return null
+        val key = n to bags
+        if (cache.containsKey(key)) return cache[key]
+        if (autoBusy) return null
+        autoBusy = true
+        val out = try {
+            val rate = eatRateAm ?: eatRate
+            if (rate == null) null else {
+                val feeds = daySchedule(n).feeds.take(n)
+                if (feeds.size < n) null else {
+                    val raw = com.example.flock.domain.FeedSplit.pours(feeds, feeds[0] + 24, bags, rate, noFeedAm, maxGapH, leastFeedingBags ?: 0.0)
+                    val half = raw.dropLast(1).map { max(0.5, Math.round(it * 2) / 2.0) }.let { it + max(0.5, bags - it.sum()) }
+                    val t = half.sum(); half.map { it / t }
+                }
+            }
+        } finally { autoBusy = false }
+        cache[key] = out; return out
     }
     /**
      * v128: the split the plan suggests for [n] feedings (shares of the day, like [sharesFor]): each feeding still to come gets what the
@@ -993,7 +1018,7 @@ class OutputData(
         /** Share of the pour that lands in the open pans at once; the rest waits in the hopper. */
         val usePct get() = if (canFill > 0) min(100.0, pattern.openPerLine / canFill * 100) else 0.0
     }
-    val feedOptions: List<FeedOption> = feedOptionsFor(dayBags)
+    val feedOptions: List<FeedOption> by lazy { feedOptionsFor(dayBags) }   // v129: lazy, so the ★ split (set up last) sizes the smallest pour
     /** v107: the same for any number of bags (the pattern glance): the day itself is not touched */
     fun feedOptionsFor(bags: Double): List<FeedOption> {
         val floorPlan = if (space.young) null else (if (bags == dayBags) space else spaceFor(bags)).let { it.options[it.best] }
@@ -1231,6 +1256,28 @@ class OutputData(
     fun emptyHours(times: List<Double>): List<Double> = eatRate?.let { r -> poursAt(times)?.let { b -> val t = onwards(times)
         com.example.flock.domain.FeedSplit.emptyHours(t, t[0] + 24, b, r, seenEmptyOf(e), checkOf(e)?.stillFull == true) } } ?: checkOf(e).let { c -> com.example.flock.domain.DaySchedule.emptyHours(times, if (times.isEmpty()) 5.0 else dayOn(times.first()), lightH, if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0, pourShares(times.size),
         c?.emptyMin?.let { it / 60.0 }, c?.stillFull == true) }
+    /**
+     * v129: the ★ day at [times], with nothing entered counted: each feeding's bags by the night-first split and the hours its pans
+     * then stand empty before the next (as [emptyHours]: the first is before the first feeding). Null: no speed yet.
+     */
+    /**
+     * v129: the bags that keep feed in the pans from [h] (hour of the day) until the heat starts (the no-feed hours, else the warm
+     * ones), by the flock's speed: (the heat's hour, bags). For a feeding loaded in the night (18 Dec: 13 | 13 ran out at 01:50 and
+     * the farm loaded again at 02:30). Null: no heat today, or the heat is past.
+     */
+    fun bagsUntilHeat(h: Double): Pair<Double, Double>? {
+        val z = noFeed ?: warmHours ?: return null
+        val r = eatRate ?: eatRateAm ?: if (needBags > 0) { _: Double -> needBags / 24 } else return null
+        val from = ((h % 24) + 24) % 24; val to = if (z.from > from + 0.25) z.from else return null
+        return z.from to com.example.flock.domain.FeedSplit.eaten(from, to, r)
+    }
+    fun idealDay(times: List<Double>): Pair<List<Double>, List<Double>>? {
+        val r = eatRateAm ?: eatRate ?: return null
+        if (dayBags <= 0 || times.size < 2) return null
+        val t = onwards(times)
+        val b = com.example.flock.domain.FeedSplit.pours(t, t[0] + 24, dayBags, r, noFeedAm, maxGapH, leastFeedingBags ?: 0.0)
+        return b to com.example.flock.domain.FeedSplit.emptyHours(t, t[0] + 24, b, r)
+    }
     fun daySchedule(feedings: Int, own: Boolean = true) = com.example.flock.domain.DaySchedule.plan(
         com.example.flock.domain.DaySchedule.Inputs(lightH, dayOn(loadedH ?: (if (own) pinnedTimes(feedings)?.first() else null) ?: firstH), feedings, waterRefills, dayTemps, hotHours,
             maxGapH, if (own) pinnedTimes(feedings) else null,
@@ -1706,6 +1753,11 @@ class OutputData(
     val stockAlerts: List<TopicAlert> get() = alerts[Topic.STOCK].orEmpty()
 
     fun worst(t: Topic): Int = alerts[t].orEmpty().maxOfOrNull { it.level } ?: 0
+
+    // v129: [autoShares] needs the whole page set up (it asks for lazies declared all through the class): until then the split is even
+    private var autoCache: HashMap<Pair<Int, Double>, List<Double>?>? = null
+    private var autoBusy = false
+    init { autoCache = HashMap() }
 }
 
 /**

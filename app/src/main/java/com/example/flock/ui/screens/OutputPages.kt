@@ -108,7 +108,7 @@ object Unconfirmed {
         "Farm factor",              // v93: the check's 2 h / 4 h, +5 / +10 %, 3 days, 5 % are engineering choices (O153)
         "Pans",                  // v95: the limit is the breeders'; the least feed a hand pour gives a pan is not published (O139)
         "Feed for the heat",     // the feed effect of the house air is a model
-        "Air inlet",             // inlet speed from the pressure with a set discharge coefficient
+        "Side holes",            // v129: pressure by width (Cobb) and the cold-jet line (UGA, two points), discharge 0.6 — derived, not a table
         "Feeder trays",          // trays kept by age: a rule of thumb
         "Feed paper",            // ≥ 70 % of the brooding floor (2025 guide), not this farm's
         "Nipple height",         // v95: no published height by age found, only "chick eye level, then 45°"
@@ -576,6 +576,11 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             subKind = bagsKind, tag = "feed_conclusion"))
         if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
+        // v129: how long the day's bags keep feed in the pans on the ★ day: birds eat faster than bags ÷ 24 while there is feed, so
+        // the bags run out before 24 h; the rest is the empty time, in the heat when split night first
+        d.idealDay(d.daySchedule(o.feedings).feeds)?.let { (_, ig) -> val empty = ig.sum()
+            ParamLine(PLine("Bags last", vt(durText(24 - empty), PR), "", null, refs = listOf("empty " + durText(empty) to kindColor(if (empty > d.maxGapH + 0.25) MX else I)),
+                tag = "bags_last")) }
         CardRule()
         GroupTitle("How")
         // v83: the farm picks — auto or by hand, 2, 3 or 4 times, spread or even pans — and the plan follows it (★ the plan's own)
@@ -596,6 +601,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         if (d.handBetter(o)) FeedMode(true)
         // v124: 3 each feeding's bags (the split) right under how many, then 4 when (the feedings and their times), then the ladder
         if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
+        // v129: each feeding's pans on its own line, under the split (asked 18 Dec): its hour, bags, the pattern and the pans open
+        if (!o.manual) FeedingPans(d, o.feedings)
         CardRule()
         GroupTitle("When")
         // v123: a feeding to come set ahead: its hour goes to the day's times, its bags to the split (the last one left: the day's bags)
@@ -868,15 +875,32 @@ fun AirSection(d: OutputData, hour: Int, needs: com.example.flock.domain.FlockNe
             val burstFpm = capCfm?.let { it / d.plan.crossFt2 }
             add(PLine("Air speed (fans on)", burstFpm?.let { v(it, 0, P) } ?: vt("—", NE), "ft/min", rangeTrend(burstFpm, null, maxAir),
                 actual = burstFpm, max = maxAir, dec = 0, tag = "air_speed"))
-            // v84: the inlets' open area for the fans running, at the house's pressure (the entered one, else 22.5 Pa): air through
-            // an opening v = Cd · √(2 ΔP / ρ) (Cd 0.6, ρ 1.2 kg/m³), area = the fans' air ÷ v
-            capCfm?.let { q ->
-                val pa = e.measuredPressure?.takeIf { it > 0 } ?: 22.5
-                val vMs = VN.inletSpeedMs(pa)
-                val m2 = q / VN.M3H_TO_CFM / 3600.0 / vMs
-                add(PLine("Air inlet", v(m2 * U.FT2_PER_M2, 1, PR), "ft² open", null, refs = listOf(
-                    "min air " + Fmt.n(needCfm / VN.M3H_TO_CFM / 3600.0 / vMs * U.FT2_PER_M2, 1) + " ft²" to kindColor(I)),
-                    sub = Fmt.i((vMs * U.FPM_PER_MS).roundToInt()) + " ft/min · " + Fmt.n(pa, 1) + " Pa", subKind = if (e.measuredPressure != null) P else I, tag = "air_inlet"))
+            // v129: the side holes' least open area for the fans running (else the minimum air) at the pressure that throws the air to the
+            // middle of the house (by its width; more when the house is much warmer than outside), and the pads' face speed with every
+            // tunnel fan on against the most the pads' thickness takes (research 17 Dec 2026). Pressure in inches of water.
+            run {
+                val q = capCfm ?: needCfm
+                val tgtC = ctl?.targetTemp ?: e.tempIdeal
+                val pIn = VN.sidePressureIn(d.farm.usableWidthFt, outC?.let { tgtC - it })
+                val area = VN.sideAreaFt2(q, pIn)
+                val measIn = e.measuredPressure?.takeIf { it > 0 }?.let { it / VN.PA_PER_IN }
+                add(PLine("Side holes", v(area, 0, PR), "ft² open at least", null, refs = listOfNotNull(
+                    "at " + Fmt.n(pIn, 2) + " in" to kindColor(I),
+                    measIn?.let { "measured " + Fmt.n(it, 2) + " in" to kindColor(P) }),
+                    sub = Fmt.i(VN.holeFpm(pIn).roundToInt()) + " ft/min · " + Fmt.i(q.roundToInt()) + " cfm", subKind = if (capCfm != null) P else I, tag = "air_side_holes"))
+                val tunnel = d.farm.fanCount * d.farm.fanRatedCfm * (1 - d.farm.fanDerate)
+                if (tunnel > 0) {
+                    val padMax = VN.padMaxFpm(d.farm.padThickIn)
+                    val face = if (d.farm.padAreaFt2 > 0) tunnel / d.farm.padAreaFt2 else null
+                    add(PLine("Through the pads", face?.let { v(it, 0, PR) } ?: vt("—", NE), "ft/min", rangeTrend(face, null, padMax),
+                        actual = face, max = padMax, dec = 0, refs = listOf(
+                            "max " + Fmt.i(padMax.roundToInt()) to kindColor(MX),
+                            "least pad " + Fmt.i(VN.padLeastFt2(tunnel, d.farm.padThickIn).roundToInt()) + " ft²" to kindColor(I)),
+                        sub = Fmt.i(d.farm.padAreaFt2.roundToInt()) + " ft² · " + Fmt.n(d.farm.padThickIn, 0) + " in · " + Fmt.i(tunnel.roundToInt()) + " cfm · house " +
+                            Fmt.n(VN.TUNNEL_LO_IN, 2) + "–" + Fmt.n(VN.TUNNEL_HI_IN, 2) + " in", subKind = E, tag = "air_pads_face"))
+                    add(PLine("Open end, no pads", v(tunnel / VN.OPEN_MAX_FPM, 0, PR), "ft² open at least", null, refs = listOf(
+                        "≤ " + Fmt.i(VN.OPEN_MAX_FPM.roundToInt()) + " ft/min" to kindColor(MX)), tag = "air_open_end"))
+                }
             }
             add(PLine("Chill", ctl?.chill?.let { v(it, 1, P) } ?: vt("—", NE), "°C", rangeTrend(ctl?.chill, null, maxChill),
                 ideal = planChill, actual = ctl?.chill, max = maxChill, own = own { it.chill }, tag = "chill"))

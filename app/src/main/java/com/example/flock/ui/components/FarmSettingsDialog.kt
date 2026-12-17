@@ -84,6 +84,7 @@ fun FarmSettingsDialog(
     var usableWidthFt by remember { mutableStateOf(farm.usableWidthFt.toString()) }
     var padAreaFt2 by remember { mutableStateOf(farm.padAreaFt2.toString()) }
     var padCount by remember { mutableStateOf(farm.padCount.toString()) }
+    var padThickIn by remember { mutableStateOf(farm.padThickIn.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }) }
     var heaterCount by remember { mutableStateOf(farm.heaterCount.toString()) }
     var heaterKw by remember { mutableStateOf(farm.heaterKw.toString()) }
     var drinkerLines by remember { mutableStateOf(farm.drinkerLines.toString()) }
@@ -314,6 +315,7 @@ fun FarmSettingsDialog(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(padAreaFt2, { padAreaFt2 = it }, label = { Text("Pad area (ft²)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                             OutlinedTextField(padCount, { padCount = it }, label = { Text("Number of pads") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            OutlinedTextField(padThickIn, { padThickIn = it }, label = { Text("Pad thickness (in)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("pad_thick"))
                         }
                         Text("Honeycomb pads", style = MaterialTheme.typography.labelLarge, color = Color.White)
                         ChoiceRow(listOf("side" to "Side by side", "c" to "C-type"), padLayout, { padLayout = it }, "pad_layout")
@@ -609,6 +611,7 @@ fun FarmSettingsDialog(
                                 usableWidthFt = usableWidthFt.toDoubleOrNull() ?: farm.usableWidthFt,
                                 padAreaFt2 = padAreaFt2.toDoubleOrNull() ?: farm.padAreaFt2,
                                 padCount = padCount.toIntOrNull() ?: farm.padCount,
+                                padThickIn = padThickIn.toDoubleOrNull()?.coerceIn(2.0, 12.0) ?: farm.padThickIn,
                                 heaterCount = heaterCount.toIntOrNull() ?: farm.heaterCount,
                                 heaterKw = heaterKw.toDoubleOrNull() ?: farm.heaterKw,
                                 drinkerLines = drinkerLines.toIntOrNull() ?: farm.drinkerLines,

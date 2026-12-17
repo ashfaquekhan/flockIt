@@ -115,16 +115,13 @@ class V99Test {
         assertTrue(pans > 0); rule.onNodeWithTag("pans_on", useUnmergedTree = true).assertTextEquals("$pans pans on")
         rule.onNodeWithText("★ $pans pans", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertDoesNotExist()
-        // the second pin from 18:00 to 22:00 (the bar starts at 5)
+        // v129: the pins only show; a finger from 18:00 to 22:00 reads the hour under it (the bar starts at 5) and moves nothing
         rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { val x0 = 14f * density; val w = width - 2 * x0
             swipe(androidx.compose.ui.geometry.Offset(x0 + w * 13f / 24, 40f), androidx.compose.ui.geometry.Offset(x0 + w * 17f / 24, 40f), 600) }
         rule.mainClock.advanceTimeBy(500)
-        assertEquals(6.0, set!![0], 0.0); assertEquals(22.0, set!![1], 0.26)
-        // v115: said in words only past the age's limit
-        assertTrue(shown.emptyHours(shown.daySchedule(2).feeds)[1] > d.emptyHours(d.daySchedule(2).feeds)[1] + 1)
-        rule.onRoot().captureRoboImage("src/test/screenshots/v99_pin_late.png")
-        rule.onNodeWithTag("feed_times_plan", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(500)
         assertNull(set)
+        rule.onNodeWithTag("feed_scrub_at", useUnmergedTree = true).assertTextEquals("22:00")
+        rule.onRoot().captureRoboImage("src/test/screenshots/v99_pin_late.png")
         rule.onNodeWithTag("feed_gap_1", useUnmergedTree = true).assertDoesNotExist()
     }
 }
