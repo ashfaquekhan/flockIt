@@ -111,7 +111,9 @@ data class FarmEntity(
     /** not used since v96 (the bags are set on the slider, for one day); kept so the database and the sheet keep their shape */
     val feedTrimPct: Double = 0.0,
     val growthTrimPct: Double = 0.0,
-    val goals: String = ""
+    val goals: String = "",
+    /** v126: alarm and alert switches saved for every phone, "flockId,alarms 0/1,alerts 0/1,savedAtMs;…" (latest per flock) */
+    val alarmsAll: String = ""
 )
 
 @Entity(tableName = "config")

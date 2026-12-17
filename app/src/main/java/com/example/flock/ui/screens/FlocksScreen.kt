@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Egg
@@ -81,6 +82,8 @@ fun FlocksScreen(
     sensorSetup: String = "",
     houseFt: Double = 300.0,
     onSaveSensors: ((String) -> Unit)? = null,
+    /** v126: this phone's alarm/alert switches for a flock saved for every phone */
+    onShareAlarms: ((flockId: String, alarms: Boolean, alerts: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var settingsFlock by remember { mutableStateOf<FlockEntity?>(null) }
@@ -160,7 +163,8 @@ fun FlocksScreen(
                                 onDelete = { deletingFlock = flock },
                                 onToggleLock = { onToggleLock(flock.flockId, !flock.locked) },
                                 onClose = { closingFlock = flock },
-                                onSettings = if (onSaveSensors != null && flock.status != "closed") ({ settingsFlock = flock }) else null
+                                onSettings = if (onSaveSensors != null && flock.status != "closed") ({ settingsFlock = flock }) else null,
+                                onShareAlarms = onShareAlarms?.let { f -> { a: Boolean, b: Boolean -> f(flock.flockId, a, b) } }
                             )
                         }
                     }
@@ -223,7 +227,8 @@ private fun FlockCard(
     onDelete: () -> Unit,
     onToggleLock: () -> Unit,
     onClose: () -> Unit = {},
-    onSettings: (() -> Unit)? = null
+    onSettings: (() -> Unit)? = null,
+    onShareAlarms: ((alarms: Boolean, alerts: Boolean) -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -294,6 +299,12 @@ private fun FlockCard(
                             onClick = { alertsHere = !alertsHere; Here.setAlerts(ctx, flock.flockId, alertsHere)
                                 if (!alertsHere) { com.example.flock.notify.FeedCheckNotify.cancel(ctx); com.example.flock.notify.NextFeedNotify.cancel(ctx) } },
                             modifier = Modifier.testTag("here_alerts")
+                        )
+                        if (onShareAlarms != null) DropdownMenuItem(
+                            text = { Text("Save for all phones") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            onClick = { menuOpen = false; onShareAlarms(alarmsHere, alertsHere) },
+                            modifier = Modifier.testTag("here_all")
                         )
                         DropdownMenuItem(
                             text = { Text(if (flock.locked) "Unlock (allow edits)" else "Lock (read-only)") },

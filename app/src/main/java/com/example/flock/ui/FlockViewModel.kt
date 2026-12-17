@@ -396,6 +396,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                 repository.getFarmFlow(spreadsheetId).collect { f ->
                     if (f != null) {
                         _farm.value = f
+                        com.example.flock.notify.HerePrefs.applyShared(getApplication(), f.alarmsAll)
                         refreshWeather(f)
                         // Cut-off time lives on the farm, so re-evaluate the lock whenever it changes.
                         updateLockStatus()
@@ -992,6 +993,16 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
             }
             _userMessage.value = "Farm settings saved"
         }
+    }
+
+    /** v126: this phone's alarm and alert switches for [flockId] saved in the farm, so every phone takes them */
+    fun shareAlarms(flockId: String, alarms: Boolean, alerts: Boolean) {
+        val at = System.currentTimeMillis()
+        val f = _farm.value
+        val next = f.copy(alarmsAll = com.example.flock.notify.HerePrefs.withShared(f.alarmsAll, flockId, alarms, alerts, at))
+        com.example.flock.notify.HerePrefs.applyShared(getApplication(), next.alarmsAll)
+        updateFarm(next)
+        _userMessage.value = "Alarms " + (if (alarms) "on" else "off") + " · alerts " + (if (alerts) "on" else "off") + " · all phones"
     }
 
     /** Save a farm setting changed from the Output page (e.g. the water refill multiplier). */

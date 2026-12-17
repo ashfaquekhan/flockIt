@@ -180,6 +180,7 @@ fun FlockAppRoot(viewModel: FlockViewModel) {
                     sensorSetup = farm.sensorSetup,
                     houseFt = farm.usableLengthFt,
                     onSaveSensors = { viewModel.updateFarm(farm.copy(sensorSetup = it)) },
+                    onShareAlarms = { fid, a, b -> viewModel.shareAlarms(fid, a, b) },
                     modifier = content
                 )
                 AppScreen.DASHBOARD -> MainFlockScreen(

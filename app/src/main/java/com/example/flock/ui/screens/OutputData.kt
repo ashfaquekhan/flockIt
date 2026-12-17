@@ -722,6 +722,20 @@ class OutputData(
     /** the same for yesterday's last feeding, from yesterday's midnight */
     val pansOutNightH: Double? get() { val r = eatRate ?: return null; val p = byDay[day - 1]?.let { pouredOf(it) } ?: return null
         return if (p.isEmpty() || p.any { it.second == null }) null else runsOut(p.map { it.first to it.second!! }, seenEmptyOf(byDay[day - 1]!!), r) }
+    /**
+     * v126: when each of the day's feedings at [feeds] should run out, by the flock's speed: those loaded as entered (an Empty
+     * entered stands), those to come at their planned hours with their planned bags; feed left from one carries into the next.
+     * null for a feeding: no speed yet, or its pans are still not empty when the next one is loaded.
+     */
+    fun emptyProjected(feeds: List<Double>): List<Double?> {
+        val r = eatRate ?: eatRateAm ?: return List(max(feeds.size, poured.size)) { null }
+        val n = max(feeds.size, poured.size); val seen = seenEmptyOf(e)
+        val at = List(n) { k -> if (k < poured.size) poured[k].first else feeds[k] }
+        var out = 0.0
+        val runs = List(n) { k -> val b = if (k < poured.size) poured[k].second ?: bagsOf(k, feeds.size) else bagsOf(k, feeds.size)
+            out = seen.getOrNull(k) ?: com.example.flock.domain.FeedSplit.emptyAt(max(out, at[k]), b, r); out }
+        return List(n) { k -> runs[k].takeIf { k == n - 1 || it <= at[k + 1] + 0.01 || seen.getOrNull(k) != null } }
+    }
     private fun runsOut(p: List<Pair<Double, Double>>, seen: List<Double?>, r: (Double) -> Double): Double {
         var out = 0.0; p.forEachIndexed { k, (h, b) -> out = seen.getOrNull(k) ?: com.example.flock.domain.FeedSplit.emptyAt(max(out, h), b, r) }; return out }
     /** the bags of feedings at [times] (the first as poured): those poured as entered, the rest by the hours each has to last */

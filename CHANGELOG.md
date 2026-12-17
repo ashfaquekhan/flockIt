@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v126 — 2026-12-17 · Empty times for the feedings to come, alarm switches saved for all phones, research on empty pans / heat / pan turns · DB 31 (migration, keeps data) · new _Farm key alarmsAll
+- **Empty time for every feeding:** the feed table showed "≈ empty" only for the feeding loaded now. Each feeding still to come now
+  shows when it should run out too, from its planned hour and bags at the flock's eating speed, with feed left from the one before
+  carried over (`OutputData.emptyProjected`). A feeding whose pans will not be empty before the next one is loaded shows "—".
+- **Save for all phones:** the flock card's ⋮ menu has "Save for all phones" under "Alarms on this phone" / "Alerts on this phone".
+  It saves this phone's two switches for the flock in the farm (`farm.alarmsAll`, _Farm key `alarmsAll`); every phone sharing the
+  farm takes them once when it next reads the farm (farm watch or opening the farm). After that each phone may change its own again
+  until someone saves for all phones again.
+- **Research:** reports/Broiler empty pans heat and pan turns.md. The app's empty-pans limits (none in week 1, 2 h to day 9, 4 h after,
+  6 h from day 21 in heat) already match it; heavier birds get longer only in heat, never in cool weather.
+
 ## v125 — 2026-12-17 · A weighing at any hour (and again the same day) counts the same, every weighing kept, the clock pops up, a maths check · no DB change · no sheet change
 - **Weighing at any hour:** every number made from a weight now takes it to the hour of the day's first feeding (else 08:00), later or
   EARLIER (v123 only took later ones back): FCR, FCR with the dead, gains (today, yesterday, the flock book, the sheet report), the feed

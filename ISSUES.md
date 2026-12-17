@@ -198,6 +198,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v126 | The feed table gave an empty time only for the feeding loaded now, not for the ones to come | Only `pansOutH` (feed poured so far) was drawn | `OutputData.emptyProjected` runs every feeding (entered, then planned) at the flock's speed. V126Test.everyFeedingHasAnEmptyTime / upcomingRowsShowTheirEmpty |
+| v126 | Alarm / alert switches could only be set phone by phone | v123 kept them on the phone only | "Save for all phones" → `farm.alarmsAll` (DB 31, _Farm key); each phone applies a newer save once (`HerePrefs.applyShared`). V126Test.alarmsSavedForAllPhones |
 | v125 | Gains, feed need, projections, own curve and week sums still used the weight as weighed (v123 fixed only the FCR); a weighing before the first feeding was not moved at all | Each place read `avgWeight` itself | One definition: `FlockCalc.weightAtFeed` (weighShiftH −12…+20 h); all sums use it. SanityTest.aWeighingAtAnyHourIsTheSame |
 | v125 | A second weighing the same day overwrote the first, and the log kept only the changed columns (a new time alone, or w1 without n1) | Events held what changed, not the weighing | WEIGHING events carry every sample + time; `FlockEvents.weighings` reads them back; listed in Entry. SanityTest.everyWeighingIsKept |
 | v125 | Time ± and the clock always on the page | — | TimeStepper = the time + popup ClockDial with Save/Cancel |

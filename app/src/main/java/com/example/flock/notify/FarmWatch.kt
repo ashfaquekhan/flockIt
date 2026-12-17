@@ -382,6 +382,7 @@ class FarmWatchService : Service() {
                     }
                 }
                 // v123: this phone's own switches for the farm's running flock
+                runCatching { db.farmDao().getFarm(sid)?.let { HerePrefs.applyShared(this, it.alarmsAll) } }
                 val runId = runCatching { HerePrefs.runningFlockId(db.flockDao().getAllFlocksList(sid)) }.getOrNull()
                 val ringHere = HerePrefs.alarms(this, runId); val tellHere = HerePrefs.alerts(this, runId)
                 val active = if (ringHere) FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key } else emptyMap()

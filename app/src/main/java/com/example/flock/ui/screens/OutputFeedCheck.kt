@@ -107,6 +107,8 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 /** v123: a feeding still to come set ahead: its number, hour and bags */ onPlan: ((Int, Double, Double) -> Unit)? = null) {
     val feeds = d.daySchedule(o.feedings).feeds; val fed = d.poured.size
     val gaps = remember(d, feeds) { d.emptyHours(feeds) }
+    // v126: when every feeding should run out, the ones to come too
+    val outs = remember(d, feeds) { d.emptyProjected(feeds) }
     val limit = d.maxGapH + 0.25   // (the hours are in quarters)
     val wrong = d.emptyTooLate(d.e); val night = d.lastNight
     val seen = kindColor(ValueKind.PRESENT); val pr = kindColor(ValueKind.PREDICTED); val past = kindColor(ValueKind.EARLIER)
@@ -144,8 +146,9 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 { CellText(b?.let { Fmt.n(it, 1) } ?: "—", if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
                     if (k == 0 && done) tap.testTag("feedcheck_bags") else tap, mine && !at!!.empty,
                     sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
-                { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH else null, if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
-                    if (canEmpty(k)) { { picked = Edit(k, true) } } else null) })
+                { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH ?: outs.getOrNull(k) else outs.getOrNull(k), if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
+                    if (canEmpty(k)) { { picked = Edit(k, true) } } else null)
+                  else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) })
             // only what is wrong is said: the bar under the table shows every hour the pans stand empty
             val g = gaps.getOrElse(k) { 0.0 }
             if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")

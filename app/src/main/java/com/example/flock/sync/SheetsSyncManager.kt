@@ -1299,7 +1299,7 @@ class SheetsSyncManager(
 
     /**
      * The farm's alarm settings from the sheet's _Farm tab into this phone's farm row (v72), so a change made on one phone
-     * reaches the others' farm watch without a full sync. Only the three alarm settings are taken; nothing is written.
+     * reaches the others' farm watch without a full sync. Only the alarm settings (and, v126, the switches saved for every phone) are taken; nothing is written.
      */
     suspend fun pullAlarmRules(spreadsheetId: String): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -1308,7 +1308,7 @@ class SheetsSyncManager(
             val res = GoogleApiClientProvider.sheetsApi.batchGet(authHeader, spreadsheetId, listOf(a1("_Farm", "A1:B200")))
             if (!res.isSuccessful) return@withContext false
             val sheet = SheetSchema.kvToFarm(spreadsheetId, res.body()?.valueRanges?.firstOrNull()?.values, local)
-            val merged = local.copy(alarmOfflineMin = sheet.alarmOfflineMin, alarmColdBelow = sheet.alarmColdBelow, alarmHotAbove = sheet.alarmHotAbove, alarmHumAbove = sheet.alarmHumAbove)
+            val merged = local.copy(alarmOfflineMin = sheet.alarmOfflineMin, alarmColdBelow = sheet.alarmColdBelow, alarmHotAbove = sheet.alarmHotAbove, alarmHumAbove = sheet.alarmHumAbove, alarmsAll = sheet.alarmsAll)
             if (merged != local) db.farmDao().insertOrUpdateFarm(merged)
             true
         } catch (e: Exception) { Log.w(TAG, "pullAlarmRules: ${e.message}"); false }
