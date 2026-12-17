@@ -22,4 +22,20 @@ object PanSpace {
         else -> MOST - (MOST - MOST_HEAVY) * (weightG - 2000) / 1500
     }
     fun crowded(birdsPerPan: Double, weightG: Double): Boolean = birdsPerPan > maxBirds(weightG) * (1 + OVER)
+
+    /**
+     * v127: turns at the pan. Birds eating at one 33 cm pan at once: at most 13 seen on a 14-place feeder (Li et al. 2021, Poultry Sci.),
+     * 14 to 2 kg, falling to 11 at 3.5 kg (wider birds; the fall is the plan's). A meal takes 8.4 min at the feeder (11.8 meals a day,
+     * Alves et al. 2024); birds eat about 2.3 g a minute (139 g/h). [EASE]: the share of places in use the whole time feed is in (plan's).
+     */
+    const val MEAL_MIN = 8.4
+    const val EAT_G_MIN = 2.3
+    const val EAT_MIN_LEAST = 70.0
+    const val EASE = 0.6
+    fun seats(weightG: Double): Double = when { weightG <= 2000 -> 14.0; weightG >= 3500 -> 11.0; else -> 14.0 - 3.0 * (weightG - 2000) / 1500 }
+    /** minutes after a pour until every bird of a pan has had one meal */
+    fun firstTurnMin(birdsPerPan: Double, weightG: Double): Double = birdsPerPan / seats(weightG) * MEAL_MIN
+    /** hours a day feed must stand in the pans for every bird to eat its day's feed ([intakeG] a bird) */
+    fun feedHoursNeeded(birdsPerPan: Double, weightG: Double, intakeG: Double): Double =
+        birdsPerPan * kotlin.math.max(EAT_MIN_LEAST, intakeG / EAT_G_MIN) / (seats(weightG) * EASE) / 60
 }

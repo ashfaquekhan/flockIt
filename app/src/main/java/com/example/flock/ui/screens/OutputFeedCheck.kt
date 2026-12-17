@@ -109,6 +109,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
     val gaps = remember(d, feeds) { d.emptyHours(feeds) }
     // v126: when every feeding should run out, the ones to come too
     val outs = remember(d, feeds) { d.emptyProjected(feeds) }
+    val turns = remember(d, o, feeds) { d.turns(o, feeds) }
     val limit = d.maxGapH + 0.25   // (the hours are in quarters)
     val wrong = d.emptyTooLate(d.e); val night = d.lastNight
     val seen = kindColor(ValueKind.PRESENT); val pr = kindColor(ValueKind.PREDICTED); val past = kindColor(ValueKind.EARLIER)
@@ -152,9 +153,15 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
             // only what is wrong is said: the bar under the table shows every hour the pans stand empty
             val g = gaps.getOrElse(k) { 0.0 }
             if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")
+            // v127: its feed gone before every bird of a pan had a turn
+            turns.short.getOrNull(k)?.let { (last, need) -> GapText("⚠ empty in " + hm(last / 60) + " · turns " + hm(need / 60), "feed_turns_$k") }
         }
         val g = gaps.lastOrNull() ?: 0.0
         if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before tomorrow", "feed_gap_after")
+        val allEmpty = gaps.sum()
+        if (allEmpty > com.example.flock.domain.FeedSplit.dayEmptyH(d.maxGapH) + 0.25) GapText("⚠ pans empty " + Fmt.n(allEmpty, 1) + " h in the day", "feed_gap_day")
+        if (turns.feedH != null && turns.needH != null && turns.feedH + 0.25 < turns.needH)
+            GapText("⚠ feed in pans " + Fmt.n(turns.feedH, 1) + " h · turns " + Fmt.n(turns.needH, 1) + " h", "feed_turns_day")
         // one more than planned
         if (fed > 0 && fed >= feeds.size && canLoad(fed)) Text("+ feeding", style = MaterialTheme.typography.labelLarge, color = Color.White,
             modifier = Modifier.padding(vertical = 4.dp).border(1.dp, Color.White.copy(alpha = if (at?.k == fed) 1f else 0.35f), RoundedCornerShape(10.dp))

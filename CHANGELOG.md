@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v127 — 2026-12-17 · The research applied: turns at the pan, the heat window by age, the day's empty hours · no DB change · no sheet change
+- **Turns at the pan:** a 33 cm pan seats about 14 birds at once (11 at 3.5 kg) and a meal takes 8.4 min (Li 2021, Alves 2024). Each
+  feeding whose feed should run out before every bird of a pan had a meal (birds a pan ÷ seats × 8.4 min) shows
+  "⚠ empty in 35 m · turns 42 m". The day: hours with feed in the pans against birds a pan × eating minutes (feed ÷ 2.3 g/min,
+  at least 70) ÷ (seats × 0.6); short: "⚠ feed in pans 7.5 h · turns 9.8 h". Only shown when short (`PanSpace.firstTurnMin`,
+  `feedHoursNeeded`, `OutputData.turns`).
+- **Heat window by age:** the longest the pans may stand empty over the hot hours is now 5 h at days 21–27, 6 h at 28–34, 8 h from 35
+  (was 6 h from 21). Cool hours unchanged: none in week 1, 2 h to day 9, 4 h after — heavier birds get longer only in heat.
+- **The day's empty hours:** more than 8 h empty in all (12 h on days with an 8 h heat window) shows "⚠ pans empty x h in the day".
+- **Restart after the heat** stays as built since v109/v111 and matches the research: no feed in the hot stretch, the next feeding
+  planned for the first hour after the peak when the house is back at its target (felt temperature), set in the day's times and
+  free to slide.
+
 ## v126 — 2026-12-17 · Empty times for the feedings to come, alarm switches saved for all phones, research on empty pans / heat / pan turns · DB 31 (migration, keeps data) · new _Farm key alarmsAll
 - **Empty time for every feeding:** the feed table showed "≈ empty" only for the feeding loaded now. Each feeding still to come now
   shows when it should run out too, from its planned hour and bags at the flock's eating speed, with feed left from the one before

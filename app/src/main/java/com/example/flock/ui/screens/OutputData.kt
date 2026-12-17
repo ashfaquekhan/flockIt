@@ -1193,6 +1193,24 @@ class OutputData(
     private fun dayOn(first: Double) = ((first - 0.25) % 24 + 24) % 24
     /** v99: the farm's own times for [n] feedings (null: not set) */
     fun pinnedTimes(n: Int): List<Double>? = feedChoice.at?.takeIf { it.size == n }
+    /**
+     * v127: turns at the pan for the feedings at [feeds] of option [o]: for each, whether its feed runs out before every bird had a meal
+     * (minutes it lasts, minutes needed; null: fine or not known); and the day's hours with feed in the pans against those needed.
+     */
+    data class Turns(val short: List<Pair<Double, Double>?>, val feedH: Double?, val needH: Double?)
+    fun turns(o: FeedOption, feeds: List<Double>): Turns {
+        val outs = emptyProjected(feeds)
+        val starts = List(outs.size) { k -> if (k < poured.size) poured[k].first else feeds.getOrNull(k) }
+        val bpp = { k: Int -> val b = if (k < poured.size) poured[k].second ?: bagsOf(k, feeds.size) else bagsOf(k, feeds.size)
+            (if (o.manual) o.pattern else panFor(b) ?: o.pattern).birdsPerPan }
+        val short = outs.mapIndexed { k, out -> val s = starts[k]; if (out == null || s == null) null else {
+            val last = (out - s) * 60; val need = com.example.flock.domain.PanSpace.firstTurnMin(bpp(k), bw)
+            if (last + 1e-6 < need) last to need else null } }
+        val birds = e.inHouse.takeIf { it > 0 }
+        val needH = if (birds == null || feedPlan.needKg <= 0) null else com.example.flock.domain.PanSpace.feedHoursNeeded(o.pattern.birdsPerPan, bw, feedPlan.needKg * 1000 / birds)
+        val feedH = if (eatRate == null) null else max(0.0, 24 - emptyHours(feeds).sum())
+        return Turns(short, feedH, needH)
+    }
     /** the hours of the [times] the pans would stand empty in the light before each one, then after the last (v99) */
     fun emptyHours(times: List<Double>): List<Double> = eatRate?.let { r -> poursAt(times)?.let { b -> val t = onwards(times)
         com.example.flock.domain.FeedSplit.emptyHours(t, t[0] + 24, b, r, seenEmptyOf(e), checkOf(e)?.stillFull == true) } } ?: checkOf(e).let { c -> com.example.flock.domain.DaySchedule.emptyHours(times, if (times.isEmpty()) 5.0 else dayOn(times.first()), lightH, if (feedPlan.needKg > 0) dayBags * bagKg / feedPlan.needKg else 1.0, pourShares(times.size),

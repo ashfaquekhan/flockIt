@@ -19,7 +19,13 @@ object FeedSplit {
      * day 9, 4 h from day 10 (no loss at 4 h, 5 % less gain at 6 h: Fondevila 2019, days 7–19), 6 h from day 21 in hours the birds pant in
      * (Oke 2026, Erensoy 2020). The steps by age are the plan's choice, the trials are the hours.
      */
-    fun maxGapH(day: Int, panting: Boolean): Double = when { day <= 7 -> 0.0; day <= 9 -> 2.0; day >= 21 && panting -> 6.0; else -> 4.0 }
+    fun maxGapH(day: Int, panting: Boolean): Double = when { day <= 7 -> 0.0; day <= 9 -> 2.0
+        // v127: the heat window grows with the birds: 5 h to day 27, 6 h to day 34, 8 h after (Oke 2026, Özkan 2003, Lahiry 2025, Teeter)
+        panting && day >= 35 -> 8.0; panting && day >= 28 -> 6.0; panting && day >= 21 -> 5.0; else -> 4.0 }
+    /** v127: the most hours a day the pans may stand empty in all (litter in the crop past 12 h, Ross; 8 h is the plan's) */
+    const val DAY_EMPTY_H = 8.0
+    /** with an 8 h heat window the day may reach the 12 h ceiling (feed withdrawal before slaughter, Ross 8–12 h) */
+    fun dayEmptyH(maxGapH: Double): Double = if (maxGapH >= 8.0) 12.0 else DAY_EMPTY_H
 
     /** one pour seen to its end: [ratio] = how fast it went against the day's need spread over 24 h; [midH] the middle hour of it */
     data class Seen(val day: Int, val midH: Double, val bagsPerH: Double, val ratio: Double)

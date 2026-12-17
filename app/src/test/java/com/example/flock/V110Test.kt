@@ -60,7 +60,7 @@ class V110Test {
     private fun h(t: String) = t.split(":").let { it[0].toInt() + it[1].toInt() / 60.0 }
 
     @Test fun gapsByAge() {
-        assertEquals(listOf(0.0, 0.0, 2.0, 4.0, 4.0, 4.0, 4.0), listOf(1, 7, 9, 10, 13, 20, 25).map { FeedSplit.maxGapH(it, false) }); assertEquals(6.0, FeedSplit.maxGapH(21, true), 0.0)
+        assertEquals(listOf(0.0, 0.0, 2.0, 4.0, 4.0, 4.0, 4.0), listOf(1, 7, 9, 10, 13, 20, 25).map { FeedSplit.maxGapH(it, false) }); assertEquals(5.0, FeedSplit.maxGapH(21, true), 0.0); assertEquals(6.0, FeedSplit.maxGapH(28, true), 0.0); assertEquals(8.0, FeedSplit.maxGapH(35, true), 0.0)
         assertEquals(4.0, FeedSplit.maxGapH(20, true), 0.0)
         for (d in 14..40) assertTrue("a planned gap is not hunger", FeedDecision.lowerGapH(d) >= FeedSplit.maxGapH(d, true))
     }

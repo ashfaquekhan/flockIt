@@ -65,7 +65,7 @@ class V111Test {
     @Test fun theHoursByAge() {
         val w = FeedSplit.Warm(11.0, 17.0, 14.0)
         assertNull(FeedSplit.noFeed(w, FeedSplit.maxGapH(6, false))); assertEquals(FeedSplit.Warm(14.0, 16.0, 14.0), FeedSplit.noFeed(w, FeedSplit.maxGapH(9, false)))
-        assertEquals(FeedSplit.Warm(13.0, 17.0, 14.0), FeedSplit.noFeed(w, FeedSplit.maxGapH(13, false))); assertEquals(w, FeedSplit.noFeed(w, FeedSplit.maxGapH(25, true))); assertNull(FeedSplit.noFeed(null, 4.0))
+        assertEquals(FeedSplit.Warm(13.0, 17.0, 14.0), FeedSplit.noFeed(w, FeedSplit.maxGapH(13, false))); assertEquals(w, FeedSplit.noFeed(w, FeedSplit.maxGapH(28, true))); assertEquals(FeedSplit.Warm(12.0, 17.0, 14.0), FeedSplit.noFeed(w, FeedSplit.maxGapH(25, true))); assertNull(FeedSplit.noFeed(null, 4.0))
         for (e in listOf(6.0, 11.5, 12.75, 13.0, 14.0, 16.75, 17.0, 20.0)) for (p in listOf(9.0, 14.0, 17.0, 23.0)) { val z = FeedSplit.Warm(13.0, 17.0); val t = FeedSplit.next(e, p, z, 4.0)
             assertTrue("$e $p $t", t >= e && t - e <= 8.0 && !(t >= 13.0 && t < 17.0)); if (e >= 13) assertTrue(t - e <= 4.0 + 1e-9 || t == e) }
     }

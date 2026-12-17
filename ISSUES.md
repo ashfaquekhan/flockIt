@@ -198,6 +198,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v127 | No check that feed stays in the pans long enough for every bird to get a turn | Pans were sized by birds per pan only | `PanSpace.firstTurnMin` / `feedHoursNeeded` (Li 2021, Alves 2024), warnings per feeding and per day. V127Test |
+| v127 | One 6 h heat window from day 21 for all ages | v110 had one figure | 5 h (21–27), 6 h (28–34), 8 h (35+); day cap 8 h (12 h with an 8 h window). V127Test.heatWindowByAge |
 | v126 | The feed table gave an empty time only for the feeding loaded now, not for the ones to come | Only `pansOutH` (feed poured so far) was drawn | `OutputData.emptyProjected` runs every feeding (entered, then planned) at the flock's speed. V126Test.everyFeedingHasAnEmptyTime / upcomingRowsShowTheirEmpty |
 | v126 | Alarm / alert switches could only be set phone by phone | v123 kept them on the phone only | "Save for all phones" → `farm.alarmsAll` (DB 31, _Farm key); each phone applies a newer save once (`HerePrefs.applyShared`). V126Test.alarmsSavedForAllPhones |
 | v125 | Gains, feed need, projections, own curve and week sums still used the weight as weighed (v123 fixed only the FCR); a weighing before the first feeding was not moved at all | Each place read `avgWeight` itself | One definition: `FlockCalc.weightAtFeed` (weighShiftH −12…+20 h); all sums use it. SanityTest.aWeighingAtAnyHourIsTheSame |
