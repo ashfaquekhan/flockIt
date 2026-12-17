@@ -62,6 +62,12 @@ object HouseDay {
     fun indexC(tC: Double, rhPct: Double): Double = 0.85 * tC + 0.15 * Ventilation.wetBulbC(tC, rhPct)
     /** from day 21 heat lowers what birds eat (Andretta et al. 2021): the hours no feed is loaded are those the birds would pant in */
     const val HOT_FROM_DAY = 21
+    /** v128: the house temperature (°C) at which birds of [weightG] start to pant at humidity [rhPct]: the index's line turned into °C */
+    fun hotC(weightG: Double, rhPct: Double): Double {
+        val want = pantIndexC(weightG); var lo = 10.0; var hi = 50.0
+        repeat(40) { val m = (lo + hi) / 2; if (indexC(m, rhPct) < want) lo = m else hi = m }
+        return (lo + hi) / 2
+    }
     fun hotHours(day: Int, weightG: Double, air: List<Triple<Int, Double, Double>>): Set<Int> =
         if (day < HOT_FROM_DAY) emptySet() else air.filter { (_, t, rh) -> indexC(t, rh) >= pantIndexC(weightG) }.map { it.first }.toSet()
 }

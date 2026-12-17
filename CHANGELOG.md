@@ -8,6 +8,24 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v128 — 2026-12-17 · Split suggested, a clearer feed bar, how hot is hot by weight, the Feed card in groups · no DB change · no sheet change
+- **Split suggested (★):** next to Even, "★ 9.0 | 13.5": each feeding still to come gets what the birds eat until the next one (the
+  flock's speed), less the empty hours allowed (the hot stretch at this age), never less than a feeding needs to reach the sensor pans,
+  in half bags (`OutputData.suggestedShares`, `FeedSplit.pours`). A yellow dot on the bar marks it; one tap sets it. Even stays the
+  start, as agreed in v118.
+- **Feed bar, calm colours:** blue feed expected, green feed seen, grey empty, amber only for what needs a look (empty too long, hot
+  hours, the no-feed window as a dashed amber frame). Under the bar every stretch with its time range and how long:
+  "Feeding 1 06:10–14:53 8 h 43 m", "Empty 14:53–17:00 2 h 7 m", … "No feed 13:00–17:00 4 h". The house row: green at target,
+  amber hot. The heat strip uses the same colours (outside blue, hot amber).
+- **Feed card in groups:** Next feeding, then How much (bags), How (auto/by hand, feedings, split), When (the feedings table, the bar,
+  the heat, the hour-by-hour ladder), Where (each line, the pans, the feeder drawing, barricades), Numbers. The second bags slider
+  ("glance a pattern") is gone: the bags slider and the split say the same.
+- **Heat strip** under "Feed in the pans" / "Slide the times", on the same hours: the house (white; from the sensors' usual hour, dashed
+  "house ≈" when worked out from the weather), outside (sky), the target range (green band), and the temperature these birds pant at
+  (amber dashed, "hot ≥ x°"). The hot line is the broiler pant index for today's weight (De Baets 2026) turned into °C at each hour's
+  humidity: it comes down as the birds grow (about 28.1° at 1 kg, 26.4° at 2 kg, 24.6° at 3 kg at 60 % RH) and with humid air.
+  Drawn from day 14; the feedings dodge it from day 21 as before (`HouseDay.hotC`, `OutputData.heatHours`).
+
 ## v127 — 2026-12-17 · The research applied: turns at the pan, the heat window by age, the day's empty hours · no DB change · no sheet change
 - **Turns at the pan:** a 33 cm pan seats about 14 birds at once (11 at 3.5 kg) and a meal takes 8.4 min (Li 2021, Alves 2024). Each
   feeding whose feed should run out before every bird of a pan had a meal (birds a pan ÷ seats × 8.4 min) shows

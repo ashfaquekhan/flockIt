@@ -54,6 +54,12 @@ private val Amber = Color(0xFFFFB74D)
 private val Sweet = Color(0xFF4FC3F7)
 /** v111: the hours no feed is given in */
 private val NoFeed = Color(0xFFFF8A65)
+private val Sky = Color(0xFF8EC6CA)
+private val Ok = Color(0xFF5BD38A)
+/** v128: the calm palette of the feed bar: blue the feed expected, green seen, grey empty, amber only for what needs a look */
+private val Calm = Color(0xFF7CB4F0)
+private val Attn = Color(0xFFF2A93B)
+private val Idle = Color(0xFF6B7178)
 private fun hhmm(h: Double): String { val m = ((h * 60).roundToInt() % 1440 + 1440) % 1440; return String.format("%02d:%02d", m / 60, m % 60) }
 /** v103: how long, in words ("7 h 20 m"): as "7:20 h" it read as a time of day */
 private fun hm(h: Double): String { val m = (h * 60).roundToInt(); return listOfNotNull(if (m >= 60) "${m / 60} h" else null, if (m % 60 > 0 || m < 60) "${m % 60} m" else null).joinToString(" ") }
@@ -279,6 +285,9 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
     var live by remember(d.day, n, m, planned) { mutableStateOf<List<Double>?>(null) }
     val bags = live ?: planned
     val even = bags.all { kotlin.math.abs(it - left / k) < 0.26 }
+    // v128: the plan's split (★): what each feeding needs until the next, the hot hours allowed for
+    val sug = remember(d, n) { d.suggestedShares(n)?.let { s -> val rem = s.drop(m).sum(); if (rem <= 1e-9) null else s.drop(m).map { left * it / rem } } }
+    val onSug = sug != null && bags.zip(sug).all { (a, b) -> kotlin.math.abs(a - b) < 0.26 }
     val bagsNow by rememberUpdatedState(bags)
     val splitNow by rememberUpdatedState(onSplit)
     // v121: the handle under the finger: its two sides' bags shown over it
@@ -288,6 +297,11 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
             Text(if (m > 0) "Split of the rest" else "Split", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
             Text(Fmt.n(left, 1) + " bags", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = pr, maxLines = 1, softWrap = false,
                 modifier = Modifier.padding(end = 10.dp).testTag("feed_split_bags"))
+            if (sug != null) Text("★ " + sug.joinToString(" | ") { Fmt.n(it, 1) }, style = MaterialTheme.typography.labelLarge.copy(fontFamily = num),
+                color = if (onSug) pr.copy(alpha = 0.5f) else pr, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(end = 8.dp).border(1.dp, pr.copy(alpha = if (onSug) 0.3f else 0.8f), RoundedCornerShape(10.dp))
+                    .clickable(enabled = !onSug) { live = sug; val rem = 1.0 - shares0.take(m).sum(); splitNow(shares0.take(m) + sug.map { rem * it / left }) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp).testTag("feed_split_suggest"))
             if (k >= 2) Text("Even", style = MaterialTheme.typography.labelLarge, color = if (even) Color.White.copy(alpha = 0.45f) else Color.White, maxLines = 1,
                 modifier = Modifier.border(1.dp, Color.White.copy(alpha = if (even) 0.25f else 0.6f), RoundedCornerShape(10.dp))
                     .clickable(enabled = !even) { live = null; splitNow(null) }.padding(horizontal = 12.dp, vertical = 4.dp).testTag("feed_split_even"))
@@ -356,9 +370,11 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     }
                     x += bw
                 }
-                // the even marks
+                // the even marks; the plan's (★) as yellow ones
                 for (i in 1 until k) { val ex = pad + w * i / k
                     drawLine(Color.White.copy(alpha = 0.55f), Offset(ex, y0 - 6.dp.toPx()), Offset(ex, y0 - 1.dp.toPx()), 2.dp.toPx()) }
+                sug?.let { s -> var cs = 0.0; for (i in 0 until k - 1) { cs += s[i]; val sx = pad + (cs / left).toFloat() * w
+                    drawCircle(pr, 4.dp.toPx(), Offset(sx, y0 - 9.dp.toPx())) } }
                 // the handles; the one held shows its two sides over it
                 var c = 0.0
                 for (i in 0 until k - 1) { c += bags[i]; val hx = pad + (c / left).toFloat() * w
@@ -452,6 +468,55 @@ private fun EntryButton(label: String, tag: String, main: Boolean, modifier: Mod
         modifier = modifier.background(if (main) Color.White.copy(alpha = if (ok) 1f else 0.35f) else Color.Transparent, RoundedCornerShape(10.dp))
             .border(1.dp, Color.White.copy(alpha = if (main) 0f else 0.5f), RoundedCornerShape(10.dp)).clickable(enabled = ok, onClick = go).padding(vertical = 12.dp).testTag(tag))
 
+/** v128: one stretch of the feed bar: its colour, name, HH:mm–HH:mm and how long */
+@Composable
+private fun StretchRow(col: Color, name: String, from: Double, to: Double, tag: String, strong: Boolean = false, dashed: Boolean = false) {
+    val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
+    Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(14.dp).height(10.dp).then(if (dashed) Modifier.border(1.dp, col) else Modifier.background(col)))
+        Text(name, style = MaterialTheme.typography.labelLarge, color = if (strong) col else Color.White, maxLines = 1, modifier = Modifier.padding(start = 8.dp).weight(1f))
+        Text(hhmm(from) + "–" + hhmm(to), style = num, color = Color.White.copy(alpha = 0.85f), maxLines = 1, softWrap = false)
+        Text(hm(to - from), style = num, color = if (strong) col else Color.White, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.width(78.dp))
+    }
+}
+
+/**
+ * v128: the day's heat under the feed bar, on the same hours: the house (white; dashed when worked out, not read), outside (sky),
+ * the target range (green), and the line these birds pant at (amber; it falls as they grow, and with humid air).
+ */
+@Composable
+private fun HeatStrip(d: OutputData, ax: Double) {
+    val hs = d.heatHours.filter { it.houseC != null || it.outC != null }
+    if (hs.isEmpty()) return
+    val vals = d.heatHours.flatMap { listOfNotNull(it.houseC, it.outC, it.lo, it.hi, it.hotC) }
+    val yLo = floor(vals.min() - 1); val yHi = ceil(vals.max() + 1)
+    val hot = d.heatHours.mapNotNull { it.hotC }
+    val measured = d.heatHours.any { it.measured }
+    Canvas(Modifier.fillMaxWidth().height(96.dp).testTag("heat_strip")) {
+        val px = density; val pad = 14f * px; val w = size.width - 2 * pad; val top = 6f * px; val hh = size.height - 22f * px
+        fun x(h: Double) = pad + (((h - ax) % 24 + 24) % 24 / 24).toFloat() * w
+        fun y(c: Double) = top + ((yHi - c) / (yHi - yLo)).toFloat() * hh
+        fun line(get: (OutputData.HeatHour) -> Double?, col: Color, dash: Boolean, width: Float) {
+            val pts = (0..24).mapNotNull { k -> val h = (ax.toInt() + k) % 24; d.heatHours.getOrNull(h)?.let(get)?.let { Offset(pad + k / 24f * w, y(it)) } }
+            val path = androidx.compose.ui.graphics.Path(); pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+            drawPath(path, col, style = Stroke(width * px, pathEffect = if (dash) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f * px, 4f * px)) else null))
+        }
+        // the target range as a band
+        val band = androidx.compose.ui.graphics.Path()
+        (0..24).forEach { k -> val r = d.heatHours[(ax.toInt() + k) % 24]; val xx = pad + k / 24f * w; if (k == 0) band.moveTo(xx, y(r.hi)) else band.lineTo(xx, y(r.hi)) }
+        (24 downTo 0).forEach { k -> val r = d.heatHours[(ax.toInt() + k) % 24]; band.lineTo(pad + k / 24f * w, y(r.lo)) }
+        band.close(); drawPath(band, Ok.copy(alpha = 0.22f))
+        line({ it.hotC }, Attn, true, 1.6f)
+        line({ it.outC }, Calm.copy(alpha = 0.8f), false, 1.4f)
+        line({ it.houseC }, Color.White, !measured, 2f)
+        val p = android.graphics.Paint().apply { isAntiAlias = true; textSize = 11f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.6f).toArgb() }
+        val c = drawContext.canvas.nativeCanvas
+        c.drawText(Fmt.i(yHi.roundToInt()) + "°", 0f, top + 10f * px, p); c.drawText(Fmt.i(yLo.roundToInt()) + "°", 0f, top + hh, p)
+    }
+    KeyLine(*listOfNotNull(Color.White to (if (measured) "house" else "house ≈"), if (d.heatHours.any { it.outC != null }) Calm to "outside" else null, Ok to "target",
+        if (hot.isNotEmpty()) Attn to ("hot ≥ " + Fmt.n(hot.min(), 1) + "°") else null).toTypedArray())
+}
+
 /**
  * v102: the day as one bar: feed in the pans (green as seen, yellow as expected), the hours they stand empty (red), the hours too
  * hot to feed in (orange over it), the time now, and the feedings still to come as pins to slide: 15 min steps, an hour apart.
@@ -514,28 +579,30 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 drawRect(col, Offset(pad + (a / 24).toFloat() * w, y), Size(((b - a) / 24).toFloat() * w, high))
                 if (a + len > 24) drawRect(col, Offset(pad, y), Size(((a + len - 24) / 24).toFloat() * w, high))
             }
-            part(ax, 24.0, pr.copy(alpha = 0.32f))
+            part(ax, 24.0, Calm.copy(alpha = 0.55f))
             // what was seen: each pour until its pans were empty, the next pour, or now
             d.poured.forEachIndexed { k, (from, _) ->
                 val until = listOfNotNull(if (k == 0) check?.tookH else d.seenEmptyOf(d.e).getOrNull(k)?.let { it - from }, d.poured.getOrNull(k + 1)?.let { it.first - from }, nowH?.let { it - from }?.takeIf { it > 0 }).minOrNull()
-                if (until != null && (k < fed - 1 || d.seenEmptyOf(d.e).getOrNull(k) != null || nowH != null)) part(from, until, seen.copy(alpha = 0.75f))
+                if (until != null && (k < fed - 1 || d.seenEmptyOf(d.e).getOrNull(k) != null || nowH != null)) part(from, until, Ok.copy(alpha = 0.85f))
             }
             // empty: up to each feeding, and after the last up to the first of the next day
             val ends = feeds + (feeds.first() + 24)
             val tomorrow = d.tomorrowFirst(o.feedings, feeds, gaps.last()).first
             // tomorrow's first feeding earlier than today's: fed again from there
-            gaps.mapIndexed { k, g -> if (k == gaps.size - 1 && tomorrow < feeds.first()) max(0.0, g - (feeds.first() - tomorrow)) else g }.forEachIndexed { k, g -> if (g >= 0.5) part((if (k == gaps.size - 1) ends[k] - gaps.last() else ends[k] - g), g, if (g > limit) Red else Red.copy(alpha = 0.55f)) }
+            val gs = gaps.mapIndexed { k, g -> if (k == gaps.size - 1 && tomorrow < feeds.first()) max(0.0, g - (feeds.first() - tomorrow)) else g }
+            gs.forEachIndexed { k, g -> if (g >= 0.5) part((if (k == gaps.size - 1) ends[k] - gaps.last() else ends[k] - g), g, if (g > limit) Attn else Idle) }
             // due and not loaded yet, its pans seen empty
-            if (nowH != null && check?.tookH != null && fed == 1 && feeds.size > 1 && nowH > feeds[1]) part(feeds[1], nowH - feeds[1], Red)
-            for (q in 0 until 24) if (q in d.hotHours) part(q.toDouble(), 1.0, Amber, bot + 3f * px, 4f * px)
-                else if (q in d.sweetHours && !inZone(q.toDouble())) part(q.toDouble(), 1.0, Sweet, bot + 3f * px, 4f * px)
+            if (nowH != null && check?.tookH != null && fed == 1 && feeds.size > 1 && nowH > feeds[1]) part(feeds[1], nowH - feeds[1], Attn)
+            // v128: the house under the bar, its own row: green at target, amber hot (the heat strip's colours)
+            for (q in 0 until 24) if (q in d.hotHours) part(q.toDouble(), 1.0, Attn, bot + 4f * px, 6f * px)
+                else if (q in d.sweetHours && !inZone(q.toDouble())) part(q.toDouble(), 1.0, Ok.copy(alpha = 0.7f), bot + 4f * px, 6f * px)
+                else part(q.toDouble(), 1.0, Color.White.copy(alpha = 0.12f), bot + 4f * px, 6f * px)
             // v111: the no-feed hours: a hatched window over the bar, taller than it
             d.noFeed?.let { z ->
                 val y0 = top - 7f * px; val y1 = bot + 7f * px
                 fun window(a: Double, b: Double) { val xa = pad + (a / 24).toFloat() * w; val xb = pad + (b / 24).toFloat() * w
-                    drawRect(NoFeed.copy(alpha = 0.22f), Offset(xa, y0), Size(xb - xa, y1 - y0))
-                    clipRect(xa, y0, xb, y1) { var q = xa - (y1 - y0); while (q < xb) { drawLine(NoFeed.copy(alpha = 0.75f), Offset(q, y1), Offset(q + (y1 - y0), y0), 1.2f * px); q += 7f * px } }
-                    drawRect(NoFeed, Offset(xa, y0), Size(xb - xa, y1 - y0), style = Stroke(1.5f * px)) }
+                    clipRect(xa, y0, xb, y1) { var q = xa - (y1 - y0); while (q < xb) { drawLine(Attn.copy(alpha = 0.35f), Offset(q, y1), Offset(q + (y1 - y0), y0), 1f * px); q += 8f * px } }
+                    drawRect(Attn.copy(alpha = 0.9f), Offset(xa, y0), Size(xb - xa, y1 - y0), style = Stroke(1.2f * px, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f * px, 3f * px)))) }
                 val a = s(z.from); val b = a + (z.to - z.from)
                 window(a, min(24.0, b)); if (b > 24) window(0.0, b - 24)
             }
@@ -549,7 +616,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 p.color = Color.White.toArgb(); c.drawText("now", x(n), bot + 36f * px, p) }
             var lastX = -1e9f; var up = false
             feeds.forEachIndexed { k, f ->
-                val xx = x(f); val done = k < fed; val col = if (done) seen else if (inZone(f)) Red else pr
+                val xx = x(f); val done = k < fed; val col = if (done) Ok else if (inZone(f)) Attn else Calm
                 up = xx - lastX < 46f * px && !up; lastX = xx
                 val cy = top - 12f * px
                 drawLine(col, Offset(xx, cy), Offset(xx, bot), 2f * px)
@@ -558,11 +625,21 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 c.drawText(hhmm(f), xx.coerceIn(pad + 8f * px, pad + w - 8f * px), cy - (if (up) 29f else 15f) * px, p)
             }
         }
-        d.noFeed?.let { z -> Row(Modifier.padding(bottom = 4.dp).testTag("no_feed"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.width(18.dp).height(12.dp).background(NoFeed.copy(alpha = 0.4f)).border(1.dp, NoFeed))
-            Text("No feed " + hhmm(z.from) + "–" + hhmm(z.to), style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = NoFeed, maxLines = 1, softWrap = false)
-        } }
-        KeyLine(*listOfNotNull(if (fed > 0) seen to "in pans" else null, pr.copy(alpha = 0.5f) to "expected", if (gaps.any { it >= 0.5 }) Red to "empty" else null,
-            if (d.sweetHours.isNotEmpty()) Sweet to "at target" else null, if (d.hotHours.isNotEmpty()) Amber to "hot" else null).toTypedArray())
+        // v128: every stretch of the day with its time range and how long: feed in the pans, empty, no feed
+        val ends = feeds + (feeds.first() + 24)
+        val tomorrow = remember(d, feeds) { d.tomorrowFirst(o.feedings, feeds, gaps.last()).first }
+        val gs = gaps.mapIndexed { k, g -> if (k == gaps.size - 1 && tomorrow < feeds.first()) max(0.0, g - (feeds.first() - tomorrow)) else g }
+        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp).testTag("feed_stretches"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            feeds.forEachIndexed { k, f ->
+                val g = if (k + 1 < gs.size - 1) gs[k + 1] else gs.last()
+                val until = ends[k + 1] - (if (g >= 0.5) g else 0.0)
+                StretchRow(if (k < fed) Ok else Calm, "Feeding ${k + 1}", f, until, "feed_stretch_$k")
+                if (g >= 0.5) StretchRow(if (g > limit) Attn else Idle, "Empty", until, until + g, "empty_stretch_$k", strong = g > limit)
+            }
+            d.noFeed?.let { z -> StretchRow(Attn, "No feed", z.from, z.to, "no_feed", dashed = true) }
+        }
+        KeyLine(*listOfNotNull(if (d.sweetHours.isNotEmpty()) Ok to "house at target" else null, if (d.hotHours.isNotEmpty()) Attn to "house hot" else null).toTypedArray())
+        androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+        HeatStrip(d, ax)
     }
 }

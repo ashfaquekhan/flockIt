@@ -562,6 +562,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v121: the answer first (when, how much), then 1 the bags, 2 how many feedings, 3 the split (v124: before the times), 4 the times
         NextFeeding(d, o, nowH)
         CardRule()
+        // v128: the card in groups — how much, how, when, where, the numbers — each said once
+        GroupTitle("How much")
         // v96: the day's bags: the number, then the slider with min, ideal, com, predicted and max on it; what the farm sets is
         // kept for this day, and the feedings, the lines, the pans and the times right under it follow the finger
         val picked = d.bagsPicked != null
@@ -575,6 +577,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         CardRule()
+        GroupTitle("How")
         // v83: the farm picks — auto or by hand, 2, 3 or 4 times, spread or even pans — and the plan follows it (★ the plan's own)
         val rec = d.feedOptions[d.recommendedOption]
         if (d.feedOptions.any { it.manual }) {
@@ -594,6 +597,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v124: 3 each feeding's bags (the split) right under how many, then 4 when (the feedings and their times), then the ladder
         if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
         CardRule()
+        GroupTitle("When")
         // v123: a feeding to come set ahead: its hour goes to the day's times, its bags to the split (the last one left: the day's bags)
         val onPlan: ((Int, Double, Double) -> Unit)? = onPlanChoice?.let { set -> { k, h, b ->
             val feeds = d.daySchedule(o.feedings).feeds; val n = feeds.size; val fed = d.poured.size.coerceAtMost(n)
@@ -620,8 +624,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v122: each hour's feed by that hour's air (sensors, else the weather), the feeding times on it
         FeedLadder(d, o, nowH)
         CardRule()
+        GroupTitle("Where")
+        // (v128: the second bags slider, "glance a pattern", is gone: the bags slider and the split show the same)
         FeedPourTable(d, o, pat)
-        PatternGlance(d, o)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -663,6 +668,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 }
             }
         }
+        CardRule()
+        GroupTitle("Numbers")
         // v102: the four that go with the floor; the rest opens on a tap
         val main = setOf("Feed per bird", "Pans", "Barricades", "Walk to feed")
         LineList(lines.filter { it.name in main })
@@ -1249,3 +1256,8 @@ fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Dou
         }
     }
 }
+
+/** v128: the name of one group of a card (How much, How, When, Where, Numbers) */
+@Composable
+fun GroupTitle(t: String) = Text(t, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1,
+    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp).testTag("group_" + t.lowercase().replace(' ', '_')))

@@ -705,6 +705,22 @@ class OutputData(
         val s = feedChoice.split?.takeIf { feedChoice.splitDay == day && it.size == n && it.all { x -> x >= 0 } && it.sum() > 1e-6 }
         return s?.let { l -> val t = l.sum(); l.map { it / t } } ?: List(n) { 1.0 / n }
     }
+    /**
+     * v128: the split the plan suggests for [n] feedings (shares of the day, like [sharesFor]): each feeding still to come gets what the
+     * birds eat until the next one (the flock's speed, else the day's need spread over 24 h), less the hours its pans may stand empty
+     * (the hot stretch as long as allowed at this age), never less than a feeding needs to reach the sensor pans ([FeedSplit.pours]);
+     * in half bags. Null: nothing to split.
+     */
+    fun suggestedShares(n: Int): List<Double>? {
+        val feeds = daySchedule(n).feeds; val m = min(poured.size, n); if (n - m < 2 || dayBags <= 0) return null
+        val sh = sharesFor(n); val left = (m until n).sumOf { bagsOf(it, n) }; if (left <= 0) return null
+        val rate = eatRate ?: eatRateAm ?: { _: Double -> needBags / 24 }
+        val raw = com.example.flock.domain.FeedSplit.pours(feeds.drop(m), feeds[0] + 24, left, rate, noFeed, maxGapH, leastFeedingBags ?: 0.0)
+        // half bags, the last takes what is left
+        val half = raw.dropLast(1).map { max(0.5, Math.round(it * 2) / 2.0) }.let { it + max(0.5, left - it.sum()) }
+        val rem = 1.0 - sh.take(m).sum()
+        return sh.take(m) + half.map { rem * it / left }
+    }
     /** the day's feedings by the flock's speed: those poured, the next when its pans run out or at the plan's hour, the rest as planned */
     private fun timesBySpeed(n: Int, own: Boolean, r: (Double) -> Double): List<Double> {
         // v118: the golden times: worked out once for the day (the flock's speed up to yesterday, the usual house, the bags) and kept;
@@ -1224,6 +1240,22 @@ class OutputData(
     /** v102: the house's target: the controller's when it is read, else the programme's */
     fun targetAt(h: Int): Double = houseDay?.getOrNull(h)?.targetC ?: e.tempIdeal
     /** v106: the house the feeding times rest on: the last 3 days at that hour, nothing of today, so the times do not move with each reading or forecast */
+    /**
+     * v128: the day's heat hour by hour for the feed bar: the house (sensors' usual hour, else worked out from the weather; [measured]),
+     * outside, the target ± the programme's band, and the temperature these birds pant at (by weight and that hour's humidity; from day 21).
+     */
+    /** the pant line is drawn from day 14, when the house target has come down under it (the feedings dodge the heat from day 21) */
+    val HOT_LINE_DAY = 14
+    data class HeatHour(val hour: Int, val houseC: Double?, val measured: Boolean, val outC: Double?, val lo: Double, val hi: Double, val hotC: Double?)
+    val heatHours: List<HeatHour> by lazy {
+        val band = max(0.5, (e.tempMax - e.tempMin) / 2)
+        (0..23).map { h -> val hd = houseDay?.getOrNull(h); val ev = env?.hours?.firstOrNull { it.hour == h }
+            val house = hd?.let { it.usualC ?: it.houseC } ?: ev?.air?.tempC
+            val rh = hd?.let { it.usualRh ?: it.rh } ?: ev?.air?.rhPct ?: 60.0
+            val t = usualTarget(h)
+            HeatHour(h, house, hd?.measured == true, hd?.outC ?: ev?.outC, t - band, t + band,
+                if (day >= HOT_LINE_DAY) com.example.flock.domain.HouseDay.hotC(bw, rh) else null) }
+    }
     private fun usualFelt(h: Int): Double? = houseDay?.getOrNull(h)?.let { com.example.flock.domain.FeedDecision.feltC(it.usualC ?: it.houseC, it.usualRh ?: it.rh) }
     private fun usualTarget(h: Int): Double = houseDay?.getOrNull(h)?.usualTargetC ?: targetAt(h)
     /** the house at an hour as the birds feel it (measured or expected; null: no readings) */

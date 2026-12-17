@@ -198,6 +198,10 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v128 | The split was never suggested: only Even | v118 made the split the farm's (even at start) and dropped the plan's | ★ chip + mark from `suggestedShares`; one tap sets it. V128Test.theSplitIsSuggested |
+| v128 | Feed bar: empty, expected and at-target hours hard to read | Thin strips, pale colours, no numbers | Calm palette (blue/green/grey, amber only for attention); every stretch listed with HH:mm–HH:mm and its duration |
+| v128 | Feed card repeated the bags (a second slider) and had no grouping | Grown over versions | Groups How much / How / When / Where / Numbers; glance slider removed from the card |
+| v128 | The feed bar showed hot hours as a strip but not how hot, nor that "hot" depends on the birds' size | Only the hour set was drawn | Heat strip: house, outside, target band, pant line by weight and humidity. V128Test |
 | v127 | No check that feed stays in the pans long enough for every bird to get a turn | Pans were sized by birds per pan only | `PanSpace.firstTurnMin` / `feedHoursNeeded` (Li 2021, Alves 2024), warnings per feeding and per day. V127Test |
 | v127 | One 6 h heat window from day 21 for all ages | v110 had one figure | 5 h (21–27), 6 h (28–34), 8 h (35+); day cap 8 h (12 h with an 8 h window). V127Test.heatWindowByAge |
 | v126 | The feed table gave an empty time only for the feeding loaded now, not for the ones to come | Only `pansOutH` (feed poured so far) was drawn | `OutputData.emptyProjected` runs every feeding (entered, then planned) at the flock's speed. V126Test.everyFeedingHasAnEmptyTime / upcomingRowsShowTheirEmpty |

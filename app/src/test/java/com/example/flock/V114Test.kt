@@ -140,8 +140,9 @@ class V114Test {
         rule.onRoot().captureRoboImage("src/test/screenshots/v114_loaded.png")
         rule.onNodeWithText("Bags loaded", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("planned 18.0 · 1,260 kg", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("glance_bags", useUnmergedTree = true).assertTextContains("21.0")
-        rule.onNodeWithTag("glance_loaded", useUnmergedTree = true).assertExists()
+        // v128: the second slider (glance) is gone from the card; the groups name its parts
+        rule.onNodeWithTag("glance_bags", useUnmergedTree = true).assertDoesNotExist()
+        listOf("how_much", "how", "when", "where", "numbers").forEach { rule.onNodeWithTag("group_$it", useUnmergedTree = true).assertExists() }
         rule.onNodeWithText("yours", useUnmergedTree = true).assertDoesNotExist()
         // a tap on the line, or a swipe that starts away from the knob, sets nothing
         val s = rule.onNodeWithTag("bags_slider", useUnmergedTree = true)
