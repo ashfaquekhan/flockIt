@@ -31,7 +31,10 @@ object FeedNeed {
     data class Day(val day: Int, val weighedG: Double?, val weighed: Int, val eaters: Double, val pouredKg: Double,
                    val check: FeedDecision.Check? = null, val feedings: Int = 2,
                    /** birds were lifted: the average of those left (g) */
-                   val leftG: Double? = null)
+                   val leftG: Double? = null,
+                   /** v130: every stretch the pans stood empty after the day's feedings, to the next loading (h), from the times entered on
+                    *  the Feed card; null: not all seen (then only the first feeding's check counts) */
+                   val gaps: List<Double>? = null)
 
     /** the flock's weight on a morning (g): before that day's weighing, with it, and its error as a share */
     data class Weight(val beforeG: Double, val g: Double, val sd: Double)
@@ -78,6 +81,13 @@ object FeedNeed {
 
     /** what a day says the birds wanted (kg), [curve] = the curves' feed for them */
     private fun wanted(d: Day, curve: Double): Double {
+        // v130: every feeding's empty stretch, the night's too (day 17: 16:45 lasted to 01:50, the next loaded 02:40)
+        d.gaps?.takeIf { it.isNotEmpty() }?.let { g ->
+            if (d.check?.stillFull == true) return min(d.pouredKg, curve)
+            if (g.max() <= FeedDecision.lowerGapH(d.day)) return d.pouredKg
+            val idle = g.sumOf { (it - FeedDecision.idleFromH(d.day)).coerceAtLeast(0.0) }.coerceIn(0.0, 12.0)
+            return max(d.pouredKg * 24 / (24 - idle), curve)
+        }
         val c = d.check ?: return d.pouredKg
         return when (FeedDecision.kindOf(c, d.feedings, d.day)) {
             FeedDecision.Kind.LOWER -> {

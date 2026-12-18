@@ -259,6 +259,8 @@ fun MainFlockScreen(
                     lockStatus = lockStatus,
                     draftKey = EntryDrafts.key(spreadsheetId, activeFlock?.flockId ?: "", selectedDay),
                     previousCounts = previousCounts,
+                    loadedYesterday = dailyRows.firstOrNull { it.dayNumber == selectedDay - 1 }?.let { com.example.flock.data.parseFeedings(it.feedings) }
+                        ?.takeIf { it.isNotEmpty() }?.let { f -> f.size to f.sumOf { it.second } },
                     recentNotes = recentNotes,
                     onSave = { inputs -> viewModel.saveDayEntry(inputs) },
                     onClearDay = { viewModel.clearDay() },

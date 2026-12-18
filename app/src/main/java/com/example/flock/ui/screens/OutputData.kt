@@ -611,7 +611,18 @@ class OutputData(
     private val feedDays: List<com.example.flock.domain.FeedNeed.Day> by lazy {
         com.example.flock.data.FlockCalc.feedDays(sortedRows.filter { it.dayNumber <= day }, massByDay, kgMap, bagKg, farmZone, breed,
             { if (feedChoice.times != null && it >= day - 1) feedChoice.times else if (it <= 7) 4 else 2 }, { checkOf(it) },
-            { r -> com.example.flock.data.parseFeedings(r.feedings).takeIf { r.dayNumber < day && it.size >= checkFeedings }?.sumOf { it.second * bagKg } ?: 0.0 })
+            { r -> com.example.flock.data.parseFeedings(r.feedings).takeIf { r.dayNumber < day && it.size >= checkFeedings }?.sumOf { it.second * bagKg } ?: 0.0 },
+            { r -> if (r.dayNumber < day) gapsOf(r) else null })
+    }
+    /**
+     * v130: the hours the pans of [r]'s feedings stood empty, each to the next loading (the last one's to the next day's first), from the
+     * Feed card's times; null: a feeding's Empty or the next loading not entered. The Entry page's bags (a day's total) have no hours.
+     */
+    fun gapsOf(r: DailyDataEntity): List<Double>? {
+        val p = pouredOf(r); if (p.isEmpty()) return null
+        val seen = seenEmptyOf(r); val next = byDay[r.dayNumber + 1]?.let { pouredOf(it).firstOrNull()?.first }?.plus(24) ?: return null
+        return p.indices.map { k -> val s = seen.getOrNull(k) ?: return null
+            val to = if (k + 1 < p.size) p[k + 1].first else next; max(0.0, to - s) }
     }
     val needBags: Double by lazy { feedPlan.needKg / bagKg }
     /** v112: the share of a pour that fills pans, the rest eaten while the line runs or waiting in the hopper ([com.example.flock.domain.LineReach]) */

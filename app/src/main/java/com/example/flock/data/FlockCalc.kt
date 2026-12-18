@@ -175,13 +175,19 @@ object FlockCalc {
                  feedings: (Int) -> Int = { if (it <= 7) 4 else 2 },
                  check: (DailyDataEntity) -> com.example.flock.domain.FeedDecision.Check? = { com.example.flock.domain.FeedDecision.Check.of(it.feedLoadedAt, it.pansEmptyAt) },
                  /** the feed of a day whose next entry is not in yet (kg; 0: not known) */
-                 notEntered: (DailyDataEntity) -> Double = { 0.0 }): List<com.example.flock.domain.FeedNeed.Day> {
+                 notEntered: (DailyDataEntity) -> Double = { 0.0 },
+                 /** v130: the day's empty stretches from its loadings and Empties (h); null: not all seen */
+                 gaps: (DailyDataEntity) -> List<Double>? = { null }): List<com.example.flock.domain.FeedNeed.Day> {
         val by = rows.associateBy { it.dayNumber }
         return rows.map { r ->
-            val poured = by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 } ?: notEntered(r)
+            // v130: the feed of a day for the feed model: its loadings on the Feed card when all are in (they carry the hours), else the
+            // bags entered the next morning (a day's total, no hours). A loading total far off the entry (over 15 %) is not taken.
+            val entered = by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 }
+            val loaded = notEntered(r).takeIf { it > 0 }
+            val poured = loaded?.takeIf { l -> entered == null || kotlin.math.abs(l - entered) <= 0.15 * entered } ?: entered ?: 0.0
             com.example.flock.domain.FeedNeed.Day(r.dayNumber, weightAtFeed(r, zone, breed),
                 r.filledSamples().sumOf { it.second } + PhysiologicalEngine.parseWeights(r.indivWeights).size, eaters(r, zone), poured, check(r), feedings(r.dayNumber),
-                masses[r.dayNumber]?.takeIf { it.liftedToday > 0 }?.let { it.avgAfterKg * 1000 })
+                masses[r.dayNumber]?.takeIf { it.liftedToday > 0 }?.let { it.avgAfterKg * 1000 }, gaps(r))
         }
     }
 

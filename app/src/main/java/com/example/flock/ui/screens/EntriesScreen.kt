@@ -129,6 +129,8 @@ fun EntriesScreen(
     isToday: Boolean = true,
     /** the feed variety entered last on an earlier day: a new day's feed row starts with it */
     lastFeedType: String? = null,
+    /** v130: yesterday's loadings on the Feed card: how many and their bags (null: none) — the same day as the bags typed here */
+    loadedYesterday: Pair<Int, Double>? = null,
     /**
      * The lifting, saved on its own (v57): birds, kg and when the trucks were loaded (epoch ms, null = now); [done] runs
      * once it is saved. The day's other entries keep their own time (the morning weighing stays the morning's).
@@ -644,6 +646,17 @@ fun EntriesScreen(
                         ) {
                             Icon(Icons.Default.Close, contentDescription = "Remove feed row", modifier = Modifier.size(18.dp))
                         }
+                    }
+                }
+                // v130: what the Feed card logged for the same day, one tap to take it (the loadings carry the hours, this the day's total)
+                loadedYesterday?.let { (n, b) ->
+                    val typed = feedUse.sumOf { it.bags.replace(',', '.').toDoubleOrNull() ?: 0.0 }
+                    val off = typed > 0 && kotlin.math.abs(typed - b) > 0.25
+                    Row(Modifier.fillMaxWidth().testTag("feed_loaded_yesterday"), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Loaded on the Feed card · $n× · " + com.example.flock.ui.Fmt.n(b, 1) + " bags", style = MaterialTheme.typography.labelLarge,
+                            color = if (off) Color(0xFFF2A93B) else Color.White.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+                        if (feedEnabled && feedUse.size == 1 && (typed == 0.0 || off)) OutlinedButton(onClick = { feedUse[0].bags = com.example.flock.ui.Fmt.n(b, 1) },
+                            shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("feed_use_loaded")) { Text("Use") }
                     }
                 }
                 OutlinedTextField(

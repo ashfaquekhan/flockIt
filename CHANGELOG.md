@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v130 — 2026-12-18 · The Feed card's loadings and the Entry page's bags keep to their own jobs · no DB change
+- **Loadings lead the feed model (asked 18 Dec):** a day's feed for the feed need is its loadings on the Feed card when all are in
+  (they carry the hours), else the bags typed on the Entry page the next morning (a day's total, no hours). A total more than 15 % off
+  the entry is not taken. Saving yesterday's bags after the morning's loading no longer moves today's bags, split or times
+  (sheet days 13–17: loadings 21 · 23 · 24 · 25.5 · 26, entries 21 · 23 · 24 · 25 · 26).
+- **Every empty stretch counts:** the appetite learned from a day looks at the pans empty after every feeding to the next loading,
+  the night's included (day 17: 14:00–16:45 and 01:50–02:40), not only the first feeding's (`OutputData.gapsOf`, `FeedNeed.Day.gaps`).
+- **Entry page:** under yesterday's feed, "Loaded on the Feed card · 2× · 26.0 bags" (amber when the bags typed differ), Use puts it in.
+
 ## v129 — 2026-12-18 · The day starts at the ★ split (night first), the ★ day over yours, the hours the bags last, side holes and pads · DB 32 (farm.padThickIn, no clearing) · sheet: _Farm key padThickIn
 - **Night first (research 17 Dec 2026, reports/Broiler air inlets pads and feed split.md):** when the bags are fewer than the hours eat,
   every stretch but the hot one gets what the birds eat until the next pour, the evening (night) first; the stretch with the heat takes

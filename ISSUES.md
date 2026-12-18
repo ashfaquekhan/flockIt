@@ -201,6 +201,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v130 | Saving yesterday's bags on the Entry page moved today's feed plan after feeding 1 was loaded | The feed model took the Entry total over the Feed card's loadings | Loadings lead when all are in and within 15 % |
+| v130 | The appetite learned from a day saw only the first feeding's empty time | `FeedNeed.wanted` used the first check alone | Every feeding's empty stretch to the next loading |
 | v129 | A feeding loaded in the night (02:33) could not be saved | `setFeedCheck` / `setFeedings` needed the day's row, made only by the day's entry | `dayRowOrNew` makes it |
 | v129 | Warnings blocked Save | The entry's note disabled the button | Popup with Save anyway |
 | v129 | A short day (fewer bags than the hours eat) left the cool night empty | `FeedSplit.pours` scaled every stretch down alike; the slider started even | Night first: every stretch but the hot one gets its full hours, the hot one the rest; the day starts at ★. V129Test.theNightFirst, day17StartsAtTheStar |
