@@ -48,6 +48,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** v132: entry events whose change of an earlier value marks the day as edited again */
+private val EDIT_KINDS = setOf("deaths", "culls", "feed_used", "weighing", "feed_received")
+
 enum class FlockNavTab(val label: String, val icon: ImageVector) {
     ENTRY("ENTRY", Icons.Default.EditNote),
     OUTPUT("OUTPUT", Icons.Default.Dashboard),
@@ -67,13 +70,15 @@ fun MainFlockScreen(
     onNavFlocks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var currentTab by remember { mutableStateOf(FlockNavTab.ENTRY) }
+    var currentTab by remember { mutableStateOf(FlockNavTab.OUTPUT) }
     // a closed batch (v59): its pictures and reports only — nothing can be entered, so no Entry and no Tasks page
     // … and so does a farm shared to look only (a viewer): the sheet would refuse the entries anyway
     val viewer = viewModel.farms.collectAsState().value.firstOrNull { it.spreadsheetId == viewModel.selectedSpreadsheetId.collectAsState().value }?.role.equals("Viewer", ignoreCase = true)
     val closedBatch = viewModel.activeFlock.collectAsState().value?.status == "closed" || viewer
-    val tabsShown = if (closedBatch) listOf(FlockNavTab.OUTPUT, FlockNavTab.STOCK) else FlockNavTab.values().toList()
-    if (currentTab !in tabsShown) currentTab = FlockNavTab.OUTPUT
+    // next-ui: no Entry tab — the Entry button floats over the page and opens the form
+    val tabsShown = if (closedBatch) listOf(FlockNavTab.OUTPUT, FlockNavTab.STOCK) else listOf(FlockNavTab.OUTPUT, FlockNavTab.STOCK, FlockNavTab.TASKS)
+    if (currentTab !in tabsShown && !(currentTab == FlockNavTab.ENTRY && !closedBatch)) currentTab = FlockNavTab.OUTPUT
+    androidx.activity.compose.BackHandler(enabled = currentTab == FlockNavTab.ENTRY) { currentTab = FlockNavTab.OUTPUT }
     // whether the weather acts on the house and birds (one view for everything since v47)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var weatherOn by remember { mutableStateOf(com.example.flock.network.ViewPrefs.weatherOn(ctx)) }
@@ -193,10 +198,29 @@ fun MainFlockScreen(
                 onFlockClick = onNavFlocks,
                 onWeatherClick = { viewModel.openWeatherForecast() },
                 lastDay = lastDay,
-                sensor = latestSensor
+                sensor = latestSensor,
+                showDaySlider = false
             )
         },
+        floatingActionButton = {
+            if (currentTab == FlockNavTab.OUTPUT && !closedBatch) {
+                val done = currentDayEntry?.savedGroups() ?: emptySet()
+                // v132: changed again after it was first saved: an entry event of the day that replaced a value
+                val edited = flockEvents.any { e -> e.day == selectedDay && e.kind in EDIT_KINDS &&
+                    try { val o = org.json.JSONObject(e.oldValues); o.keys().asSequence().any { o.optString(it).isNotBlank() } } catch (x: Exception) { false } }
+                val state = when {
+                    !("M" in done && "F" in done) -> com.example.flock.ui.components.EntryState.PENDING
+                    edited -> com.example.flock.ui.components.EntryState.EDITED
+                    else -> com.example.flock.ui.components.EntryState.DONE
+                }
+                com.example.flock.ui.components.EntryFab(state) { currentTab = FlockNavTab.ENTRY }
+            }
+        },
         bottomBar = {
+            androidx.compose.foundation.layout.Column {
+            // v132: the days as numbered dots, along the bottom
+            if (currentTab != FlockNavTab.ENTRY) com.example.flock.ui.components.DayDots(lastDay, selectedDay, todayDay,
+                dailyRows.filter { it.savedGroups().isNotEmpty() }.map { it.dayNumber }.toSet(), { viewModel.selectDay(it) })
             NavigationBar(
                 containerColor = androidx.compose.ui.graphics.Color.Black,
                 tonalElevation = 0.dp,
@@ -234,6 +258,7 @@ fun MainFlockScreen(
                     )
                 }
             }
+            }
         }
     ) { innerPadding ->
         val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
@@ -250,7 +275,9 @@ fun MainFlockScreen(
                 .background(MaterialTheme.colorScheme.background)
         ) {
             when (currentTab) {
-                FlockNavTab.ENTRY -> EntriesScreen(
+                FlockNavTab.ENTRY -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    com.example.flock.ui.components.EntryTopRow { currentTab = FlockNavTab.OUTPUT }
+                    EntriesScreen(
                     entry = currentDayEntry,
                     dayNumber = selectedDay,
                     dayDate = dayDateStr,
@@ -272,6 +299,7 @@ fun MainFlockScreen(
                     lastFeedType = dailyRows.filter { it.dayNumber < selectedDay && it.feedBagsUsed > 0 }.maxByOrNull { it.dayNumber }
                         ?.let { r -> com.example.flock.data.FlockCalc.usedSplit(r).maxByOrNull { it.value }?.key }
                 )
+                }
                 FlockNavTab.OUTPUT -> OutputScreen(
                     flock = activeFlock,
                     farm = farm,

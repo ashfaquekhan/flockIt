@@ -351,7 +351,7 @@ fun OutputScreen(
 
     // the page's sections in the farm's order (v53): the birds (the window and their numbers), feed and floor, air and
     // ventilation, lifting, water, then the graphs and the records
-    val tabs = listOf("birds" to "Birds", "feed" to "Feed", "air" to "Air", "water" to "Water", "lift" to "Lifting", "graphs" to "Graphs")
+    val tabs = listOf("birds" to "Birds & weather", "feed" to "Feed plan", "water" to "Water", "lift" to "Lifting", "graphs" to "Graphs")
     val dens = androidx.compose.ui.platform.LocalDensity.current
     var tabsPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val tabsDp = with(dens) { tabsPx.toDp() }
@@ -360,23 +360,52 @@ fun OutputScreen(
     val feedPick = dv.pickedOption
     val pat = dv.patternFor(feedPick)
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalScrollAnchors provides anchors) {
+    // v132: one Basic / Advanced for the whole page (kept on this phone)
+    val adv = com.example.flock.ui.components.rememberAdvanced()
+    androidx.compose.runtime.CompositionLocalProvider(LocalScrollAnchors provides anchors, com.example.flock.ui.components.LocalAdvanced provides adv.value) {
     Box(modifier.fillMaxSize().onGloballyPositioned { anchors.viewportTop = it.positionInRoot().y }) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 12.dp, end = 16.dp, top = tabsDp + 6.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 30.dp, end = 12.dp, top = tabsDp + 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. the birds: the house and the birds in it at the time on the rail, then their seven numbers and the radar
+        // next-ui: birds and weather — the birds' window (locked) with the house slider under it, the birds' numbers, then the house's
+        // sensors, the controller and the air (ventilation in here too)
         Anchored("birds") {
-            Coop3D(coop.copy(feedTimes = dv.modelFeedTimes(dv.feedOptions[feedPick.coerceIn(0, dv.feedOptions.size - 1)].feedings)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { com.example.flock.ui.components.SectionHead("Birds & weather") }
+                com.example.flock.ui.components.ModeSwitch(adv)
+            }
+            val atR = remember(batchSensors, viewMs) { readingAt(batchSensors, viewMs / 1000) }
+            val pins = remember(atR, farm.sensorSetup, farm.usableLengthFt) {
+                if (atR == null) emptyList() else {
+                    val v = com.example.flock.domain.Probes.values(atR.temps)
+                    com.example.flock.domain.Sensors.probes(farm.sensorSetup, farm.usableLengthFt, v.keys).filter { it.on && v[it.k] != null }
+                        .map { p -> SliderPin("T${p.k} " + Fmt.n(v.getValue(p.k), 1), p.lengthFt, heatColor(v.getValue(p.k), entry.tempMin, entry.tempMax)) } +
+                    listOfNotNull(com.example.flock.domain.Sensors.humidity(farm.sensorSetup, farm.usableLengthFt, atR.humidity != null)?.let { h ->
+                        atR.humidity?.let { rh -> SliderPin("H1 " + Fmt.n(rh, 0) + " %", h.lengthFt, humidColor(rh, entry.rhMin, entry.rhMax)) } })
+                }
+            }
+            val extras = listOf(
+                SliderLayer("Air temp", along = { x -> heatColor(houseMap.airC(x), entry.tempMin, entry.tempMax) }),
+                SliderLayer("Walk to feed", below = { WalkFeedDrawing(dv, pat) }),
+                SliderLayer("Walk to water", below = { WalkWaterDrawing(dv) }))
+            val slider = remember(dv, pat, hour, houseMap) { isoFarmOf(dv, pat, dv.penStartFt, dv.barricadeFtNow, false, hour, houseMap) }
+            Coop3D(coop.copy(feedTimes = dv.modelFeedTimes(dv.feedOptions[feedPick.coerceIn(0, dv.feedOptions.size - 1)].feedings)), extras = extras, pins = pins, slider = slider)
             StaleVeil(sheetStale) { BirdsSection(dv, view, entryHHmm, live, { pinned = null }, hour, tv.pre, tv.pre?.let { d.beforeEntry }) }
             // v68: only what needs doing (the important alerts), in short words
             AlertList(dv.allAlerts.filter { it.level >= 2 })
             // v86: the checks due by the birds' age today
             ChecksCard(dv.checksByAge, dv.flock?.flockId ?: "none", dv.day)
+            // the house's sensors (numbers; their drawing is the slider above), the controller, then the air and ventilation
+            HouseHeatMap(d, sensors, viewMs / 1000, drawing = false)
+            if (sensors.isNotEmpty() || latestSensor != null) StaleVeil(sensorStale) { ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange) }
+            if (adv.value || sensors.isEmpty()) AirSection(dv, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
         }
-        // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
-        Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
+        // feed: the bags, the feedings, the split and the pans (the barricades are set in the entry form)
+        Anchored("feed") {
+            com.example.flock.ui.components.SectionHead("Feed plan")
+            run {
+            StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, null, view, hour, advanced = adv.value,
             onBags = { b -> setFeedChoice(feedChoice.copy(bags = b, bagsDay = if (b == null) -1 else dv.day)) },
             onTimes = { t -> setFeedChoice(feedChoice.copy(at = t, atDay = if (t == null) -1 else dv.day)) }, onFeedCheck = onFeedCheck, onLaterFeeding = onLaterFeeding,
             nowH = if (isToday) nowZ.hour + nowZ.minute / 60.0 else null, onFeedEmpty = onFeedEmpty,
@@ -384,23 +413,13 @@ fun OutputScreen(
             onPlanChoice = { t, s, b -> setFeedChoice(feedChoice.copy(
                 at = t ?: feedChoice.at, atDay = if (t != null) dv.day else feedChoice.atDay,
                 split = s ?: feedChoice.split, splitDay = if (s != null) dv.day else feedChoice.splitDay,
-                bags = b ?: feedChoice.bags, bagsDay = if (b != null) dv.day else feedChoice.bagsDay)) }) } }
-        // 4. air and ventilation: the house in four views, no sensors yet
-        Anchored("air") {
-            // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house
-            if (sensors.isNotEmpty() || latestSensor != null) StaleVeil(sensorStale) { ControllerSection(d, sensors, latestSensor, viewMs, zone, onFarmChange) }
-            // v86: the house's temperature probes, placed and coloured between
-            HouseHeatMap(d, sensors, viewMs / 1000)
-            AirSection(dv, hour, needsNow, weatherOn, onWeatherOn, houseMap, ctl, batchSensors)
-        }
-        // 5. water, 6. the graphs, the trends and the book
-        Anchored("water") { WaterSection(dv, needsNow, onFarmChange, view) }
-        // v79: lifting after water (birds, feed, air, water, lifting)
-        Anchored("lift") { StaleVeil(sheetStale) { LiftSection(dv, view, crowdCap) } }
+                bags = b ?: feedChoice.bags, bagsDay = if (b != null) dv.day else feedChoice.bagsDay)) }) } } }
+        Anchored("water") { com.example.flock.ui.components.SectionHead("Water"); WaterSection(dv, needsNow, onFarmChange, view) }
+        Anchored("lift") { com.example.flock.ui.components.SectionHead("Lifting"); StaleVeil(sheetStale) { LiftSection(dv, view, crowdCap) } }
         Anchored("graphs") {
+            com.example.flock.ui.components.SectionHead("Graphs & analysis")
             GraphsCard(d)
-            AccuracyCard(d)
-            TrendsSection(d)
+            if (adv.value) { AccuracyCard(d); TrendsSection(d) }
             FlockBookCard(d, dayClimate)
         }
         if (onCloseBatch != null && flock?.status != "closed") {
@@ -419,10 +438,10 @@ fun OutputScreen(
         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).testTag("output_catching"))
     // the time of the day: a rail down the right edge, opened by touching it
     TimeRail(minutesNow, if (isToday) nowZ.hour * 60 + nowZ.minute else null, entryMin, light, { pinned = it }, { pinned = null },
-        side = if (isToday) 0 else if (dv.isFuture) 1 else -1, modifier =
-        Modifier.align(Alignment.CenterEnd).padding(top = tabsDp, bottom = 64.dp))
+        side = if (isToday) 0 else if (dv.isFuture) 1 else -1,
+        left = true, modifier = Modifier.align(Alignment.CenterStart).padding(top = tabsDp, bottom = 64.dp))
     // back to the present in one tap, wherever the page is scrolled to
-    if (isToday && pinned != null) NowButton({ pinned = null }, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
+    if (isToday && pinned != null) NowButton({ pinned = null }, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp))
     }
     }
     if (confirmClose) {
@@ -503,7 +522,7 @@ private fun FeedEntryRow(d: OutputData, feeder: FeederState, zone: java.time.Zon
         } ?: System.currentTimeMillis()
         onFeed(bags, at); text = ""; picked = null
     }
-    Column(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp)).padding(10.dp).testTag("feed_log"),
+    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(10.dp).testTag("feed_log"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Log a feeding", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal))
         com.example.flock.ui.components.TimePickerField(label = if (picked == null) "at, now" else "at", valueHHmm = picked ?: nowHHmm,

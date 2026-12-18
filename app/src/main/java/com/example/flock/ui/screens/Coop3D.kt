@@ -690,7 +690,10 @@ private fun stateWord(s: String) = when (s) {
  * whole house at its real shape: drag or tap it to move the window.
  */
 @Composable
-fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
+fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier,
+           /** next-ui: more views on the slider under the window (the air along the house, the walks) */ extras: List<SliderLayer> = emptyList(),
+           /** next-ui: the sensors on the slider, at the time shown */ pins: List<SliderPin> = emptyList(),
+           /** next-ui: the whole house as the feed plan draws it — the slider under the window (null: the flat map) */ slider: IsoFarm? = null) {
     val sim = remember { CoopSim() }
     val L = inp.layout
     // the window: 10 ft along the house; the full or a quarter of the width across; starts a quarter into the birds' area
@@ -712,7 +715,7 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
     sim.setup(inp)
     // the frame loop starts once: read the latest input (new feedings, lights) through this, not the first one
     val cur = androidx.compose.runtime.rememberUpdatedState(inp)
-    val cam = remember { CoopCam() }
+    val cam = remember { CoopCam().apply { elev = ISO_ELEV } }
     var tick by remember { mutableLongStateOf(0L) }
     val slow by remember { derivedStateOf { tick / 400_000_000L } }
     // lights follow the programme; "Wake" turns them on in the animation until tapped again
@@ -744,41 +747,19 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
     // what the floor shows: as it is, or one of the house map's layers
     var layerIdx by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(-1) }
     val layer = com.example.flock.models.HouseMap.Layer.values().getOrNull(layerIdx)?.takeIf { inp.map != null }
+    val extra = extras.getOrNull(layerIdx - EXTRA_AT)
     Column(modifier) {
-        if (inp.map != null && !inp.compact) LayerChips(listOf(-1 to "Floor") + com.example.flock.models.HouseMap.Layer.values().map { it.ordinal to it.label },
+        if (inp.map != null && !inp.compact) LayerChips(listOf(-1 to "Floor") + com.example.flock.models.HouseMap.Layer.values().map { it.ordinal to it.label } +
+            extras.mapIndexed { k, x -> EXTRA_AT + k to x.label },
             layerIdx, { layerIdx = it }, Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val h = (maxWidth * (if (mode == 0) 0.72f else 0.9f)).coerceIn(250.dp, 460.dp)
             Canvas(
                 Modifier.fillMaxWidth().height(h).clipToBounds().testTag("coop")
                     .onGloballyPositioned { onScreen = it.boundsInWindow().height > 1f }
-                    // two fingers: tilt (up/down), zoom (pinch) and turn; one finger up/down still scrolls the page
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val ev = awaitPointerEvent()
-                                if (ev.changes.count { it.pressed } >= 2) {
-                                    val pan = ev.calculatePan()
-                                    cam.resetting = false
-                                    cam.zoom = (cam.zoom * ev.calculateZoom()).coerceIn(0.7, 4.0)
-                                    cam.elev = (cam.elev + pan.y * 0.004).coerceIn(0.22, 1.35)
-                                    cam.yaw += pan.x * 0.008
-                                    ev.changes.forEach { it.consume() }
-                                }
-                            } while (ev.changes.any { it.pressed })
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        var lastDx = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { cam.resetting = false; cam.yawVel = 0.0 },
-                            onDragEnd = { cam.yawVel = (lastDx * 0.01 * 60).toDouble().coerceIn(-6.0, 6.0) },
-                        ) { change, dx -> change.consume(); lastDx = dx; cam.yaw += dx * 0.01 }
-                    }
+                    // next-ui: the view is locked (isometric, from the corner); only taps on the birds, pans and nipples
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onDoubleTap = { cam.yawVel = 0.0; cam.resetting = true },
                             onTap = { at ->
                                 val pr = CoopProj(sim.sx, sim.sz, 0.5, size.width.toFloat(), size.height.toFloat(), cam)
                                 val sh = shapeFor(cur.value.age)
@@ -817,7 +798,8 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
             }
         }
         // window size, and the whole house with the window on it
-        if (!inp.compact) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // next-ui: no Full / Quarter choice (the window narrows by itself only when there are too many birds to draw)
+        if (false) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0, 2).forEach { m ->
                 val w = widthOf(m)
                 val n = sim.birdsFor(L, lenFt, w, x0)
@@ -832,8 +814,12 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
                         })
             }
         }
-        FarmMiniMap(L, x0, y0, lenFt, widFt, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), inp.map, layer) { nx, ny -> x0 = nx; if (!full) y0 = ny }
+        if (slider != null) FarmIso(slider.copy(map = inp.map ?: slider.map), IsoView.FEED, Modifier.padding(horizontal = 6.dp, vertical = 8.dp).testTag("house_slider"),
+            zoomable = false, layer = layer, window = x0 to lenFt, onWindow = { nx -> x0 = nx.coerceIn(0.0, max(0.0, L.lengthFt - lenFt)) }, along = extra?.along, pins = pins)
+        else FarmMiniMap(L, x0, y0, lenFt, widFt, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), inp.map, layer, extra?.along, pins) { nx, ny -> x0 = nx; if (!full) y0 = ny }
         if (layer != null) LayerKey(inp.map!!, layer)
+        extra?.key?.let { k -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 10.dp)) { k() } }
+        extra?.below?.let { b -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 10.dp)) { b() } }
         // v76: nothing under the window (the birds' shares, controller and feed times are in their own sections)
     }
 }
@@ -848,7 +834,7 @@ internal fun LayerKey(map: com.example.flock.models.HouseMap.Field, layer: com.e
         Text("${layer.label}, ${layer.unit} · ${f(lo)}–${f(hi)} on the birds' floor" +
             (if (map.i.measured) " · level measured, spread modelled" else " · projected"), style = MaterialTheme.typography.labelMedium, color = Color.White)
         if (layer == com.example.flock.models.HouseMap.Layer.HUMIDITY)
-            Text("Fog: the thicker, the more humid the air (from 50 % RH up)", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+            Text("Fog: the thicker, the more humid the air (from 50 % RH up)", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
         val low = lim.low
         ColourKey(listOfNotNull(
             low?.let { heatColor(it - 1, lim, lo) to "under ${f(it)} too cold" },
@@ -892,8 +878,7 @@ private fun LayerChips(names: List<Pair<Int, String>>, current: Int, onPick: (In
                 Text(name, style = style, color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = (if (fits) Modifier.weight(widths[i].value) else Modifier)
-                        .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-                        .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.4f), RoundedCornerShape(8.dp)).clickable { onPick(k) }
+                        .background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable { onPick(k) }
                         .padding(horizontal = if (fits) 2.dp else pad, vertical = 6.dp).testTag("coop_layer_$k"))
             }
         }
@@ -903,30 +888,37 @@ private fun LayerChips(names: List<Pair<Int, String>>, current: Int, onPick: (In
 /** The whole house at its real shape: feeder and drinker lines, the barricade, and the window (drag or tap to move it). */
 @Composable
 private fun FarmMiniMap(L: FarmLayout, x0: Double, y0: Double, lenFt: Double, widFt: Double, modifier: Modifier = Modifier,
-                        map: com.example.flock.models.HouseMap.Field? = null, layer: com.example.flock.models.HouseMap.Layer? = null, onMove: (Double, Double) -> Unit) {
+                        map: com.example.flock.models.HouseMap.Field? = null, layer: com.example.flock.models.HouseMap.Layer? = null,
+                        along: ((Double) -> Color)? = null, pins: List<SliderPin> = emptyList(), onMove: (Double, Double) -> Unit) {
     val grid = remember(map, layer) { if (map != null && layer != null) map.grid(layer) else null }
     val lim = remember(map, layer) { if (map != null && layer != null) map.limits(layer) to map.range(layer).first else null }
     val cx by androidx.compose.runtime.rememberUpdatedState(x0)
     val cy by androidx.compose.runtime.rememberUpdatedState(y0)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val wDp = maxWidth.value
-        val hDp = (wDp * L.widthFt / L.lengthFt).toFloat().coerceIn(40f, 120f)
+        // next-ui: a bigger slider (the house drawn deeper than its shape), room for the pointer and the sensors' labels under it
+        val hDp = (wDp * L.widthFt / L.lengthFt * 2.2).toFloat().coerceIn(96f, 170f)
+        val padB = 30f
         fun clampMove(nx: Double, ny: Double) = onMove(nx.coerceIn(0.0, max(0.0, L.lengthFt - lenFt)), ny.coerceIn(0.0, max(0.0, L.widthFt - widFt)))
         Canvas(
-            Modifier.fillMaxWidth().height(hDp.dp).testTag("farmMap")
+            Modifier.fillMaxWidth().height((hDp + padB).dp).testTag("farmMap")
                 .pointerInput(lenFt, widFt, L) {
                     detectDragGestures { change, drag ->
                         change.consume()
                         val ftPerPx = L.lengthFt / size.width
-                        clampMove(cx + drag.x * ftPerPx, cy + drag.y * L.widthFt / size.height)
+                        clampMove(cx + drag.x * ftPerPx, cy + drag.y * L.widthFt / (size.height - padB * density))
                     }
                 }
                 .pointerInput(lenFt, widFt, L) {
-                    detectTapGestures { at -> clampMove(at.x / size.width * L.lengthFt - lenFt / 2, at.y / size.height * L.widthFt - widFt / 2) }
+                    detectTapGestures { at -> clampMove(at.x / size.width * L.lengthFt - lenFt / 2, at.y / (size.height - padB * density) * L.widthFt - widFt / 2) }
                 }
         ) {
+            val full = size
+            val size = Size(full.width, full.height - padB * density)
             val sx = size.width / L.lengthFt.toFloat(); val sy = size.height / L.widthFt.toFloat()
             drawRect(Color.White.copy(alpha = 0.5f), Offset.Zero, size, style = Stroke(1.2f))
+            if (along != null) for (a in 0 until 60) { val x = (a + 0.5) / 60 * L.lengthFt
+                drawRect(along(x).copy(alpha = 0.75f), Offset(a * size.width / 60, 0f), Size(size.width / 60 + 0.5f, size.height)) }
             // the layer, cell by cell; else the birds' floor between the barricades, lightly
             if (grid != null && lim != null) {
                 val cw = size.width / grid.size; val ch = size.height / grid[0].size
@@ -967,6 +959,22 @@ private fun FarmMiniMap(L: FarmLayout, x0: Double, y0: Double, lenFt: Double, wi
             val ww = max(6f, (lenFt * sx).toFloat()); val wh = max(6f, (widFt * sy).toFloat())
             drawRect(Color.White.copy(alpha = 0.18f), Offset(wx, wy), Size(ww, wh))
             drawRect(Color.White, Offset(wx, wy), Size(ww, wh), style = Stroke(2f))
+            // the sensors where they hang, their reading at the time shown
+            val pp = Paint().apply { isAntiAlias = true; textSize = 10.5f * density; typeface = com.example.ui.theme.AppFonts.mono; textAlign = Paint.Align.CENTER }
+            pins.forEach { p -> val px = (p.ft * sx).toFloat().coerceIn(4f, size.width - 4f)
+                drawCircle(p.color, 5f * density, Offset(px, size.height * 0.5f)); drawCircle(Color.White, 5f * density, Offset(px, size.height * 0.5f), style = Stroke(1.5f))
+                pp.color = p.color.toArgb()
+                val lw = pp.measureText(p.label)
+                drawRect(Color.Black.copy(alpha = 0.7f), Offset(px - lw / 2 - 2f, size.height * 0.5f - 21f * density), Size(lw + 4f, 13f * density))
+                drawContext.canvas.nativeCanvas.drawText(p.label, px.coerceIn(lw / 2, size.width - lw / 2), size.height * 0.5f - 11f * density, pp) }
+            // next-ui: the pointer under the window and where it stands along the house
+            val mid = wx + ww / 2
+            val tri = androidx.compose.ui.graphics.Path().apply { moveTo(mid, size.height + 3f * density); lineTo(mid - 7f * density, size.height + 13f * density); lineTo(mid + 7f * density, size.height + 13f * density); close() }
+            drawPath(tri, Color.White)
+            val tp = Paint().apply { isAntiAlias = true; textSize = 11f * density; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.toArgb(); textAlign = Paint.Align.CENTER }
+            val txt = Fmt.n(x0, 0) + "–" + Fmt.n(x0 + lenFt, 0) + " ft"
+            val tw = tp.measureText(txt)
+            drawContext.canvas.nativeCanvas.drawText(txt, mid.coerceIn(tw / 2, size.width - tw / 2), size.height + 26f * density, tp)
         }
     }
 }
@@ -1084,7 +1092,7 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
         val sc = cbrt(sel.weightG / 42.0) * 0.1
         val anchor = P(sel.x, (sh.L + sh.ry * 2 + sh.neckY + sh.hr * 3) * sc, sel.zz)
         val mean = inp.meanG
-        val grey = Color.White.copy(alpha = 0.6f)
+        val grey = Color.White.copy(alpha = 0.8f)
         val rows = listOf(
             listOf("Bird " to Color.White, sel.trait.label to grey),
             listOf(Fmt.n(sel.weightG, 1) to ValuePresent, " g  " to grey, (if (sel.weightG >= mean) "+" else "") + Fmt.n((sel.weightG / mean - 1) * 100, 1) to ValuePresent, "%" to grey),
@@ -1130,7 +1138,7 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
         }
     }
     val paint = Paint().apply { isAntiAlias = true; textSize = (size.width / 31f).coerceIn(10.5f * density, 14f * density); typeface = com.example.ui.theme.AppFonts.mono }
-    val grey = Color.White.copy(alpha = 0.6f)
+    val grey = Color.White.copy(alpha = 0.8f)
     fun seg(parts: List<Pair<String, Color>>, x: Float, y: Float, right: Boolean) {
         val widths = parts.map { paint.measureText(it.first) }
         var cx0 = if (right) x - widths.sum() else x
@@ -1263,3 +1271,9 @@ private fun DrawScope.drawBird(b: Bird, sh: Shape, light: Float, P: (Double, Dou
     if (b.state == "sleep") drawContext.canvas.nativeCanvas.drawText("z z", hc.x + hr, hc.y - hr * 1.4f, paint)
     return Offset(hc.x, hc.y - hr * 2.2f - 4f)
 }
+
+/** next-ui: a view on the slider under the window: colours along the house, a key, and a drawing under it */
+class SliderLayer(val label: String, val along: ((Double) -> Color)? = null, val key: (@Composable () -> Unit)? = null, val below: (@Composable () -> Unit)? = null)
+/** next-ui: a sensor on the slider: its label with the reading, ft from the front, its colour */
+class SliderPin(val label: String, val ft: Double, val color: Color)
+private const val EXTRA_AT = 100

@@ -123,7 +123,11 @@ private const val VZ = 1.5              // walls drawn a little taller than they
  */
 @Composable
 fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: Boolean = view == IsoView.FEED || view == IsoView.WATER,
-            layer: com.example.flock.models.HouseMap.Layer? = null) {
+            layer: com.example.flock.models.HouseMap.Layer? = null,
+            /** next-ui: the birds' window on it (ft from the front, ft long); dragging or tapping the house moves it */
+            window: Pair<Double, Double>? = null, onWindow: ((Double) -> Unit)? = null,
+            /** next-ui: colours along the house (the air), and the sensors at the time shown */
+            along: ((Double) -> Color)? = null, pins: List<SliderPin> = emptyList()) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -144,7 +148,13 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
             panX = panX.coerceIn(-maxX, maxX); panY = panY.coerceIn(-maxY, maxY)
         }
         var gesture = Modifier.fillMaxWidth().height(hDp).clipToBounds().testTag("farm_iso_${view.name.lowercase()}")
-        if (zoomable) gesture = gesture
+        if (onWindow != null && window != null) gesture = gesture
+            .pointerInput(geo, window.second) {
+                fun ftAt(px: Float) = ((px - geo.pad) / geo.S).toDouble() - window.second / 2
+                detectHorizontalDragGestures { change, _ -> change.consume(); onWindow(ftAt(change.position.x)) }
+            }
+            .pointerInput(geo, window.second) { detectTapGestures { at -> onWindow(((at.x - geo.pad) / geo.S).toDouble() - window.second / 2) } }
+        else if (zoomable) gesture = gesture
             // two fingers: zoom about the fingers and move the view
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -171,11 +181,11 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; panX = 0f; panY = 0f }) }
         Canvas(gesture) {
             @Suppress("UNUSED_VARIABLE") val frame = t
-            drawIso(f, view, geo, zoom, panX, panY, t, grid, lim)
+            drawIso(f, view, geo, zoom, panX, panY, t, grid, lim, window, along, pins)
         }
         if (zoomable && zoom > 1.05f) Text("× " + Fmt.n(zoom.toDouble(), 1), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
             color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                 .clickable { zoom = 1f; panX = 0f; panY = 0f }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("iso_zoom_reset"))
     }
 }
@@ -203,7 +213,8 @@ private class IsoGeo(val f: IsoFarm, w: Float, tank: Boolean, dens: Float) {
 }
 
 private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float, panX: Float, panY: Float, t: Float,
-                              grid: Array<DoubleArray>?, lim: Pair<com.example.flock.models.HouseMap.Limits, Double>?) {
+                              grid: Array<DoubleArray>?, lim: Pair<com.example.flock.models.HouseMap.Limits, Double>?,
+                              window: Pair<Double, Double>? = null, along: ((Double) -> Color)? = null, pins: List<SliderPin> = emptyList()) {
     val cx = size.width / 2f; val cy = size.height / 2f
     fun P(x: Double, y: Double, z: Double): Offset { val b = g.base(x, y, z); return Offset(cx + (b.x - cx) * zoom + panX, cy + (b.y - cy) * zoom + panY) }
     val S = g.S * zoom          // px per ft now
@@ -227,6 +238,7 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
             drawPath(floorQuad(x1, z1, x2 + 0.4, z2 + 0.4), heatColor(grid[a][b], lim.first, lim.second).copy(alpha = 0.6f))
         }
     }
+    if (along != null) for (a in 0 until 60) { val x1 = L * a / 60; drawPath(floorQuad(x1, 0.0, L * (a + 1) / 60 + 0.4, W), along(x1 + L / 120).copy(alpha = 0.6f)) }
     if (from > 0.5) drawPath(floorQuad(0.0, 0.0, from, W), Color.Black.copy(alpha = 0.5f))
     if (to < L - 0.5) drawPath(floorQuad(to, 0.0, L, W), Color.Black.copy(alpha = 0.5f))
 
@@ -425,8 +437,24 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
     drawPath(quad(P(0.0, 0.0, 0.0), P(0.0, 0.0, W), P(0.0, H, W), P(0.0, H, 0.0)), line, style = Stroke(1f))
     drawPath(floorQuad(0.0, 0.0, L, W), Color.White.copy(alpha = 0.7f), style = Stroke(1.2f))
 
+    // ---- next-ui: the sensors where they hang, their reading at the time shown ----
+    val pinP = Paint().apply { isAntiAlias = true; textSize = 10.5f * density; typeface = com.example.ui.theme.AppFonts.mono; textAlign = Paint.Align.CENTER }
+    pins.forEach { p -> val x = p.ft.coerceIn(0.0, L); val top = P(x, H * 0.8, W * 0.5)
+        drawLine(Color.White.copy(alpha = 0.6f), P(x, 0.0, W * 0.5), top, 1.2f)
+        drawCircle(p.color, 4.dp.toPx(), top); drawCircle(Color.White, 4.dp.toPx(), top, style = Stroke(1.2f))
+        pinP.color = p.color.toArgb(); val w = pinP.measureText(p.label)
+        drawRect(Color.Black.copy(alpha = 0.7f), Offset(top.x - w / 2 - 2f, top.y - 19.dp.toPx()), androidx.compose.ui.geometry.Size(w + 4f, 13.dp.toPx()))
+        drawContext.canvas.nativeCanvas.drawText(p.label, top.x, top.y - 9.dp.toPx(), pinP) }
+    // ---- next-ui: the birds' window: the floor it shows, lit and outlined to the roof, with its place in ft ----
+    if (window != null) {
+        val a = window.first.coerceIn(0.0, L); val b = (window.first + window.second).coerceIn(a, L)
+        drawPath(floorQuad(a, 0.0, b, W), Color.White.copy(alpha = 0.28f))
+        drawPath(floorQuad(a, 0.0, b, W), Color.White, style = Stroke(2.dp.toPx()))
+        drawPath(quad(P(a, H, 0.0), P(b, H, 0.0), P(b, H, W), P(a, H, W)), Color.White.copy(alpha = 0.7f), style = Stroke(1.dp.toPx()))
+        listOf(a, b).forEach { x -> drawLine(Color.White.copy(alpha = 0.7f), P(x, 0.0, 0.0), P(x, H, 0.0), 1.dp.toPx()); drawLine(Color.White.copy(alpha = 0.7f), P(x, 0.0, W), P(x, H, W), 1.dp.toPx()) }
+    }
     // ---- a ruler along the near wall: every 50 ft ----
-    val paint = Paint().apply { isAntiAlias = true; textSize = 9.5f * density; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.6f).toArgb(); textAlign = Paint.Align.CENTER }
+    val paint = Paint().apply { isAntiAlias = true; textSize = 9.5f * density; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.8f).toArgb(); textAlign = Paint.Align.CENTER }
     val step = if (S > 6f) 10.0 else if (S > 2.5f) 25.0 else 50.0
     var x = 0.0
     while (x <= L + 1e-6) {
@@ -439,6 +467,11 @@ private fun DrawScope.drawIso(f: IsoFarm, view: IsoView, g: IsoGeo, zoom: Float,
     paint.color = Color.White.toArgb()
     if (from > 0.5) { val a = P(from, 0.0, 0.0); drawContext.canvas.nativeCanvas.drawText("▲" + from.roundToInt(), a.x, a.y + 26f * density, paint) }
     if (to < L - 0.5) { val a = P(to, 0.0, 0.0); drawContext.canvas.nativeCanvas.drawText("▲" + to.roundToInt(), a.x, a.y + 26f * density, paint) }
+    // next-ui: the window's place, under it on the ruler
+    if (window != null) { val m = P(window.first + window.second / 2, 0.0, 0.0)
+        paint.textSize = 11f * density
+        val txt = "▲ " + window.first.roundToInt() + "–" + (window.first + window.second).roundToInt() + " ft"
+        drawContext.canvas.nativeCanvas.drawText(txt, m.x.coerceIn(paint.measureText(txt) / 2, size.width - paint.measureText(txt) / 2), m.y + 26f * density, paint) }
 }
 
 private fun lerpO(a: Offset, b: Offset, s: Float) = Offset(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s)

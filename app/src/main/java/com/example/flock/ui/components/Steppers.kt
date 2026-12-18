@@ -54,7 +54,7 @@ private fun StepButton(sign: String, says: String, tag: String, onStep: (Int) ->
             while (true) { ran = true; step(if (n++ < 10) 1 else 3); delay(90) }
         }
     }
-    Box(Modifier.size(44.dp).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+    Box(Modifier.size(44.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
         .clickable(source, null) { if (!ran) step(1); ran = false }
         .semantics { contentDescription = says }.testTag(tag), contentAlignment = Alignment.Center) {
         Text(sign, style = MaterialTheme.typography.titleLarge, color = Color.White)
@@ -69,7 +69,7 @@ fun Stepper(value: String, name: String, tag: String, modifier: Modifier = Modif
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
                 maxLines = 1, softWrap = false, modifier = Modifier.testTag(tag))
-            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
+            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, softWrap = false)
         }
         StepButton("+", "$name more", tag + "_more") { onStep(it) }
     }
@@ -92,7 +92,7 @@ fun timeStepped(hhmm: String, steps: Int): String {
 fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White,
                 dialOpen: Boolean = false, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+    Row(modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp)
         .testTag(tag + "_open"), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Schedule, null, tint = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.size(22.dp).padding(end = 6.dp))
@@ -113,7 +113,7 @@ fun ClockPopup(valueHHmm: String, name: String, tag: String, onDismiss: () -> Un
             ClockDial(draft, tag) { draft = it }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 Text("Cancel", style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { onDismiss() }
+                    modifier = Modifier.weight(1f).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { onDismiss() }
                         .padding(vertical = 12.dp).testTag(tag + "_cancel"))
                 Text("Save", style = MaterialTheme.typography.labelLarge, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(10.dp)).clickable { onSave(draft) }

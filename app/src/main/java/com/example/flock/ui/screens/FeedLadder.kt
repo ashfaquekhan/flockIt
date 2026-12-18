@@ -53,7 +53,7 @@ fun FeedLadder(d: OutputData, o: OutputData.FeedOption, nowH: Double?) {
     fun f(b: Double, dec: Int = 1) = if (perBird) Fmt.n(b * k, dec) else Fmt.n(b, dec)
     val num = com.example.ui.theme.NumberFont
     val pr = kindColor(ValueKind.PREDICTED); val seen = kindColor(ValueKind.PRESENT); val ideal = kindColor(ValueKind.IDEAL)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val total = lad.sumOf { it.bags }
     val base = d.dayBags
     val idealDay = d.idealBags

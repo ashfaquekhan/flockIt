@@ -68,7 +68,7 @@ private val MX = ValueKind.MAX
 @Composable
 fun SectionLabel(text: String) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal, letterSpacing = 1.6.sp),
-        color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(top = 10.dp))
+        color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 10.dp))
 }
 
 @Composable
@@ -166,7 +166,7 @@ internal fun WeightHistogram(bins: List<Double>, mean: Double, measured: Boolean
             if (f >= 0.005) { paint.color = Color.White.copy(alpha = 0.75f).toArgb(); drawContext.canvas.nativeCanvas.drawText(Fmt.n(f * 100, 0), i * bw + bw / 2, size.height - padB - h - 3f * px, paint) }
         }
         // the average and ±10 % marks, with weights under them
-        paint.color = Color.White.copy(alpha = 0.6f).toArgb()
+        paint.color = Color.White.copy(alpha = 0.8f).toArgb()
         listOf(-0.2, -0.1, 0.0, 0.1, 0.2).forEach { dev ->
             val x = ((dev + 0.25) / 0.5 * size.width).toFloat()
             drawLine(Color.White.copy(alpha = if (dev == 0.0) 0.8f else 0.3f), androidx.compose.ui.geometry.Offset(x, padT), androidx.compose.ui.geometry.Offset(x, size.height - padB), 1f * px)
@@ -230,7 +230,7 @@ private fun StockRow(rec: Double, used: Double, stock: Double) {
 @Composable
 private fun StockChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, x: V, modifier: Modifier = Modifier) {
     val col = kindColor(x.kind)
-    Column(modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
+    Column(modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Icon(icon, contentDescription = label, tint = col.copy(alpha = 0.9f), modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(3.dp))
@@ -278,7 +278,7 @@ fun ChecksCard(checks: List<com.example.flock.domain.FarmChecks.Check>, flockId:
                     }
                     Text(if (done) "✓ done" else "Done", style = MaterialTheme.typography.labelLarge, color = if (done) Color.White.copy(alpha = 0.5f) else Color.Black,
                         maxLines = 1, modifier = Modifier.background(if (done) Color.Transparent else Color.White, RoundedCornerShape(8.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                             .clickable { done = !done; com.example.flock.network.ViewPrefs.setCheckDone(ctx, key, done) }
                             .padding(horizontal = 10.dp, vertical = 4.dp).testTag("check_done_${c.id}"))
                 }

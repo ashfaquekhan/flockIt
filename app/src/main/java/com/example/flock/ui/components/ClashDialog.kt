@@ -46,7 +46,7 @@ fun ClashDialog(clashes: List<Clash>, onKeep: (Clash, Boolean) -> Unit, onLater:
                         }
                     }
                 }
-                Text("Tap the one to keep.", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+                Text("Tap the one to keep.", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
             }
         },
         confirmButton = { TextButton(onClick = onLater, modifier = Modifier.testTag("clash_later")) { Text("Later") } }
@@ -56,7 +56,7 @@ fun ClashDialog(clashes: List<Clash>, onKeep: (Clash, Boolean) -> Unit, onLater:
 /** One side of a clash: whose it is and the value, tapped to keep it. */
 @Composable
 private fun Choice(who: String, value: String, modifier: Modifier, onTap: () -> Unit) {
-    Column(modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { onTap() }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+    Column(modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { onTap() }.padding(horizontal = 10.dp, vertical = 8.dp)) {
         Text(who, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
         Text(value.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White,
             maxLines = 3, overflow = TextOverflow.Ellipsis)

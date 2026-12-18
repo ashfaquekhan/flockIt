@@ -178,8 +178,7 @@ fun SectionTabs(items: List<Pair<String, String>>, current: String?, onJump: (St
         items.forEach { (key, label) ->
             val on = key == current
             Row(Modifier.onGloballyPositioned { xs[key] = it.positionInParent().x.toInt() }
-                .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.4f), RoundedCornerShape(10.dp)).clickable { onJump(key) }
+                .background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { onJump(key) }
                 .padding(start = if (icons[key] != null) 7.dp else 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp).testTag("jump_$key"),
                 verticalAlignment = Alignment.CenterVertically) {
                 icons[key]?.let { GameIcon(it, 20.dp); Spacer(Modifier.width(5.dp)) }
@@ -218,7 +217,7 @@ fun NowButton(onNow: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightProgram, onMinutes: (Int) -> Unit, onNow: () -> Unit, modifier: Modifier = Modifier,
              /** a day that is not today: −1 all of it has gone by, 1 all of it is to come */
-             side: Int = 0) {
+             side: Int = 0, /** v132: down the left edge */ left: Boolean = false) {
     var engaged by remember { mutableStateOf(false) }
     var touch by remember { mutableIntStateOf(0) }
     LaunchedEffect(touch, engaged) { if (engaged) { kotlinx.coroutines.delay(1600); engaged = false } }
@@ -266,15 +265,15 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
             val px = density
             val h = size.height; val w = size.width
-            val x = w - 8f * px
+            val x = if (left) 8f * px else w - 8f * px
+            val bx = if (left) x - 8f * px else x - 22f * px
             fun y(min: Int) = min / 1440f * h
             if (engaged) {
-                drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(x - 22f * px, 0f), Size(30f * px, h), CornerRadius(12f * px))
-                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(x - 22f * px, 0f), Size(30f * px, h), CornerRadius(12f * px), style = Stroke(1f))
+                drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(bx, 0f), Size(30f * px, h), CornerRadius(12f * px))
                 // the dark hours
-                for (q in 0 until 96) if (!light.isLight(q / 4.0)) drawRect(Color.White.copy(alpha = 0.10f), Offset(x - 21f * px, q / 96f * h), Size(28f * px, h / 96f + 0.5f))
-                val p = Paint().apply { isAntiAlias = true; textSize = 10f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.6f).toArgb(); textAlign = Paint.Align.CENTER }
-                listOf(0, 6, 12, 18, 24).forEach { hh -> drawContext.canvas.nativeCanvas.drawText(String.format("%02d", hh), x - 7f * px, (hh / 24f * h).coerceIn(10f * px, h - 3f * px), p) }
+                for (q in 0 until 96) if (!light.isLight(q / 4.0)) drawRect(Color.White.copy(alpha = 0.10f), Offset(bx + 1f * px, q / 96f * h), Size(28f * px, h / 96f + 0.5f))
+                val p = Paint().apply { isAntiAlias = true; textSize = 10f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.8f).toArgb(); textAlign = Paint.Align.CENTER }
+                listOf(0, 6, 12, 18, 24).forEach { hh -> drawContext.canvas.nativeCanvas.drawText(String.format("%02d", hh), if (left) x + 9f * px else x - 7f * px, (hh / 24f * h).coerceIn(10f * px, h - 3f * px), p) }
             }
             // the line, the entries' time and now
             // (v61) the time gone by in the entered green, the time to come in the projected amber; the white dot is now
@@ -291,9 +290,11 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
         // the time on a bubble beside the handle
         val label = hhmmOf(shownMin)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxHeight()) {
-            val top = (maxHeight * (shownMin / 1440f) - 12.dp).coerceIn(0.dp, maxHeight - 24.dp)
-            if (engaged) Text(label, Modifier.padding(top = top).background(Color.White, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal), color = Color.Black,
+            // next-ui: above the handle, where the finger does not cover it (under it near the top)
+            val hy = maxHeight * (shownMin / 1440f)
+            val top = (if (hy > 52.dp) hy - 52.dp else hy + 16.dp).coerceIn(0.dp, maxHeight - 24.dp)
+            if (engaged) Text(label, Modifier.padding(top = top, start = if (left) 22.dp else 0.dp).background(Color.White, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal), color = Color.Black,
                 textAlign = TextAlign.Center)
         }
     }

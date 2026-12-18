@@ -106,9 +106,10 @@ fun FanRow(n: Int, f: FansNow, t: () -> Float) {
 }
 
 /** True proportions: one scale for length, width and height; the length runs to the upper right, the width to the upper left. */
-private class CornerGeo(L: Double, private val W: Double, H: Double, wPx: Float, dens: Float) {
-    private val ca = cos(TURN); private val sa = sin(TURN); private val se = sin(EYE); private val ce = cos(EYE)
-    private val padX = 22f * dens; private val top = 26f * dens; private val bottom = 18f * dens
+private class CornerGeo(L: Double, private val W: Double, H: Double, wPx: Float, dens: Float, /** next-ui: 0 flat plan from above · 1 the corner view */ tilt: Float = 1f) {
+    private val turn = TURN * tilt; private val eye = EYE + (PI / 2 - EYE) * (1 - tilt)
+    private val ca = cos(turn); private val sa = sin(turn); private val se = sin(eye); private val ce = cos(eye)
+    private val padX = (22f + 14f * (1 - tilt)) * dens; private val top = (26f + 40f * (1 - tilt)) * dens; private val bottom = 18f * dens
     /** px a foot */
     val s = ((wPx - 2 * padX) / (L * ca + W * sa)).toFloat()
     val hPx = ((L * sa + W * ca) * se * s + H * ce * s).toFloat() + top + bottom
@@ -125,13 +126,13 @@ class Post(val label: String, val ft: Double, val highM: Double, val color: Colo
 
 /** v107: the whole house from a corner at its true proportions; two fingers zoom and move it, a double tap fits it again. */
 @Composable
-fun HouseIso(h: HouseScene, t: () -> Float) {
+fun HouseIso(h: HouseScene, tilt: Float = 1f, t: () -> Float) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var px by remember { mutableFloatStateOf(0f) }
     var py by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dens = LocalDensity.current.density; val wPx = constraints.maxWidth.toFloat()
-        val g = remember(h.lenFt, h.widFt, h.highFt, wPx, dens) { CornerGeo(h.lenFt, h.widFt, h.highFt, wPx, dens) }
+        val g = remember(h.lenFt, h.widFt, h.highFt, wPx, dens, tilt) { CornerGeo(h.lenFt, h.widFt, h.highFt, wPx, dens, tilt) }
         Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { g.hPx.toDp() }).clipToBounds().testTag("heat_map")
             .pointerInput(Unit) {
                 awaitEachGesture {

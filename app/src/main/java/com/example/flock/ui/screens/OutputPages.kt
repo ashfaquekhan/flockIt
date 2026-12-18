@@ -124,10 +124,12 @@ val GOAL_COLOR = Color(0xFFC5A3FF)
 @Composable
 fun ParamLine(t: PLine) {
     fun f(x: Double) = if (t.dec == 0) Fmt.i(Math.round(x).toInt()) else Fmt.n(x, t.dec)
+    val adv = com.example.flock.ui.components.LocalAdvanced.current
     val ranged = t.min != null || t.max != null || t.band != null
     val refs = t.refs ?: buildList {
         if (!ranged) add("com " + (t.com?.let { f(it) } ?: "NA") to kindColor(C))
-        t.own?.let { add("own " + f(it) to com.example.ui.theme.ValueOwn) }
+        // v132: the own curve in Advanced only
+        if (adv) t.own?.let { add("own " + f(it) to com.example.ui.theme.ValueOwn) }
         t.goal?.let { add("goal " + f(it) to GOAL_COLOR) }
         // a number with only a limit (air speed, CO₂) shows the limit alone
         if (!ranged || t.ideal != null || t.idealText != null) add("ideal " + (t.idealText ?: t.ideal?.let { f(it) } ?: "NA") to kindColor(I))
@@ -139,7 +141,7 @@ fun ParamLine(t: PLine) {
             subColor = t.subKind?.let { if (t.sub != null) kindColor(it) else null })
         when {
             ranged -> RangeBar(t.min, t.ideal, t.max, t.actual, if (t.value.text == "—") NE else t.value.kind, t.band, slim = true)
-            t.com != null || t.ideal != null -> SlimCompareBar(Kpi(t.name, t.unit, t.actual, t.value.kind, t.com, t.ideal, t.better, t.dec, own = t.own))
+            t.com != null || t.ideal != null -> SlimCompareBar(Kpi(t.name, t.unit, t.actual, t.value.kind, t.com, t.ideal, t.better, t.dec, own = if (adv) t.own else null))
         }
         t.extra?.invoke()
     }
@@ -166,7 +168,10 @@ fun SectionCard(icon: GIcon, title: String, info: String?, modifier: Modifier = 
             GameIcon(icon, 20.dp)
             Spacer(Modifier.width(8.dp))
             Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), color = Color.White, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                overflow = TextOverflow.Ellipsis)
+            // next-ui: the second language, small, after the title
+            com.example.flock.ui.components.SecondWord(com.example.flock.ui.components.SecondLang.of(title), Modifier.padding(start = 8.dp))
+            Spacer(Modifier.weight(1f))
             trailing?.invoke()
             if (info != null) { Spacer(Modifier.width(6.dp)); InfoButton(info) }
         }
@@ -182,8 +187,7 @@ fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (Strin
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (key, label) ->
             val on = key == current
-            Column(Modifier.weight(1f).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(10.dp)).clickable { onPick(key) }
+            Column(Modifier.weight(1f).background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { onPick(key) }
                 .padding(horizontal = 4.dp, vertical = 5.dp).testTag("${tagPrefix}_$key"), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     icons[key]?.let { GameIcon(it, 18.dp); Spacer(Modifier.width(4.dp)) }
@@ -317,7 +321,7 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
                     }
                 }
                 Text(if (u.measured) "${u.n} birds weighed one by one" else "expected at this CV · weigh 10 one by one",
-                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
             }),
         PLine("Stocking density", kgL.value, "kg/ft²", trendOf(kg1, s.targetKgM2, Better.LOWER, 5.0),
             refs = listOf("ideal ≤ " + Fmt.n(U.kgFt2(s.targetKgM2), 2) to kindColor(I), "max " + Fmt.n(U.kgFt2(d.farm.densityCapDefault), 2) to kindColor(MX)),
@@ -333,7 +337,7 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
         if (!live) {
             Spacer(Modifier.width(6.dp))
             Text("Now", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false,
-                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).clickable { onNow() }
+                modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable { onNow() }
                     .padding(horizontal = 8.dp, vertical = 4.dp).testTag("time_now"))
         }
     }) {
@@ -342,7 +346,7 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
         PickChips(listOf("day" to "Day", "week" to "Week"), span, { span = it }, "birds_span")
         if (span == "week") WeekLines(d) else {
         ColourKey(listOfNotNull(if (mk == P || wk == P) kindColor(P) to "entered " + (entryHHmm ?: "—") else null, if (mk == P && wk == P) null else kindColor(E) to "day before", kindColor(PR) to "projected " + view.hhmm,
-            kindColor(C) to "company", com.example.ui.theme.ValueOwn to "own curve", kindColor(I) to "ideal (Ross)"))
+            kindColor(C) to "company", if (com.example.flock.ui.components.LocalAdvanced.current) com.example.ui.theme.ValueOwn to "own curve" else null, kindColor(I) to "ideal (Ross)"))
         LineList(lines)
         }
     }
@@ -382,7 +386,7 @@ fun WeekLines(d: OutputData) {
 @Composable
 private fun WeekTable(ws: List<OutputData.WeekSum>, picked: Int, onPick: (Int) -> Unit) {
     val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     @Composable fun Cells(cells: List<Pair<String, Color>>, mod: Modifier) = Row(mod.fillMaxWidth().padding(vertical = 5.dp, horizontal = 6.dp)) {
         cells.forEachIndexed { i, (t, c) -> Text(t, style = num, color = c, maxLines = 1, softWrap = false, textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
             modifier = Modifier.weight(if (i == 0) 0.7f else 1f)) }
@@ -450,6 +454,7 @@ fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.fa
 @Composable
 fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.example.flock.domain.FlockNeeds.State,
                 onBarricades: ((Double, Double, Double, Double) -> Unit)? = null, view: OutputData.NowView? = null, hour: Int = d0.hour,
+                /** next-ui: Basic hides the ladder and the pour table */ advanced: Boolean = true,
                 onBags: ((Double?) -> Unit)? = null, onTimes: ((List<Double>?) -> Unit)? = null,
                 onFeedCheck: ((String?, String?, Double?) -> Unit)? = null,
                 /** v102: a feeding after the first (old time, new time, bags); [nowH]: the hour it is, on the day itself */
@@ -518,7 +523,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             refs = listOf("ideal $idealText" to kindColor(I)), sub = if (pending != null) "not set yet" else if (isSet) "as set" else "brooding plan", tag = "tile_barricades"))
         add(PLine("Walk to feed", v(U.ft(walk), 1, PR), "ft", rangeTrend(walk, null, lim.maxM),
             refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(walk), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
-            tag = "line_walk_feed", extra = { WalkFeedDrawing(d, pat) }))
+            tag = "line_walk_feed"))  // next-ui: the drawing is on the slider under the birds
         // v106: the need at the flock's weight (Ross and Cobb) and the farm's factor with what it comes from; feed for weight, water
         val fp = d.feedPlan
         add(PLine("Need per bird", v(fp.perBirdG, 1, PR), "g", null, refs = listOf("Ross " + Fmt.n(fp.ref.rossG, 1) to kindColor(I),
@@ -629,11 +634,10 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         FeedTimeline(d, o, nowH, onTimes)
         CardRule()
         // v122: each hour's feed by that hour's air (sensors, else the weather), the feeding times on it
-        FeedLadder(d, o, nowH)
-        CardRule()
+        if (advanced) { FeedLadder(d, o, nowH); CardRule() }
         GroupTitle("Where")
         // (v128: the second bags slider, "glance a pattern", is gone: the bags slider and the split show the same)
-        FeedPourTable(d, o, pat)
+        if (advanced) FeedPourTable(d, o, pat)
         // v76: the floor plan's line only once it is the plan in force (grown or lifted birds); young birds follow the pans below
         if (!d.space.young) Text(d.space.why, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.testTag("space_why"))
         // v77: the feeding drawn on the farm view: a marker runs down each line from its hopper and fills the open pans
@@ -670,7 +674,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                             pending?.let { p -> onBarricades(p[0], p[1], p[2], p[3]) }; pending = null
                         }.padding(horizontal = 14.dp, vertical = 8.dp).testTag("barricade_set"))
                     Text("Cancel", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { pending = null }
+                        modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { pending = null }
                             .padding(horizontal = 14.dp, vertical = 8.dp))
                 }
             }
@@ -682,7 +686,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         LineList(lines.filter { it.name in main })
         var all by rememberSaveable { mutableStateOf(false) }
         Text(if (all) "Less" else "More numbers · " + lines.count { it.name !in main }, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).clickable { all = !all }.padding(vertical = 10.dp).testTag("feed_more"))
+            modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable { all = !all }.padding(vertical = 10.dp).testTag("feed_more"))
         if (all) LineList(lines.filter { it.name !in main })
     }
 }
@@ -770,7 +774,7 @@ private fun CrowdStrip(c: com.example.flock.domain.Congestion.Outlook) {
         }
         Row(Modifier.fillMaxWidth()) {
             listOf("today", "+7", "+14").forEachIndexed { i, t ->
-                Text(t, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(1f),
+                Text(t, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.weight(1f),
                     textAlign = when (i) { 0 -> TextAlign.Start; 1 -> TextAlign.Center; else -> TextAlign.End })
             }
         }
@@ -1048,7 +1052,7 @@ fun WaterSection(d: OutputData, needs: com.example.flock.domain.FlockNeeds.State
             refs = listOf("ideal " + Fmt.n(e.drinkerFlowLHrLine.takeIf { it > 0 }, 1) + " L/h per line" to kindColor(I))))
         add(PLine("Walk to water", v(U.ft(d.waterWalkM), 1, PR), "ft", rangeTrend(d.waterWalkM, null, lim.maxM),
             refs = listOf("ideal ≤ " + Fmt.n(U.ft(lim.safeM), 1) to kindColor(I), "max " + Fmt.n(U.ft(lim.maxM), 1) to kindColor(MX)), actual = U.ft(d.waterWalkM), max = U.ft(lim.maxM), band = 0.0 to U.ft(lim.safeM),
-            tag = "line_walk_water", extra = { WalkWaterDrawing(d) }))
+            tag = "line_walk_water"))  // next-ui: the drawing is on the slider under the birds
         add(PLine("Birds per nipple", v(d.birdsPerNipple, 1, PR), "", d.birdsPerNipple?.let { rangeTrend(it, null, d.birdsPerNippleMax) },
             refs = listOf("max " + Fmt.n(d.birdsPerNippleMax, 0) to kindColor(MX)), actual = d.birdsPerNipple, max = d.birdsPerNippleMax))
         add(PLine("Nipple height", v(d.drinkerHtIn, 1, I), "in", null, refs = listOf("pressure " + Fmt.n(e.drinkerPressureIn.takeIf { it > 0 }, 2) + " in" to kindColor(I))))
@@ -1064,8 +1068,7 @@ fun WaterSection(d: OutputData, needs: com.example.flock.domain.FlockNeeds.State
                 val on = abs(factor - mlt) < 0.01
                 Text("${mlt.roundToInt()}×", style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont),
                     color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-                        .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(8.dp))
+                    modifier = Modifier.weight(1f).background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                         .clickable(enabled = onFarmChange != null) { onFarmChange?.invoke(d.farm.copy(waterRefillFactor = mlt)) }.padding(vertical = 6.dp)
                         .testTag("refill_${mlt.toInt()}"))
             }
@@ -1138,7 +1141,7 @@ fun BarricadeSlider(from: Float, to: Float, max: Float, moving: Boolean, ideal: 
         // the house, front to back, and its ends named
         drawLine(Color.White.copy(alpha = 0.3f), Offset(padPx, y), Offset(padPx + w, y), 1.5.dp.toPx())
         listOf(padPx, padPx + w).forEach { x -> drawLine(Color.White.copy(alpha = 0.3f), Offset(x, y - 5.dp.toPx()), Offset(x, y + 5.dp.toPx()), 1.dp.toPx()) }
-        paint.color = Color.White.copy(alpha = 0.5f).toArgb(); paint.textSize = 10.dp.toPx()
+        paint.color = Color.White.copy(alpha = 0.8f).toArgb(); paint.textSize = 10.dp.toPx()
         paint.textAlign = android.graphics.Paint.Align.LEFT; drawContext.canvas.nativeCanvas.drawText(ends.first, padPx, size.height - 5.dp.toPx(), paint)
         paint.textAlign = android.graphics.Paint.Align.RIGHT; drawContext.canvas.nativeCanvas.drawText(ends.second, padPx + w, size.height - 5.dp.toPx(), paint)
         // the birds' floor
@@ -1201,7 +1204,7 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val name = MaterialTheme.typography.labelLarge
     val small = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val pr = kindColor(PR)
     @Composable fun row(label: String, bags: Double, note: String, tag: String, digits: Int = 1) {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {

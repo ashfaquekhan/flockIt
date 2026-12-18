@@ -671,8 +671,7 @@ private fun ChoiceRow(items: List<Pair<String, String>>, current: String, onPick
             val on = k == current
             Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).background(if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                    .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.45f), RoundedCornerShape(10.dp))
+                modifier = Modifier.weight(1f).background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
                     .clickable { onPick(k) }.padding(vertical = 8.dp).testTag("${tag}_$k"))
         }
     }

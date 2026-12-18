@@ -58,7 +58,7 @@ fun AccuracyCard(d: OutputData) {
     val k = all.firstOrNull { it.key == pick } ?: all.first()
     var sel by remember(d.day, k.key) { mutableStateOf(k.checks.lastOrNull()?.day) }
     val cApp = kindColor(ValueKind.PREDICTED); val cOwn = com.example.ui.theme.ValueOwn; val cEnt = Color.White
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val mono = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
     fun offColor(e: Double) = when { abs(e) <= 5 -> TrendGood; abs(e) <= 10 -> Color(0xFFF2B84B); else -> TrendBad }
@@ -67,8 +67,7 @@ fun AccuracyCard(d: OutputData) {
             all.forEach { a ->
                 val on = a.key == k.key
                 Text(a.title, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White,
-                    modifier = Modifier.background(if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                        .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.35f), RoundedCornerShape(10.dp))
+                    modifier = Modifier.background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
                         .clickable { pick = a.key }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("acc_pick_${a.key}"))
             }
         }
@@ -133,7 +132,7 @@ private fun DaysChart(k: OutputData.KpiAccuracy, sel: Int?, onSel: (Int) -> Unit
         val gw = size.width - padL - padR; val gh = size.height - padB - top
         fun x(dd: Int) = padL + ((dd - d0).toFloat() / (d1 - d0)) * gw
         fun y(v: Double) = top + (gh - (v - lo) / (hi - lo) * gh).toFloat()
-        val lbl = Paint().apply { isAntiAlias = true; textSize = 11f * px; color = Color.White.copy(alpha = 0.6f).toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
+        val lbl = Paint().apply { isAntiAlias = true; textSize = 11f * px; color = Color.White.copy(alpha = 0.8f).toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
         lbl.textAlign = Paint.Align.RIGHT
         listOf(lo, (lo + hi) / 2, hi).forEach { v ->
             drawLine(Color.White.copy(alpha = 0.08f), Offset(padL, y(v)), Offset(padL + gw, y(v)), 1f)

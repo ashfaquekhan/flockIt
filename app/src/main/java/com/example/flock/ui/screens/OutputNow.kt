@@ -201,7 +201,7 @@ fun LitterSideView(l: Litter.Out, idealC: Double) {
 fun NippleLineView(heightIn: Double, pressureIn: Double?) {
     val t = rememberInfiniteTransition(label = "nipple")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "drop")
-    Canvas(Modifier.fillMaxWidth().height(200.dp).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).testTag("nipple_view")) {
+    Canvas(Modifier.fillMaxWidth().height(200.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).testTag("nipple_view")) {
         val px = density
         val litterTop = size.height - 16f * px
         val scaleIn = (litterTop - 34f * px) / 24f          // px per inch, 24 in from the litter to the top
@@ -368,7 +368,7 @@ fun FlockBookCard(d: OutputData, clim: Map<Int, com.example.flock.data.DayClimat
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Flock book · ${d.flock?.name ?: ""}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
                 Text("Close", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal), color = Color.White,
-                    modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).clickable { full = false }.padding(horizontal = 12.dp, vertical = 6.dp))
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable { full = false }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
             FlockBookGrid(d, Modifier.fillMaxWidth().weight(1f), clim)
         }
@@ -388,7 +388,7 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
     val h = rememberScrollState()
     val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal, letterSpacing = (-0.3).sp)
     val head = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
-    Column(modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).testTag("flock_book")) {
+    Column(modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).testTag("flock_book")) {
         // the titles
         Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f)).padding(vertical = 6.dp)) {
             Text("Day", Modifier.width((44 * fs).dp), style = head, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
@@ -433,5 +433,5 @@ private fun FlockBookGrid(d: OutputData, modifier: Modifier, clim: Map<Int, com.
             }
         }
     }
-    Text("Live end of day · SoD start of day · L lifting", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+    Text("Live end of day · SoD start of day · L lifting", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
 }

@@ -8,6 +8,26 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v132 — 2026-12-18 · One page grouped, the birds' window locked with the house as its slider, day dots, Entry button, one Basic/Advanced · no DB change · branch next-ui
+- **Grouped (asked 18 Dec):** the Output page is five sections: Birds & weather (the birds' window, their numbers, what needs doing,
+  the house sensors, the controller, the air and ventilation), Feed plan, Water, Lifting, Graphs & analysis. Each has its name big with the
+  second language (Hindi) small under it. Nothing repeats: the House air card keeps its fans, readings and sensor table, its own drawing
+  and time slider are gone (the page's time drives everything).
+- **The birds' 3D window is locked:** one isometric view, no finger zoom, turn or tilt (taps on birds, pans and nipples stay); no Full/Quarter.
+- **The house is the slider:** under the window the whole house drawn as the feed plan draws it (straight, every pan, fans, pads,
+  barricades): the window's 10 ft lit on it with "▲ 70–80 ft"; drag or tap to move. The chips colour it (Floor, Litter, Humidity, Density,
+  Heat, Floor temp, Air temp); the sensors stand on it with their reading; "Walk to feed" and "Walk to water" show the walk drawings
+  under it (taken off the Feed and Water lines).
+- **Time rail on the left**, its time above the thumb (the finger no longer covers it).
+- **Day dots along the bottom** (asked 16 Dec): every day of the flock as a numbered dot, green entered, amber gone by without an entry,
+  grey to come, today ringed, the day shown white; the top bar's day slider is gone from the flock page.
+- **Entry is a floating button** (no Entry tab): full with an amber dot until the day's deaths and feed are in, then a small green round
+  button; blue once a value of the day was changed again after it was saved. ✕ or Back closes the form.
+- **Entry form:** an emoji and the second language on each heading; the barricades are two sliders (5 ft steps) instead of typed boxes.
+- **One Basic / Advanced for the whole app** (kept on the phone): Basic hides the own curve (marker, ref and key), the feed ladder,
+  the pour table, the air section when the controller reads, the accuracy card and the trends; ideal, min, max and com always show.
+- **Look:** text two steps bigger, secondary text brighter, chips and buttons a soft fill instead of an outline.
+
 ## v131 — 2026-12-18 · The feed plot shows the bags left in the pans, the loadings always lead, the Entry box comes filled · no DB change
 - **Feed in the pans, as bags left (asked 18 Dec):** the day's bar is now a line of the bags in the pans hour by hour: green as loaded,
   blue as expected, the ★ split dashed. Each feeding drops to its Empty (or carries what is left into the next pour); the pans empty sit

@@ -265,7 +265,7 @@ fun GraphsCard(d: OutputData) {
             Box(Modifier.weight(1f)) { ChartKey(c) }
             Spacer(Modifier.width(8.dp))
             Text("Zoom", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal), color = Color.White,
-                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).clickable { zoomed = true }
+                modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable { zoomed = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp).testTag("chart_zoom"))
         }
         ChartCanvas(c, c.fromDay.toDouble(), c.maxDay.toDouble(), sel, { sel = it }, Modifier.fillMaxWidth().height(240.dp).testTag("chart"), 11f, labelArgb)
@@ -344,7 +344,7 @@ private fun ZoomedChart(c: ChartSpec, sel0: Int, onSel: (Int) -> Unit, onClose: 
                     Text(c.title + if (c.unit.isNotEmpty()) " · ${c.unit}" else "", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
                     Box(Modifier.weight(2f)) { ChartKey(c) }
                     Text("Close", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).clickable { onSel(sel); onClose() }
+                        modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable { onSel(sel); onClose() }
                             .padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 ChartCanvas(c, win.start.toDouble(), win.endInclusive.toDouble(), sel, { sel = it }, Modifier.fillMaxWidth().weight(1f), 12f, labelArgb,

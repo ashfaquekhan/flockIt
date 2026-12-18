@@ -65,7 +65,7 @@ fun BatchSettingsDialog(batchName: String, setup: String, houseFt: Double, onSav
                             Text(if (s.on) "on" else "off", style = MaterialTheme.typography.labelLarge,
                                 color = if (s.on) Color.Black else Color.White.copy(alpha = 0.6f),
                                 modifier = Modifier.background(if (s.on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
                                     .clickable { list = list.map { if (it.name == s.name) it.copy(on = !s.on) else it } }
                                     .padding(horizontal = 10.dp, vertical = 4.dp).testTag("sensor_on_${s.name}"))
                             OutlinedTextField(lenText[s.name] ?: fmt(s.lengthFt, 0), { lenText[s.name] = it }, label = { Text("Length ft") }, singleLine = true,
@@ -90,5 +90,5 @@ private fun fmt(v: Double, dec: Int): String = if (dec == 0) Math.round(v).toStr
 @Composable
 private fun Stepper(t: String, tag: String, on: () -> Unit) =
     Text(t, style = MaterialTheme.typography.titleLarge, color = Color.White,
-        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable(onClick = on)
+        modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).clickable(onClick = on)
             .padding(horizontal = 14.dp, vertical = 0.dp).testTag(tag))

@@ -79,7 +79,7 @@ fun vi(value: Int?, kind: ValueKind, tag: String? = null) = V(Fmt.i(value), if (
 fun ValueChip(x: V, modifier: Modifier = Modifier, big: Boolean = false) {
     val k = if (x.text == "—") ValueKind.NEUTRAL else x.kind
     val col = kindColor(k)
-    Column(modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
+    Column(modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
         Text(chipTag(x), maxLines = 1, softWrap = false, style = chipTagStyle(), color = col)
         Text(x.text, maxLines = 1, softWrap = false, style = chipNumStyle(big), color = col)
     }
@@ -142,7 +142,7 @@ fun Param(label: String, unit: String, rows: List<Pair<String?, List<V>>>, note:
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (strong) FontWeight.Normal else FontWeight.Normal))
-            if (unit.isNotEmpty()) Text("  $unit", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+            if (unit.isNotEmpty()) Text("  $unit", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
         }
         rows.forEach { (scope, vals) -> ValueRow(vals, scope) }
     }
@@ -324,7 +324,7 @@ fun CompactLine(label: String, unit: String, sub: String?, value: V, trend: Tren
             // v121: the number big enough to find at a glance (was 16 sp)
             Text(value.text, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal),
                 color = value.color ?: kindColor(if (value.text == "—") ValueKind.NEUTRAL else value.kind), maxLines = 1, softWrap = false)
-            if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false)
+            if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f), maxLines = 1, softWrap = false)
         }
         if (sub != null || refs.isNotEmpty() || projected != null) Row(verticalAlignment = Alignment.CenterVertically) {
             if (projected != null) Text("projected " + projected.text, Modifier.padding(end = 8.dp).testTag("line_projected"),
@@ -462,9 +462,9 @@ data class MMRow(val label: String, val house: V?, val line: V?, val pan: V?)
 @Composable
 fun MacroMicroTable(rows: List<MMRow>, heads: List<String> = listOf("House", "Line", "Pan")) {
     val mono = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal, letterSpacing = (-0.3).sp)
-    val grey = Color.White.copy(alpha = 0.6f)
+    val grey = Color.White.copy(alpha = 0.8f)
     val wts = listOf(1.25f, 1.1f, 0.8f)
-    Column(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1.05f))
@@ -488,7 +488,7 @@ private fun KpiRow(k: Kpi) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(k.label + if (k.unit.isNotEmpty()) "  " + k.unit else "", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
-            Text(stTxt, modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+            Text(stTxt, modifier = Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, color = stCol), maxLines = 1)
         }
         val micro = listOf(v(k.actual, k.decimals, k.actualKind), v(k.company, k.decimals, ValueKind.COMMERCIAL), v(k.ideal, k.decimals, ValueKind.IDEAL, k.idealLabel))

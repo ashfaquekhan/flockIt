@@ -1,5 +1,8 @@
 package com.example.flock.ui.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.foundation.layout.size
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -64,7 +67,7 @@ fun humidColor(rh: Double, lo: Double, hi: Double): Color {
  * air going from the pads to the fans, and every sensor where it hangs. The slider goes through the day's readings; ▶ plays them.
  */
 @Composable
-fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) {
+fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long, /** next-ui: false — the numbers only; the drawing is the slider under the birds */ drawing: Boolean = true) {
     val farm = d.farm
     val L = farm.usableLengthFt.coerceAtLeast(20.0); val W = farm.usableWidthFt.coerceAtLeast(10.0); val H = farm.heightFt.takeIf { it > 0 } ?: 8.0
     val zone = remember(farm.timeZone) { farmZone(farm) }
@@ -74,7 +77,8 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
     if (rs.isEmpty()) return
     var layer by rememberSaveable { mutableStateOf(AirLayer.TEMP) }
     // the time under the finger, seconds of the day; null: the page's own time
-    var slid by remember(day0) { mutableStateOf<Long?>(null) }
+    // next-ui: the page's main time moves it too (a new time on the rail drops the one slid here)
+    var slid by remember(day0, atS) { mutableStateOf<Long?>(null) }
     var playing by remember(day0) { mutableStateOf(false) }
     val firstS = rs.first().epoch - day0; val lastS = rs.last().epoch - day0
     LaunchedEffect(playing, day0) {
@@ -99,7 +103,7 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
     val probes = remember(farm.sensorSetup, L, seen) { Sensors.probes(farm.sensorSetup, L, seen).filter { it.on } }
     val hum = remember(farm.sensorSetup, L, rs) { Sensors.humidity(farm.sensorSetup, L, rs.any { it.humidity != null }) }
     val lo = d.e.tempMin; val hi = d.e.tempMax; val rhLo = d.e.rhMin; val rhHi = d.e.rhMax
-    val P = kindColor(ValueKind.PRESENT); val PR = kindColor(ValueKind.PREDICTED); val dim = Color.White.copy(alpha = 0.55f)
+    val P = kindColor(ValueKind.PRESENT); val PR = kindColor(ValueKind.PREDICTED); val dim = Color.White.copy(alpha = 0.8f)
     val numF = com.example.ui.theme.NumberFont
     val airy = layer == AirLayer.TEMP || layer == AirLayer.HUMID
     val mapLayer = if (layer == AirLayer.DENSITY) HouseMap.Layer.DENSITY else HouseMap.Layer.LITTER
@@ -119,28 +123,40 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
     var t by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
 
-    SectionCard(GIcon.TEMP, "House air", null) {
+    var tilt by rememberSaveable { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    SectionCard(GIcon.TEMP, if (drawing) "House" else "House sensors", null) {
+        if (drawing) {
         PickChips(AirLayer.values().map { it.name to it.label }, layer.name, { layer = AirLayer.valueOf(it) }, "air_layer")
-        HouseIso(scene) { t }
-        FanRow(farm.fanCount.coerceIn(0, 24), fans) { t }
-        // the day on a line: coloured where it has readings, by the house's temperature then
+        HouseIso(scene, tilt) { t }
+        // next-ui: 2D (the plan from above) ↔ 3D (the corner view)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("2D", style = MaterialTheme.typography.labelLarge, color = if (tilt < 0.5f) Color.White else dim)
+            androidx.compose.material3.Slider(tilt, { tilt = it }, Modifier.weight(1f).padding(horizontal = 8.dp).height(30.dp).testTag("house_tilt"),
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White.copy(alpha = 0.6f),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)))
+            Text("3D", style = MaterialTheme.typography.labelLarge, color = if (tilt >= 0.5f) Color.White else dim)
+        } }
+        FanRow(farm.fanCount.coerceIn(0, 24), fans) { t }
+        // the day on a line (next-ui: only with the drawing; the page's time moves the rest)
+        if (drawing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (playing) "❚❚" else "▶", style = MaterialTheme.typography.titleLarge, color = Color.White,
                 modifier = Modifier.clickable { playing = !playing }.padding(end = 12.dp, top = 6.dp, bottom = 6.dp).testTag("heat_play"))
             val tm = java.time.Instant.ofEpochSecond(r.epoch).atZone(zone)
-            Text(String.format(java.util.Locale.US, "%02d:%02d", tm.hour, tm.minute), style = MaterialTheme.typography.titleMedium.copy(fontFamily = numF),
-                color = Color.White, modifier = Modifier.testTag("heat_time"))
-            Canvas(Modifier.weight(1f).padding(start = 10.dp).height(44.dp).testTag("heat_slider")
+            val tmS = String.format(java.util.Locale.US, "%02d:%02d", tm.hour, tm.minute)
+            // the time for screen readers (drawn on the bubble above the thumb)
+            androidx.compose.foundation.layout.Box(Modifier.size(1.dp).testTag("heat_time")
+                .semantics { text = androidx.compose.ui.text.AnnotatedString(tmS) })
+            Canvas(Modifier.weight(1f).padding(start = 4.dp).height(64.dp).testTag("heat_slider")
                 .pointerInput(day0, firstS, lastS) {
-                    val pad = 10.dp.toPx()
+                    val pad = 22.dp.toPx()
                     fun at(x: Float) = (((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * 86400).toLong().coerceIn(firstS, lastS)
                     detectHorizontalDragGestures(onDragStart = { playing = false; slid = at(it.x) }) { ch, _ -> ch.consume(); slid = at(ch.position.x) }
                 }
                 .pointerInput(day0, firstS, lastS) {
-                    val pad = 10.dp.toPx()
+                    val pad = 22.dp.toPx()
                     detectTapGestures { o -> playing = false; slid = (((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * 86400).toLong().coerceIn(firstS, lastS) }
                 }) {
-                val pad = 10.dp.toPx(); val w = size.width - 2 * pad; val y = size.height * 0.4f
+                val pad = 22.dp.toPx(); val w = size.width - 2 * pad; val y = size.height * 0.58f
                 fun x(s: Long) = pad + s / 86400f * w
                 drawLine(Color.White.copy(alpha = 0.25f), Offset(pad, y), Offset(pad + w, y), 4.dp.toPx())
                 val step = max(1, rs.size / 96)
@@ -149,9 +165,14 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
                     if (b.epoch - a.epoch <= 3600) drawLine(a.avgTemp?.let { heatColor(it, lo, hi) } ?: Color.White, Offset(x(a.epoch - day0), y), Offset(x(b.epoch - day0), y), 4.dp.toPx())
                 }
                 val paint = Paint().apply { isAntiAlias = true; textSize = 9.5f * density; typeface = com.example.ui.theme.AppFonts.mono
-                    color = Color.White.copy(alpha = 0.6f).toArgb(); textAlign = Paint.Align.CENTER }
+                    color = Color.White.copy(alpha = 0.8f).toArgb(); textAlign = Paint.Align.CENTER }
                 for (h in 0..24 step 6) drawContext.canvas.nativeCanvas.drawText(h.toString(), x(h * 3600L), size.height - 2.dp.toPx(), paint)
                 drawCircle(Color.White, 9.dp.toPx(), Offset(x(r.epoch - day0), y))
+                // next-ui: the time on a bubble above the thumb, where the finger does not cover it
+                val tp = Paint().apply { isAntiAlias = true; textSize = 14f * density; typeface = com.example.ui.theme.AppFonts.mono; color = Color.Black.toArgb(); textAlign = Paint.Align.CENTER }
+                val bw = tp.measureText(tmS) + 12.dp.toPx(); val bx = x(r.epoch - day0).coerceIn(bw / 2, size.width - bw / 2)
+                drawRoundRect(Color.White, Offset(bx - bw / 2, 0f), androidx.compose.ui.geometry.Size(bw, 20.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+                drawContext.canvas.nativeCanvas.drawText(tmS, bx, 15.dp.toPx(), tp)
             }
         }
         // what the house does to the air: outside, then at the front, the middle and the fans

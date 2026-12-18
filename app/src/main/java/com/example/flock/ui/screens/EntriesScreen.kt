@@ -704,13 +704,13 @@ fun EntriesScreen(
                         OutlinedButton(onClick = { removeLap = null; saveLaps(laps - l) {} }, shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.testTag("lift_lap_remove_confirm")) { Text("Remove", color = StatusCrit) }
                     } else Row(Modifier.fillMaxWidth().testTag("lift_lap_$i"), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(22.dp))
+                        Text("${i + 1}", style = num, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.width(22.dp))
                         Text(l.hhmm, style = num, color = Color.White, modifier = Modifier.width(54.dp))
                         Text(if (l.lame) "lame" else "", style = MaterialTheme.typography.labelSmall, color = com.example.ui.theme.StatusWarn,
                             modifier = Modifier.width(34.dp).testTag("lift_lap_lame_$i"))
                         Text(String.format("%,d", l.birds), style = num, color = com.example.ui.theme.ValuePresent, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         Text(Fmt.n(l.kg, 1) + " kg", style = num, color = com.example.ui.theme.ValuePresent, modifier = Modifier.weight(1.3f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                        Text(if (l.birds > 0 && l.kg > 0) Fmt.n(l.kg / l.birds, 3) else "", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(0.9f),
+                        Text(if (l.birds > 0 && l.kg > 0) Fmt.n(l.kg / l.birds, 3) else "", style = num, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.weight(0.9f),
                             textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         IconButton(onClick = { removeLap = l }, enabled = openDay && liftOpen, modifier = Modifier.size(36.dp).testTag("lift_lap_remove_$i")) {
                             Icon(Icons.Default.Close, contentDescription = "Remove lifting ${i + 1}", modifier = Modifier.size(16.dp))
@@ -718,10 +718,10 @@ fun EntriesScreen(
                     }
                 }
                 if (laps.size > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("all", style = num, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.width(110.dp))
+                    Text("all", style = num, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.width(110.dp))
                     Text(String.format("%,d", laps.sumOf { it.birds }), style = num, color = Color.White, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     Text(Fmt.n(laps.sumOf { it.kg }, 1) + " kg", style = num, color = Color.White, modifier = Modifier.weight(1.3f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                    Text(laps.sumOf { it.birds }.takeIf { it > 0 }?.let { Fmt.n(laps.sumOf { l -> l.kg } / it, 3) } ?: "", style = num, color = Color.White.copy(alpha = 0.6f),
+                    Text(laps.sumOf { it.birds }.takeIf { it > 0 }?.let { Fmt.n(laps.sumOf { l -> l.kg } / it, 3) } ?: "", style = num, color = Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.weight(0.9f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     Spacer(Modifier.width(36.dp))
                 }
@@ -766,31 +766,21 @@ fun EntriesScreen(
         }
 
         Section(title = "Barricades") {
-            // the birds' floor between two barricades: each holds until changed; empty = no barricade at that end
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    colors = entryFieldColors(),
-                    value = penFrontFt, onValueChange = { penFrontFt = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
-                    label = { Text("Front barricade, ft") },
-                    supportingText = { Text("from the front wall") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    enabled = othersEnabled, modifier = Modifier.weight(1f).testTag("pen_front_input")
-                )
-                OutlinedTextField(
-                    colors = entryFieldColors(),
-                    value = penFt, onValueChange = { penFt = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
-                    label = { Text("Back barricade, ft") },
-                    supportingText = { Text("from the back wall") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    enabled = othersEnabled, modifier = Modifier.weight(1f).testTag("pen_input")
-                )
+            // next-ui: dragged, as on the Feed card (5 ft steps); each holds until changed; at the walls = no barricade
+            val L = houseLen ?: 400.0
+            val front = (penFrontFt.toNum() ?: 0.0).coerceIn(0.0, L); val back = (penFt.toNum() ?: 0.0).coerceIn(0.0, L - front)
+            fun snap(x: Float) = (Math.round(x / 5f) * 5f).toDouble()
+            BarricadeSlider(front.toFloat(), (L - back).toFloat(), L.toFloat(), moving = true, onChange = { a0, b0 ->
+                if (!othersEnabled) return@BarricadeSlider
+                val a = snap(a0).coerceIn(0.0, L); val b = snap(b0).let { if (it > L - 2.5) L else it }
+                if (b - a >= 10) { penFrontFt = if (a < 0.5) "" else Fmt.n(a, 0); penFt = if (b > L - 0.5) "" else Fmt.n(L - b, 0) }
+            }, modifier = Modifier.testTag("entry_barricade_slider"))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Birds' floor", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+                Text(if (front < 0.5 && back < 0.5) "none" else "${Fmt.n(front, 0)}–${Fmt.n(L - back, 0)} ft · ${Fmt.n(L - front - back, 0)} ft long",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White,
+                    modifier = Modifier.testTag("entry_barricade_text"))
             }
-            val front = penFrontFt.toNum() ?: 0.0; val back = penFt.toNum() ?: 0.0
-            if (houseLen != null && (front > 0 || back > 0)) Text(
-                "Birds' floor ${Fmt.n(front, 1)} – ${Fmt.n(houseLen - back, 1)} ft · ${Fmt.n(houseLen - front - back, 1)} ft long",
-                style = MaterialTheme.typography.labelMedium, color = Color.White)
         }
 
         Section(title = "Notes and diesel") {
@@ -870,7 +860,7 @@ private data class LiftReminder(val lifted: Int, val hhmm: String, val left: Int
 /** After a lifting: spread the flock, lower the feed, move the barricades — each with its figure. */
 @Composable
 private fun LiftReminderCard(r: LiftReminder, onDone: () -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(14.dp).testTag("lift_reminder"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).padding(14.dp).testTag("lift_reminder"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("${String.format("%,d", r.lifted)} birds lifted at ${r.hhmm}", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
         if (r.left >= 0) ReminderStep(GIcon.BIRDS, "Spread the flock", "${String.format("%,d", r.left)} birds left", com.example.ui.theme.ValuePresent)
         else ReminderStep(GIcon.BIRDS, "Check the count", "${String.format("%,d", -r.left)} more lifted than the count held", TrendBad)
@@ -922,7 +912,7 @@ fun SpotMap(locations: Int, farm: com.example.flock.data.FarmEntity, occupiedFt2
             paint.textSize = (if (n > 12) 9f else 11f) * px; paint.color = android.graphics.Color.WHITE
             drawContext.canvas.nativeCanvas.drawText("${i + 1}", c.x, c.y + paint.textSize * 0.36f, paint)
         }
-        paint.textSize = 10f * px; paint.color = Color.White.copy(alpha = 0.6f).toArgb()
+        paint.textSize = 10f * px; paint.color = Color.White.copy(alpha = 0.8f).toArgb()
         drawContext.canvas.nativeCanvas.drawText("front", padL / 2, padT + h / 2 + paint.textSize * 0.36f, paint)
         listOf(0.0, 0.5, 1.0).forEach { f ->
             paint.textAlign = if (f == 0.0) android.graphics.Paint.Align.LEFT else if (f == 1.0) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.CENTER
@@ -946,13 +936,13 @@ private fun SexSplit(counts: List<Int>, malesIn10: Int = 3) {
     val males = Math.round(n * malesIn10.coerceIn(0, 10) / 10.0).toInt(); val females = n - males
     val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("sex_split")) {
-        Text("ideal ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+        Text("ideal ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
         Text("$females", style = num, color = com.example.ui.theme.ValueIdeal, modifier = Modifier.testTag("sex_split_f"))
         SexGlyph(male = false)
         Spacer(Modifier.width(6.dp))
         Text("$males", style = num, color = com.example.ui.theme.ValueIdeal, modifier = Modifier.testTag("sex_split_m"))
         SexGlyph(male = true)
-        Text(if (same != null) " a spot" else " in all", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+        Text(if (same != null) " a spot" else " in all", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
     }
 }
 
@@ -1155,6 +1145,11 @@ fun HoldButton(
     }
 }
 
+private val ENTRY_EMOJI = mapOf("Weight samples" to "⚖️", "Mortality and feed used" to "🐔", "Feed received" to "🚚", "Lifting" to "🏷️",
+    "Barricades" to "🚧", "Notes and diesel" to "📝")
+private val ENTRY_SECOND = mapOf("Weight samples" to "वज़न", "Mortality and feed used" to "मृत्यु और दाना", "Feed received" to "दाना आया", "Lifting" to "उठान",
+    "Barricades" to "बैरिकेड", "Notes and diesel" to "नोट और डीज़ल")
+
 @Composable
 private fun Section(
     title: String,
@@ -1166,7 +1161,11 @@ private fun Section(
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+                // next-ui: an emoji before each heading and the second language after it, small
+                ENTRY_EMOJI[title]?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 8.dp)) }
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), color = Color.White)
+                com.example.flock.ui.components.SecondWord(ENTRY_SECOND[title] ?: "", Modifier.padding(start = 8.dp).weight(1f))
+                if (ENTRY_SECOND[title] == null) Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
             if (subtitle != null) {

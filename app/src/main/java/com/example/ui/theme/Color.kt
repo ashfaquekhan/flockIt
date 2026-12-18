@@ -47,7 +47,8 @@ val SurfaceDark = Color(0xFF000000)
 val Surface2Dark = Color(0xFF000000)
 val SunkDark = Color(0xFF000000)
 val InkDark = Color(0xFFF2F2F0)      // primary text — high contrast
-val Ink2Dark = Color(0xFFB9BCBF)     // secondary text — clearly visible
+val Ink2Dark = Color(0xFFE2E4E6)     // v132: brighter — names read at a glance ("too hidden")
+@Suppress("unused") private val Ink2DarkV131 = Color(0xFFB9BCBF)     // secondary text — clearly visible
 val MutedDark = Color(0xFF757C83)    // captions / hints
 val LineDark = Color(0x55FFFFFF)     // thin white outline     // hairlines / outlines
 

@@ -96,7 +96,7 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
     val r = readingAt(readings, viewMs / 1000)
     fun hhmm(ep: Long) = java.time.Instant.ofEpochSecond(ep).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
     val meas = kindColor(P)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val small = MaterialTheme.typography.labelMedium
     SectionCard(GIcon.CONTROL, "Controller", "controller") {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("controller_link")) {
@@ -181,7 +181,7 @@ private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange:
     var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove) {
         androidx.compose.runtime.mutableStateOf(FA.rulesOf(farm)) }
     val saved = FA.rulesOf(farm)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -90,7 +90,9 @@ fun TopFlockBar(
     /** the last day the day bar reaches: the planned harvest age, or further once the flock has run past it */
     lastDay: Int? = null,
     /** the newest row of the farm's Sensors tab (v68): the marker beside the weather says how old it is */
-    sensor: com.example.flock.data.SensorReadingEntity? = null
+    sensor: com.example.flock.data.SensorReadingEntity? = null,
+    /** v132: false — the days are the dots along the bottom */
+    showDaySlider: Boolean = true
 ) {
     val harvestAge = lastDay ?: flock?.harvestAge ?: 42
     // no outline round the bar (v58): a square frame is cut by a phone's round corners; the chips inside keep theirs
@@ -319,7 +321,7 @@ fun TopFlockBar(
             }
 
             // Row 3: clean day scrubber — glide across the whole cycle (future days show projections)
-            Row(
+            if (showDaySlider) Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

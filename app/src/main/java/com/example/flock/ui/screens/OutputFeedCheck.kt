@@ -250,7 +250,7 @@ private fun FeedRow(name: String, loaded: @Composable () -> Unit, bags: @Composa
 }
 
 @Composable
-private fun HeadText(t: String) = Text(t, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, maxLines = 1,
+private fun HeadText(t: String) = Text(t, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, maxLines = 1,
     modifier = Modifier.fillMaxWidth())
 
 /** one value of the table; [on]: the one being entered under it; [sub]: a small line under it (v116: the pans of a feeding to come) */
@@ -483,7 +483,7 @@ private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Doubl
         confirmButton = { androidx.compose.material3.TextButton(onClick = { asking = false; onSave(t, if (empty) null else b) }, modifier = Modifier.testTag("feedcheck_save_anyway")) { Text("Save anyway") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }, modifier = Modifier.testTag("feedcheck_back")) { Text("Back") } },
         containerColor = Color(0xFF1C1F24))
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(12.dp).testTag("feed_entry"),
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).padding(12.dp).testTag("feed_entry"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
@@ -566,7 +566,7 @@ private fun HeatStrip(d: OutputData, ax: Double) {
         line({ it.hotC }, Attn, true, 1.6f)
         line({ it.outC }, Calm.copy(alpha = 0.8f), false, 1.4f)
         line({ it.houseC }, Color.White, !measured, 2f)
-        val p = android.graphics.Paint().apply { isAntiAlias = true; textSize = 11f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.6f).toArgb() }
+        val p = android.graphics.Paint().apply { isAntiAlias = true; textSize = 11f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.8f).toArgb() }
         val c = drawContext.canvas.nativeCanvas
         c.drawText(Fmt.i(yHi.roundToInt()) + "°", 0f, top + 10f * px, p); c.drawText(Fmt.i(yLo.roundToInt()) + "°", 0f, top + hh, p)
     }
@@ -581,7 +581,7 @@ private fun HeatStrip(d: OutputData, ax: Double) {
 @Composable
 fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes: ((List<Double>?) -> Unit)?) {
     val plan = d.daySchedule(o.feedings); val fed = d.poured.size
-    val pr = kindColor(ValueKind.PREDICTED); val seen = kindColor(ValueKind.PRESENT); val dim = Color.White.copy(alpha = 0.6f)
+    val pr = kindColor(ValueKind.PREDICTED); val seen = kindColor(ValueKind.PRESENT); val dim = Color.White.copy(alpha = 0.8f)
     var moved by remember(d.day, plan.feeds) { mutableStateOf<List<Double>?>(null) }
     val feeds = moved ?: plan.feeds
     if (feeds.isEmpty()) return
@@ -744,7 +744,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
             fun find(l: List<Stretch>) = l.firstOrNull { st -> listOf(h, h + 24, h - 24).any { it >= st.from - 1e-6 && it < st.to - 1e-6 } }
             val m = find(mine); val i = star?.let { find(it) }
             val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp).testTag("feed_scrub")) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp).testTag("feed_scrub")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(hhmm(h), style = num, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 10.dp).testTag("feed_scrub_at"))
                     val house = if (((h % 24).toInt()) in d.hotHours) "house hot" else if (((h % 24).toInt()) in d.sweetHours) "house at target" else ""

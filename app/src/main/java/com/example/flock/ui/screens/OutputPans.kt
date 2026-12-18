@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PanStrip(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPattern) {
     val pr = kindColor(ValueKind.PREDICTED)
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val num = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     fun ft(x: Double) = x.roundToInt().toString()
     Column(Modifier.fillMaxWidth().testTag("feed_pans")) {

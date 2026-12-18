@@ -201,6 +201,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v132 | Text too small, names too faint, borders everywhere | Material sizes one step up only; secondary grey B9BCBF; outlined chips | Sizes two steps up for small text, secondary E2E4E6, dim words 0.8 white, chips/buttons soft fill |
+| v132 | House air drew a second 3D house with its own ▶ slider beside the birds' window | Two drawings and two times for one house | Birds' window locked isometric; the feed-plan house drawing is its slider and heat map; one time (rail) |
+| v132 | Basic/Advanced per topic | A switch on each card | One switch for the app, kept per phone |
 | v131 | Feed planning bar did not help: hard to see how much feed is left and when it runs out | Drew stretches as coloured blocks only | Bags-left line per feeding (loaded/expected/★), empty on the zero line, scrub reads bags left and to-when |
 | v131 | Entry bags could still override timed loadings when more than 15 % apart | v130 tolerance rule | Complete loadings always lead; Entry used only when no loadings; Entry box prefilled from loadings |
 | v130 | Saving yesterday's bags on the Entry page moved today's feed plan after feeding 1 was loaded | The feed model took the Entry total over the Feed card's loadings | Loadings lead when all are in and within 15 % |

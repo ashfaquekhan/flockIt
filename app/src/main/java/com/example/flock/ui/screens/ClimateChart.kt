@@ -110,7 +110,7 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
     val w by rememberUpdatedState(win)
     val sums = remember(pts, atS) { airSums(pts, atS) }
     fun hhmm(s: Long) = java.time.Instant.ofEpochSecond(s).atZone(zone).let { String.format("%02d:%02d", it.hour, it.minute) }
-    val dim = Color.White.copy(alpha = 0.6f)
+    val dim = Color.White.copy(alpha = 0.8f)
     val near = pts.minByOrNull { abs(it.s - cursor) }!!
     val big = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
     val small = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
@@ -124,8 +124,7 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
         @Composable fun chip(name: String, on: Boolean, tag: String, enabled: Boolean = true, click: () -> Unit) =
             Text(name, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White.copy(alpha = if (enabled) 1f else 0.35f), maxLines = 1,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-                    .border(1.dp, Color.White.copy(alpha = if (on) 1f else 0.4f), RoundedCornerShape(8.dp)).clickable(enabled = enabled) { click() }
+                modifier = Modifier.background(if (on) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).clickable(enabled = enabled) { click() }
                     .padding(horizontal = 10.dp, vertical = 7.dp).testTag(tag))
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             chip("Temperature", showT, "climate_pick_temp") { if (!showT || showH) showT = !showT }
@@ -197,7 +196,7 @@ fun ClimateChart(pts: List<AirPoint>, atS: Long, dayStartS: Long, e: DailyDataEn
             }
         }) { drawClimate(pts, dayStartS, win, cursor, e, showT, showH, sens, gps) }
         if (win.start > 0f || win.endInclusive < DAY_S) Text("whole day", style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
-            modifier = Modifier.align(Alignment.End).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).clickable { win = 0f..DAY_S }
+            modifier = Modifier.align(Alignment.End).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp)).clickable { win = 0f..DAY_S }
                 .padding(horizontal = 10.dp, vertical = 4.dp).testTag("climate_reset"))
         // the day so far, up to the time on the rail: average and highest
         Column(Modifier.fillMaxWidth().testTag("climate_sums")) {
@@ -238,7 +237,7 @@ private fun DrawScope.drawClimate(pts: List<AirPoint>, day0: Long, win: ClosedFl
     fun yT(v: Double) = (top + pH - (v - tLo) / (tHi - tLo) * pH).toFloat()
     fun yH(v: Double) = (top + pH - (v - hLo) / (hHi - hLo) * pH).toFloat()
     val nc = drawContext.canvas.nativeCanvas
-    val lbl = Paint().apply { isAntiAlias = true; textSize = 10.5f * px; color = Color.White.copy(alpha = 0.6f).toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
+    val lbl = Paint().apply { isAntiAlias = true; textSize = 10.5f * px; color = Color.White.copy(alpha = 0.8f).toArgb(); typeface = com.example.ui.theme.AppFonts.mono }
     fun gridStep(lo: Double, hi: Double, base: Double) = run { var s = base; while ((hi - lo) / s > 6) s *= 2; s }
     if (showT) {
         lbl.textAlign = Paint.Align.RIGHT

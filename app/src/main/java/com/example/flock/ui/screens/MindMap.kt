@@ -99,7 +99,7 @@ fun MindMapSection(d: OutputData, events: List<FlockEventEntity>, initial: Strin
     SectionCard(GIcon.GRAPH, "Map", "map") {
         Trail(path, d.flock?.name ?: "Flock") { i -> trail = path.take(i + 1).joinToString("|") }
         Stage3D(focus, values, byKind, d.flock?.name ?: "Flock", d.day, ::go)
-        Text("Tap a point to step to it · a finger sideways turns it", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+        Text("Tap a point to step to it · a finger sideways turns it", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
         if (!focus.startsWith("group:") && focus != "center") KeyLine(RAISES to "raises", LOWERS to "lowers", Color.White.copy(alpha = 0.7f) to "shapes", EVENT_COLOR to "event")
         else KeyLine(kindColor(ValueKind.PRESENT) to "entered", kindColor(ValueKind.PREDICTED) to "worked out", Color.White to "setting", EVENT_COLOR to "event")
         NodePanel(focus, values, byKind, d, ::go)
@@ -263,8 +263,8 @@ private fun Stage3D(focus: String, values: Map<String, NodeValue?>, byKind: Map<
         if (wired) {
             // which side is which
             val lab = MaterialTheme.typography.labelSmall
-            if (shown.any { it.p.edge?.kind == EdgeKind.DEPENDS && it.p.inward }) Text("comes from", style = lab, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.TopStart))
-            if (shown.any { it.p.edge != null && !it.p.inward && it.p.edge.kind != EdgeKind.RELATION }) Text("moves", style = lab, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.TopEnd))
+            if (shown.any { it.p.edge?.kind == EdgeKind.DEPENDS && it.p.inward }) Text("comes from", style = lab, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.align(Alignment.TopStart))
+            if (shown.any { it.p.edge != null && !it.p.inward && it.p.edge.kind != EdgeKind.RELATION }) Text("moves", style = lab, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.align(Alignment.TopEnd))
         }
         // ---- the points: buttons, far ones first so near ones lie on top
         shown.sortedBy { it.depth }.forEach { s ->
@@ -302,7 +302,7 @@ private fun StageButton(p: StagePoint, v: NodeValue?, byKind: Map<String, List<F
                 Box(Modifier.size(if (p.big) 58.dp else 48.dp).background(Color.Black, CircleShape).border(if (p.big) 1.6.dp else 1.dp, groupColor(g).copy(alpha = if (p.big) 1f else 0.7f), CircleShape),
                     contentAlignment = Alignment.Center) { GameIcon(groupIcon(g), if (p.big) 34.dp else 28.dp) }
                 Text(g.label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
-                if (!p.big) Text(FlockGraph.props.count { it.group == g }.toString(), style = num, color = Color.White.copy(alpha = 0.55f))
+                if (!p.big) Text(FlockGraph.props.count { it.group == g }.toString(), style = num, color = Color.White.copy(alpha = 0.8f))
             }
         }
         else -> {
@@ -317,7 +317,7 @@ private fun StageButton(p: StagePoint, v: NodeValue?, byKind: Map<String, List<F
                 val text = events?.let { "×$it" } ?: v?.text
                 if (text != null) Text(text, style = if (p.big) MaterialTheme.typography.titleSmall.copy(fontFamily = com.example.ui.theme.NumberFont) else num,
                     color = if (events != null) EVENT_COLOR else v?.kind?.let { kindColor(it) } ?: Color.White.copy(alpha = 0.8f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                if (p.more > 0) Text("+${p.more} more below", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f), maxLines = 1)
+                if (p.more > 0) Text("+${p.more} more below", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
             }
         }
     }
@@ -442,7 +442,7 @@ private fun NodePanel(selected: String?, values: Map<String, NodeValue?>, byKind
 private fun EventLog(events: List<FlockEventEntity>, d: OutputData) {
     Text("Events", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(top = 6.dp))
     if (events.isEmpty()) { Text("Every save, lifting, feeding and barricade move is kept here from now on.", style = MaterialTheme.typography.labelMedium,
-        color = Color.White.copy(alpha = 0.6f)); return }
+        color = Color.White.copy(alpha = 0.8f)); return }
     Column(Modifier.fillMaxWidth().testTag("event_log"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         events.take(15).forEach { e ->
             val kind = EventKind.of(e.kind)
@@ -456,11 +456,11 @@ private fun EventLog(events: List<FlockEventEntity>, d: OutputData) {
                     val who = e.enteredBy.substringBefore("@").takeIf { it.isNotBlank() }
                     val late = e.enteredAt - e.happenedAt > 30 * 60_000L
                     if (late || who != null) Text(listOfNotNull(if (late) "entered " + whenText(e.enteredAt, d) else null, who?.let { "by $it" }).joinToString(" "),
-                        style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+                        style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
                 }
             }
         }
-        if (events.size > 15) Text("${events.size - 15} more in the sheet's Events tab", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+        if (events.size > 15) Text("${events.size - 15} more in the sheet's Events tab", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
     }
 }
 
