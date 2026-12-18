@@ -104,16 +104,16 @@ class V114Test {
         rule.mainClock.advanceTimeBy(500)
         assertEquals(1, roots()); rule.onRoot().captureRoboImage("src/test/screenshots/v115_morning.png")
         // the entry is out without a tap, at yesterday's last pans; then the first feeding: a tap on its cell
-        rule.onNodeWithText("Yesterday's pans empty at", useUnmergedTree = true).assertExists(); tap("feedcheck_save"); assertEquals(12, empty!!.first); assertEquals("18:30", empty!!.second)
+        rule.onNodeWithText("Last night, empty", useUnmergedTree = true).assertExists(); tap("feedcheck_save"); assertEquals(12, empty!!.first); assertEquals("18:30", empty!!.second)
         tap("feedcheck_loaded"); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("05:54")
         setTime(5, 50); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("05:50")
         val b = Math.round(d.bagsOf(0, 2) * 2) / 2.0; tap("feedcheck_bags_n_more"); tap("feedcheck_save")
         assertEquals("05:50", check!!.first); assertEquals(b + 0.5, check!!.third!!, 0.0); assertEquals(1, roots())
         // loaded: the entry goes on to its pans, then to the second feeding; a time after now can't be saved
         d = at(13, mapOf(d12, 13 to Triple("05:50", "", "05:50=10")), set18); h = 15.2; rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithText("Feeding 1, pans empty at", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Feeding 1 empty", useUnmergedTree = true).assertExists()
         d = fed("05:50=10"); h = 18.0; rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithText("Feeding 2, loaded at", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_second.png")
+        rule.onNodeWithText("Feeding 2 loaded", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_second.png")
         setTime(18, 5); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("after now"); tap("feedcheck_save"); assertNull(later)
         setTime(18, 0); tap("feedcheck_save"); assertEquals("18:00", later!!.second); assertNull(later!!.first)
         // held, + goes on
@@ -122,7 +122,7 @@ class V114Test {
         tap("feedcheck_save"); assertTrue("${later!!.third}", later!!.third!! > d.bagsOf(1, 2) + 3)
         // all in, the last pans still to come: the entry stands at them
         d = fed("05:50=10;18:00=11"); h = 23.3; rule.mainClock.advanceTimeBy(500); assertEquals(1, roots())
-        rule.onNodeWithText("Feeding 2, pans empty at", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_evening.png")
+        rule.onNodeWithText("Feeding 2 empty", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_evening.png")
     }
 
     @Test fun timeStepsOfFive() {

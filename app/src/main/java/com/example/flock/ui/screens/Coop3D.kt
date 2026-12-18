@@ -163,6 +163,14 @@ internal const val VIEW_LEN_FT = 10.0
 
 private val NAMES = listOf("Pip", "Dot", "Hazel", "Tiko")
 internal enum class Trait(val label: String) { CURIOUS("curious"), GLUTTON("big eater"), LAZY("lazy"), CHATTY("chatty"), PLAIN("") }
+/** v133: how a bird feels, shown as a tint on it (first that applies, in this order) */
+internal enum class Feel(val word: String, val color: Color) {
+    HOT("hot", Color(0xFFF07A5A)), COLD("cold", Color(0xFF7CB4F0)), THIRSTY("thirsty", Color(0xFF4FD8D8)),
+    HUNGRY("hungry", Color(0xFFF2B63B)), FAR("far", Color(0xFFE57BB8)), HUMID("humid", Color(0xFFB9A2E8)), OK("", Color.White)
+}
+/** v133: the most a bird should walk to an open pan (SpacePlan) and to a nipple (Aviagen: water within 3 m), m */
+internal const val FEED_WALK_M = com.example.flock.domain.SpacePlan.MAX_WALK_M
+internal const val WATER_WALK_M = 3.0
 private val ZS = listOf(-1.1, 0.4, -0.35, 1.1)   // size spread (z-scores) of the four named birds
 
 internal class Bird(val name: String, val trait: Trait, val z: Double, seed: Int) {
@@ -186,6 +194,11 @@ internal class Bird(val name: String, val trait: Trait, val z: Double, seed: Int
     var pant = 0.0; var wings = 0.0
     /** lie down on arriving (a chick joining a huddle) */
     var thenRest = false
+    /** v133: how it feels and how strongly that shows (0–1); the nearest open pan and nipple and how far, m */
+    var feel = Feel.OK; var tint = 0.0; var feelT = (seed % 9) * 0.05
+    var nearPan = -1; var panD = 0.0; var nearNip = -1; var nipD = 0.0
+    val tol2 = (tol * 7919.0) % 1.0
+    val tol3 = (tol * 104729.0) % 1.0
 }
 
 private fun smooth(a: Double, b: Double, x: Double): Double { val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0); return t * t * (3 - 2 * t) }
@@ -397,6 +410,7 @@ internal class CoopSim {
             birds.sortedWith(compareBy<Bird>({ it.lite }, { it.fullness })).forEach { b -> if (b.state != "sleep") { b.fullness = min(b.fullness, 0.5); val i = pickPan(b); if (i >= 0) { b.state = "goEat"; b.panI = i; b.t = 0.0; b.dur = 20.0 } } }
         }
         stepEffects(dt, inp)
+        updateFeels(dt, inp)
         val sh = shape
         val heavy = smooth(18.0, 45.0, inp.age.toDouble())
         birds.forEach { b ->
@@ -495,6 +509,39 @@ internal class CoopSim {
     }
 
     /** Birds that fit round one pan's rim, shoulder to shoulder, at today's size. */
+    /** v133: each bird's feeling, worked out a couple of times a second (its tint eases in and out) */
+    private fun updateFeels(dt: Double, inp: CoopInput) {
+        val cold = smooth(1.5, 5.0, -inp.heatLoadC)
+        val humid = smooth(75.0, 95.0, inp.rhPct) * 0.35
+        val thirst = inp.thirsty ?: 0.0
+        val open = pans.withIndex().filter { it.value.open }
+        birds.forEach { b ->
+            b.feelT -= dt
+            if (b.feelT <= 0) {
+                b.feelT = 0.45
+                var bp = -1; var bd = Double.MAX_VALUE
+                open.forEach { (i, p) -> val d = hypot(p.x - b.x, p.z - b.zz); if (d < bd) { bd = d; bp = i } }
+                b.nearPan = bp; b.panD = if (bp >= 0) bd else 0.0
+                var bn = -1; var nd = Double.MAX_VALUE
+                nipples.forEachIndexed { i, n -> val d = hypot(n.x - b.x, n.z - b.zz); if (d < nd) { nd = d; bn = i } }
+                b.nearNip = bn; b.nipD = if (bn >= 0) nd else 0.0
+                // a bird near the window's ends may have a nearer pan or nipple outside it: not called far
+                val inside = b.x > WATER_WALK_M && b.x < sx - WATER_WALK_M
+                val far = inside && ((bp >= 0 && b.panD > FEED_WALK_M) || (bn >= 0 && b.nipD > WATER_WALK_M))
+                b.feel = when {
+                    b.pant > 0.5 -> Feel.HOT
+                    cold > b.tol -> Feel.COLD
+                    thirst > b.tol2 -> Feel.THIRSTY
+                    b.fullness < 0.2 -> Feel.HUNGRY
+                    far -> Feel.FAR
+                    humid > b.tol3 -> Feel.HUMID
+                    else -> Feel.OK
+                }
+            }
+            b.tint = damp(b.tint, if (b.feel == Feel.OK) 0.0 else 1.0, 2.5, dt)
+        }
+    }
+
     private fun panCap(): Int {
         val s = cbrt(max(40.0, birds.firstOrNull()?.weightG ?: 42.0) / 42.0) * 0.1
         val rim = panR + shape.rz * s * 0.9
@@ -1078,6 +1125,7 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
         val at = drawBird(b, sh, light, ::P, k, pr.camX, pr.camZ, pr.flat, lod)
         if (!b.lite) nameAt += b to at
     }
+    drawFeelsAndWalks(sim, ::P, S)
     // numbers of a tapped bird, next to it
     if (sel != null) {
         val lp = Paint().apply { isAntiAlias = true; textSize = (size.width / 30f).coerceIn(11f * density, 15f * density); typeface = com.example.ui.theme.AppFonts.mono }
@@ -1166,6 +1214,55 @@ private fun DrawScope.drawCoop(sim: CoopSim, inp: CoopInput, light: Float, now: 
 private fun hhmm(h: Double): String { val m = ((h % 24 + 24) % 24 * 60).toInt(); return String.format("%02d:%02d", m / 60, m % 60) }
 
 /** Draws one bird and returns where its name goes. [lite] birds (the crowd) get shadow, body, head and beak only. */
+/**
+ * v133: at three feeders in the window, a thin line from the pan to the farthest bird eating there and on from that bird to
+ * its nearest nipple, each with its length in ft (amber past the walk limit); and a row of the feelings showing, with counts.
+ */
+private fun DrawScope.drawFeelsAndWalks(sim: CoopSim, P: (Double, Double, Double) -> Offset, S: Double) {
+    val open = sim.pans.withIndex().filter { it.value.open }.sortedBy { it.value.x }
+    val paint = Paint().apply { isAntiAlias = true; textSize = (size.width / 34f).coerceIn(9.5f * density, 12.5f * density); typeface = com.example.ui.theme.AppFonts.mono }
+    val warn = Color(0xFFF2A93B)
+    fun label(t: String, at: Offset, col: Color) {
+        val w = paint.measureText(t) + 10f; val h = paint.textSize * 1.25f
+        drawRoundRect(Color.Black.copy(alpha = 0.72f), Offset(at.x - w / 2, at.y - h / 2), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2))
+        paint.color = col.toArgb(); paint.textAlign = Paint.Align.CENTER
+        drawContext.canvas.nativeCanvas.drawText(t, at.x, at.y + paint.textSize * 0.36f, paint)
+    }
+    if (open.size >= 1) {
+        val picks = listOf(open.size / 6, open.size / 2, open.size * 5 / 6).distinct().map { open[it.coerceIn(0, open.size - 1)].index }.distinct()
+        picks.forEach { pi ->
+            val p = sim.pans[pi]
+            val b = sim.birds.filter { it.nearPan == pi }.maxByOrNull { it.panD } ?: return@forEach
+            val over = b.panD > FEED_WALK_M
+            val c = if (over) warn else Color.White.copy(alpha = 0.8f)
+            val a = P(p.x, 0.01, p.z); val e = P(b.x, 0.01, b.zz)
+            drawLine(c, a, e, 1.6f, StrokeCap.Round)
+            drawCircle(c, 2.2f, e)
+            label(Fmt.n(b.panD / FT, 0) + " ft", Offset((a.x + e.x) / 2, (a.y + e.y) / 2), c)
+            val n = sim.nipples.getOrNull(b.nearNip) ?: return@forEach
+            val wo = b.nipD > WATER_WALK_M
+            val wc = if (wo) warn else ValueMin
+            val w = P(n.x, 0.01, n.z)
+            drawLine(wc, e, w, 1.6f, StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
+            label(Fmt.n(b.nipD / FT, 0) + " ft", Offset((e.x + w.x) / 2, (e.y + w.y) / 2), wc)
+        }
+    }
+    // the feelings showing: a dot, the word, how many (only those there are)
+    val counts = sim.birds.filter { it.feel != Feel.OK && it.tint > 0.5 }.groupingBy { it.feel }.eachCount()
+    if (counts.isEmpty()) return
+    val pad = 9.dp.toPx(); val lh = paint.textSize * 1.35f
+    var x = pad; val y = pad + lh * 3.2f
+    paint.textAlign = Paint.Align.LEFT
+    Feel.values().filter { it in counts }.forEach { f ->
+        drawCircle(f.color, paint.textSize * 0.32f, Offset(x + paint.textSize * 0.32f, y - paint.textSize * 0.33f))
+        x += paint.textSize * 0.9f
+        val t = f.word + " " + counts[f]
+        paint.color = Color.White.copy(alpha = 0.8f).toArgb()
+        drawContext.canvas.nativeCanvas.drawText(t, x, y, paint)
+        x += paint.measureText(t) + paint.textSize * 0.9f
+    }
+}
+
 private fun DrawScope.drawBird(b: Bird, sh: Shape, light: Float, P: (Double, Double, Double) -> Offset, k: Float, camX: Double, camZ: Double, flat: Double, lod: Int = 2): Offset {
     val lite = b.lite
     val lean = lite && lod < 2      // no shadow or beak
@@ -1177,7 +1274,10 @@ private fun DrawScope.drawBird(b: Bird, sh: Shape, light: Float, P: (Double, Dou
     val near = if (rxv * camX + rzv * camZ >= 0) 1.0 else -1.0
     val bodyY = (sh.L + sh.ry * 0.95 - b.sit * sh.L * 0.95) * s + b.jump
     val dim = 0.45f + 0.55f * light
-    val bodyCol = sh.body.copy(red = sh.body.red * dim, green = sh.body.green * dim, blue = sh.body.blue * dim)
+    val base0 = sh.body.copy(red = sh.body.red * dim, green = sh.body.green * dim, blue = sh.body.blue * dim)
+    // v133: tinted by how it feels
+    val fc = b.feel.color
+    val bodyCol = if (b.tint > 0.02 && b.feel != Feel.OK) lerpColor(base0, fc.copy(red = fc.red * dim, green = fc.green * dim, blue = fc.blue * dim), 0.6 * b.tint) else base0
     val ink = Color(0xFF1A1410)
     // shadow
     val sc = P(b.x, 0.0, b.zz); val shR = (sh.rz * s * k * 1.1).toFloat()

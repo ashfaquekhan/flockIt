@@ -201,6 +201,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v133 | Main window did not show how the birds feel | Only panting/wings drawn | Per-bird feel (hot/cold/thirsty/hungry/far/humid) tints the bird; row of counts |
+| v133 | Feeder and nipple distance not seen in the main window | Only in separate walk drawings | Thin lines at three feeders: pan→farthest bird→nipple with ft |
+| v133 | Feed plan too wordy, statements spread over lines | Long labels, formula line, repeated area text | Short labels, formula and area lines dropped, one-row keys, 40-char test |
 | v132 | A feed loading could be saved at a time later than now | No check against the clock | View model refuses loadings after now + 5 min with a message; the clock marks it |
 | v132 | Day bar could be slid far into days not yet come (to the harvest age) | v81 ran the bar to the harvest age | Bar ends at tomorrow (or the last day entered) |
 | v132 | Tasks and the by-age check reminders (nipple line etc.) were noise | Tasks tab + FarmChecks.byAge in the notices | Tasks tab, task alarms and by-age checks removed; other alerts kept |

@@ -8,6 +8,16 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v133 — 2026-12-18 · Birds coloured by how they feel, walk lines at three feeders, shorter feed words · no DB change
+- **Birds' window:** each bird is tinted by what it feels most: hot (panting), cold, thirsty, hungry, far (more than 2 m to an
+  open pan or 3 m to a nipple), humid; plain when fine. One small row in the window names only the feelings showing, with counts.
+  The animation itself is unchanged.
+- **Walk lines:** at three feeders in the window, a thin line from the pan to the farthest bird eating there and a dashed one on to
+  its nearest nipple, each with its ft on a dark pill; amber past the limit.
+- **Feed plan words:** "Feeding 1 empty", "Feeding 2 loaded", "Feeding 2 plan", "Last night, empty"; the empty note is only the
+  time it lasted ("4 h 50 m"); the ladder's formula line and "pans in 0–299 ft" dropped; "Barricades", "Across", "56 a line";
+  the walk key in one row. A test keeps every Feed card text to 40 characters or less.
+
 ## v132 — 2026-12-18 · v131 look kept; no loadings in the future, day bar to tomorrow, Tasks gone, a Stock tab that looks ahead · no DB change
 - **Look:** the grouped one-page UI tried on branch `next-ui` is not released (user: the v131 look was better). This version is
   built on v131 and keeps its look.

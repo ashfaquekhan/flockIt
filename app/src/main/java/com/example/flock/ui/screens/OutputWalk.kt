@@ -83,9 +83,9 @@ fun WalkWaterDrawing(d: OutputData) {
 /** Under a walk drawing: what the circles are, and the spacing drawn. */
 @Composable
 private fun WalkCaption(lay: Layout, points: String, l: Travel.Limits) {
-    ColourKey(listOf(WalkNow to "walk now", WalkIdeal to "ideal ${Fmt.n(com.example.flock.ui.U.ft(l.safeM), 1)} ft", WalkMost to "most ${Fmt.n(com.example.flock.ui.U.ft(l.maxM), 1)} ft"))
-    ColourKey(listOf(WalkNow to "bird near", WalkFar to "far", WalkMost to "too far"))
-    Text(if (lay.grid) "$points one every ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} ft" else "lines ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} ft apart · $points ${Fmt.n(com.example.flock.ui.U.ft(lay.alongM), 1)} ft apart",
+    // v133: one key row; ideal and most carry their ft
+    ColourKey(listOf(WalkNow to "now", WalkIdeal to "ideal ${Fmt.n(com.example.flock.ui.U.ft(l.safeM), 1)}", WalkFar to "far", WalkMost to "most ${Fmt.n(com.example.flock.ui.U.ft(l.maxM), 1)} ft"))
+    Text(if (lay.grid) "$points every ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} ft" else "lines ${Fmt.n(com.example.flock.ui.U.ft(lay.gapM), 1)} · $points ${Fmt.n(com.example.flock.ui.U.ft(lay.alongM), 1)} ft",
         style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White.copy(alpha = 0.7f))
 }
 

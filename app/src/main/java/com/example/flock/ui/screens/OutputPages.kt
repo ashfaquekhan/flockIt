@@ -512,7 +512,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         add(PLine("Pans", vt(pat.label.lowercase(), PR), "", null,
             refs = listOf((if (pat.birdsPerPan < 1e6) Fmt.n(pat.birdsPerPan, 1) else "—") + (if (o.manual && d.traysOnFloor > 0) " per pan or tray" else " per pan") to kindColor(PR),
                 "ideal " + SpacePlan.AIM_BIRDS_PER_PAN.roundToInt() to kindColor(I), "max " + d.birdsPerPanMax.roundToInt() to kindColor(MX)),
-            sub = "${pat.openPerLine} open per line", subKind = PR, actual = pat.birdsPerPan.takeIf { it < 1e6 },
+            sub = "${pat.openPerLine} a line", subKind = PR, actual = pat.birdsPerPan.takeIf { it < 1e6 },
             min = SpacePlan.FEW_BIRDS_PER_PAN, max = d.birdsPerPanMax, band = SpacePlan.FEW_BIRDS_PER_PAN to SpacePlan.AIM_BIRDS_PER_PAN, tag = "tile_pans"))
         add(PLine("Barricades", vt(barText, if (isSet) E else PR), if (barText == "none") "" else "ft", null,
             refs = listOf("ideal $idealText" to kindColor(I)), sub = if (pending != null) "not set yet" else if (isSet) "as set" else "brooding plan", tag = "tile_barricades"))
@@ -648,7 +648,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 BarricadeSlider(shown.first.toFloat(), shown.second.toFloat(), L.toFloat(), pending != null || !isSet, ideal = idealFrom.toFloat() to idealTo.toFloat(), onChange = { a0, b0 ->
                     val a = snap(a0); val b = snap(b0); if (b - a >= 10) pending = listOf(a, b, all[2], all[3]) }, modifier = Modifier.testTag("barricade_slider"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Drag the barricades", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("Barricades", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
                     Text("ideal $idealText  ", style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = kindColor(I),
                         maxLines = 1, softWrap = false, modifier = Modifier.testTag("barricade_ideal"))
                     Text(if (shown.first < 0.5 && shown.second > L - 0.5) "none" else ft(shown.first) + "–" + ft(shown.second) + " ft",
@@ -659,7 +659,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                     val a = Math.round(a0).toDouble(); val b = Math.round(b0).toDouble().let { if (it > W - 0.5) W else it }
                     if (b - a >= 4) pending = listOf(all[0], all[1], a, b) }, modifier = Modifier.testTag("barricade_side_slider"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Across the house", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("Across", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
                     Text(if (all[2] < 0.5 && all[3] > W - 0.5) "none" else ft(all[2]) + "–" + ft(all[3]) + " ft",
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = kindColor(if (pending != null) PR else E),
                         modifier = Modifier.testTag("barricade_side_text"))

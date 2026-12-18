@@ -186,12 +186,12 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 val expected = if (at.night) d.pansOutNightH else if (at.k == fed - 1) d.pansOutH else null
                 // an empty time that can't be (03:50 for 15:50) opens on the one it was meant to be
                 val start = hourOf(was)?.let { if (wrong && at.k == 0 && !at.night) (it + 12) % 24 else it } ?: expected?.takeIf { now == null || it <= now } ?: now ?: from
-                FeedEntry(if (at.night) "Yesterday's pans empty at" else "Feeding ${at.k + 1}, pans empty at", start, null, 0.0, was.isNotBlank(), true,
+                FeedEntry(if (at.night) "Last night, empty" else "Feeding ${at.k + 1} empty", start, null, 0.0, was.isNotBlank(), true,
                     note = { h -> val took = ((h - from) % 24 + 24) % 24
                         when {
                             now != null && from + took > now + 0.02 -> "after now" to false
                             after != null && from + took > after + 0.02 -> "after the next one" to false
-                            else -> "lasted " + hm(took) to true
+                            else -> hm(took) to true
                         } },
                     onSave = { t, _ ->
                         if (at.night) onEmpty?.invoke(d.day - 1, if (d.lastNightFirst) null else hhmm(from), t)
@@ -212,7 +212,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                     nowH != null && h <= nowH + 0.02 -> "before now" to false
                     else -> "planned" to true
                 }
-                FeedEntry(if (ahead) "Feeding ${at.k + 1}, planned at" else "Feeding ${at.k + 1}, loaded at",
+                FeedEntry(if (ahead) "Feeding ${at.k + 1} plan" else "Feeding ${at.k + 1} loaded",
                     was?.first ?: (if (ahead) feeds.getOrNull(at.k) else nowH) ?: feeds.getOrNull(at.k) ?: 8.0, was?.second, plan, was != null, false,
                     toHeat = { h -> d.bagsUntilHeat(h) },
                     note = { h ->

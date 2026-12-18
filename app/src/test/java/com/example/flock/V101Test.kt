@@ -149,7 +149,7 @@ class V101Test {
         // v118: the next feeding stays at its golden hour (before: it moved to when the pans were seen empty)
         assertEquals("05:40", d.modelFeedTimes(2)[0]); assertEquals(d.modelFeedTimes(2)[1], OutputData(d.flock, d.farm, d.e.copy(pansEmptyAt = "05:40"), d.rows, emptyList(), null, emptyList(), false, false, FeedChoice()).modelFeedTimes(2)[1])
         // the empty entry says how long it lasted, and leaves the bags as they are
-        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("lasted 4 h 30 m")
+        tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("4 h 30 m")
         rule.onNodeWithTag("feedcheck_bags_n", useUnmergedTree = true).assertDoesNotExist(); tap("feedcheck_save"); assertEquals("10:10", saved!!.second); assertNull(saved!!.third)
         rule.onRoot().captureRoboImage("src/test/screenshots/v101_pins.png")
     }
