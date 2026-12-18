@@ -649,6 +649,9 @@ fun EntriesScreen(
                     }
                 }
                 // v130: what the Feed card logged for the same day, one tap to take it (the loadings carry the hours, this the day's total)
+                // v131 (asked 18 Dec): the loadings' bags already in the box when yesterday's feed is still blank, to save fast
+                LaunchedEffect(loadedYesterday, feedEnabled) { loadedYesterday?.let { (_, b) ->
+                    if (feedEnabled && feedUse.size == 1 && feedUse[0].bags.isBlank() && b > 0) feedUse[0].bags = com.example.flock.ui.Fmt.n(b, 1) } }
                 loadedYesterday?.let { (n, b) ->
                     val typed = feedUse.sumOf { it.bags.replace(',', '.').toDoubleOrNull() ?: 0.0 }
                     val off = typed > 0 && kotlin.math.abs(typed - b) > 0.25

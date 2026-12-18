@@ -180,11 +180,9 @@ object FlockCalc {
                  gaps: (DailyDataEntity) -> List<Double>? = { null }): List<com.example.flock.domain.FeedNeed.Day> {
         val by = rows.associateBy { it.dayNumber }
         return rows.map { r ->
-            // v130: the feed of a day for the feed model: its loadings on the Feed card when all are in (they carry the hours), else the
-            // bags entered the next morning (a day's total, no hours). A loading total far off the entry (over 15 %) is not taken.
-            val entered = by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 }
-            val loaded = notEntered(r).takeIf { it > 0 }
-            val poured = loaded?.takeIf { l -> entered == null || kotlin.math.abs(l - entered) <= 0.15 * entered } ?: entered ?: 0.0
+            // v131 (asked 18 Dec): the feed of a day for the feed model: its loadings on the Feed card when all are in (they carry the
+            // hours and lead), else only then the bags entered the next morning (a day's total, no hours)
+            val poured = notEntered(r).takeIf { it > 0 } ?: by[r.dayNumber + 1]?.let { usedKg(it, kgOf, bagKg) }?.takeIf { it > 0 } ?: 0.0
             com.example.flock.domain.FeedNeed.Day(r.dayNumber, weightAtFeed(r, zone, breed),
                 r.filledSamples().sumOf { it.second } + PhysiologicalEngine.parseWeights(r.indivWeights).size, eaters(r, zone), poured, check(r), feedings(r.dayNumber),
                 masses[r.dayNumber]?.takeIf { it.liftedToday > 0 }?.let { it.avgAfterKg * 1000 }, gaps(r))

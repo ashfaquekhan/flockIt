@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v131 — 2026-12-18 · The feed plot shows the bags left in the pans, the loadings always lead, the Entry box comes filled · no DB change
+- **Feed in the pans, as bags left (asked 18 Dec):** the day's bar is now a line of the bags in the pans hour by hour: green as loaded,
+  blue as expected, the ★ split dashed. Each feeding drops to its Empty (or carries what is left into the next pour); the pans empty sit
+  on the zero line, grey to the limit and amber past it, with how long; the house hot is a faint amber band, the no-feed hours outlined;
+  each pin shows its hour and bags. A finger on the plot reads the hour: bags left, to when and how much longer, ★ bags left.
+- **Loadings lead:** a day's feed for the feed model is its Feed card loadings whenever all are in, however far off the Entry bags;
+  only without them the Entry bags count (v130 dropped a total more than 15 % off).
+- **Entry page:** yesterday's feed box comes filled with the Feed card's loadings when it is blank (one feed type); Use stays for a changed one.
+
 ## v130 — 2026-12-18 · The Feed card's loadings and the Entry page's bags keep to their own jobs · no DB change
 - **Loadings lead the feed model (asked 18 Dec):** a day's feed for the feed need is its loadings on the Feed card when all are in
   (they carry the hours), else the bags typed on the Entry page the next morning (a day's total, no hours). A total more than 15 % off

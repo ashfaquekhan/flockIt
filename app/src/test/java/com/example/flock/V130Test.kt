@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -68,8 +69,8 @@ class V130Test {
         println("PROBE need " + before.needBags + " " + same.needBags + " " + off.needBags + " times " + before.daySchedule(2).feeds + " " + off.daySchedule(2).feeds)
         assertEquals(before.needBags, same.needBags, 1e-9); assertEquals(before.needBags, off.needBags, 1e-9)
         assertEquals(before.daySchedule(2).feeds, off.daySchedule(2).feeds)
-        // a total far off the loadings (over 15 %): the entry is taken
-        assertNotEquals(before.needBags, at(18, mapOf(18 to 34.0)).needBags, 1e-6)
+        // v131: the loadings lead even when the entry is far off; with no loadings the entry is taken
+        assertEquals(before.needBags, at(18, mapOf(18 to 34.0)).needBags, 1e-9)
     }
 
     @Test fun everyEmptyStretchCounts() {
@@ -87,7 +88,8 @@ class V130Test {
                 listOf(FeedTypeEntity(spreadsheetId = "S", code = "B1", name = "B1", bagKg = 60.0)), com.example.flock.ui.LockStatus(isPastDay = false, isToday = true, isFuture = false, isHardLocked = false, cutoffTime = "11:00", isCutoffApproaching = false), "k130", listOf(50), emptyList(), {}, {},
                 farm = farm, lastFeedType = "B1", loadedYesterday = 2 to 26.0) } } }
         rule.onNodeWithTag("feed_loaded_yesterday").assertExists()
-        rule.onNodeWithTag("feed_use_loaded").performClick(); rule.waitForIdle()
+        // v131: the loadings' bags are already in the box, nothing to tap
+        rule.waitForIdle(); rule.onNodeWithText("26.0", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("feed_use_loaded").assertDoesNotExist()
         rule.onRoot().captureRoboImage("src/test/screenshots/v130_entry_loaded.png")
     }

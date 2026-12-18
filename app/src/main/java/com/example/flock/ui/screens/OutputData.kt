@@ -659,6 +659,8 @@ class OutputData(
     private val eatRate: ((Double) -> Double)? by lazy { eatSpeed?.let { s -> { h: Double -> needBags / 24 * s.at(h) } } }
     /** the same from the days before only: what is set in the morning (the first feeding's hour, the pans) stays through the day */
     private val eatRateAm: ((Double) -> Double)? by lazy { if (needBags <= 0) null else com.example.flock.domain.FeedSplit.speed(pansSeen.filter { it.day < day })?.let { s -> { h: Double -> needBags / 24 * s.at(h) } } }
+    /** v131: bags an hour the pans empty at, by the hour, for the feed plot: the flock's speed, else the day's need eaten evenly */
+    val pansRate: (Double) -> Double by lazy { eatRate ?: eatRateAm ?: { _: Double -> max(0.0, needBags) / 24 } }
     /** the first feeding's hour the day after one at [h]: towards the farm's usual hour, an hour at most: the birds learn the clock */
     private fun steady(h: Double): Double = h + (usualFirstH - h).coerceIn(-1.0, 1.0)
     /** the longest the pans may stand empty in one gap today (6 h only in heat measured in the house) */
