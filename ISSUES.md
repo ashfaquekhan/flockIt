@@ -201,6 +201,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v134 | Feeding split vanished from the Feed card once both feedings were loaded | SplitSlider returned when nothing was left to split | Read-only loaded split bar with ★ ticks |
+| v134 | Bags loaded/set (27) not shown as a labelled white mark; predicted (28) stayed outlined | Slider only knew min/ideal/predicted/com/max | Own white "loaded"/"set" chip, outlined, knob on it |
 | v133 | Main window did not show how the birds feel | Only panting/wings drawn | Per-bird feel (hot/cold/thirsty/hungry/far/humid) tints the bird; row of counts |
 | v133 | Feeder and nipple distance not seen in the main window | Only in separate walk drawings | Thin lines at three feeders: pan→farthest bird→nipple with ft |
 | v133 | Feed plan too wordy, statements spread over lines | Long labels, formula line, repeated area text | Short labels, formula and area lines dropped, one-row keys, 40-char test |

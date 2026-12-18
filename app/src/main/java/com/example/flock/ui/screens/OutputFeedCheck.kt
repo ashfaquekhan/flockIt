@@ -299,11 +299,45 @@ fun panDots(p: OutputData.PanPattern): String = "●".repeat(p.on.coerceIn(1, 6)
  * the start (the marks), dragged in half bags. Under each part: its bags and its pans (●●●○ = 3 on · 1 off), red when the lines can't feed
  * the birds with so few. Then what a line, a feeding and the day take, least to most. A feeding loaded keeps its bags; the rest is split.
  */
+/** v134: the day's split once every feeding is loaded: one bar in the loaded parts, ★ ticks where the ideal split would cut it */
+@Composable
+private fun SplitLoaded(d: OutputData, n: Int) {
+    val yours = (0 until n).map { d.bagsOf(it, n) }
+    val total = yours.sum(); if (total <= 0) return
+    val star = remember(d, n) { d.idealDay(d.poured.take(n).map { it.first })?.first?.takeIf { it.size == n } }
+    val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
+    val green = Color(0xFF5BD38A); val calm = Color(0xFF7CB4F0)
+    fun bags(l: List<Double>) = l.joinToString(" | ") { Fmt.n(Math.round(it * 2) / 2.0, 1) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_split_loaded"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Split", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(bags(yours), style = num, color = Color.White, maxLines = 1, softWrap = false)
+            if (star != null) Text("   ★ " + bags(star), style = num, color = calm, maxLines = 1, softWrap = false)
+        }
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+            val gap = 3.dp.toPx(); val h = 10.dp.toPx(); val y = (size.height - h) / 2
+            var x = 0f
+            yours.forEach { b ->
+                val w = (size.width * (b / total)).toFloat()
+                drawRoundRect(green.copy(alpha = 0.75f), Offset(x, y), Size(kotlin.math.max(0f, w - gap), h), androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2))
+                x += w
+            }
+            if (star != null) {
+                val st = star.sum().takeIf { it > 0 } ?: return@Canvas
+                var c = 0.0
+                star.dropLast(1).forEach { b -> c += b; val sx = (size.width * (c / st)).toFloat()
+                    drawLine(calm, Offset(sx, 0f), Offset(sx, size.height), 2.dp.toPx()) }
+            }
+        }
+    }
+}
+
 @Composable
 fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
     val m = d.poured.size.coerceAtMost(n)
     val k = n - m
-    if (k <= 0) return
+    // v134: all loaded: the split stays in view, as loaded, with the ★ split marked on it
+    if (k <= 0) { SplitLoaded(d, n); return }
     val num = com.example.ui.theme.NumberFont
     val pr = kindColor(ValueKind.PREDICTED)
     val shares0 = d.sharesFor(n)

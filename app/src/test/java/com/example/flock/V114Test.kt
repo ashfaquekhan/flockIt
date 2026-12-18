@@ -150,10 +150,13 @@ class V114Test {
         s.performTouchInput { swipe(centerRight.copy(x = right - 30f), center, 300) }; rule.mainClock.advanceTimeBy(600)
         assertTrue("$set", set.isEmpty())
         // from the knob it does
-        val m = bagMarksOf(d); val lo = m.minOf { it.bags }; val hi = m.maxOf { it.bags }
-        s.performTouchInput { val pad = 14.dp.toPx(); val x = pad + ((18.0 - lo) / (hi - lo)).toFloat() * (width - 2 * pad)
-            swipe(center.copy(x = x), center.copy(x = width - pad), 400) }
+        // v134: once loaded the knob stands on the loaded total (its own white mark)
+        val k0 = d.totalBags
+        val m = bagMarksOf(d).map { it.bags } + k0; val lo = m.minOf { it }; val hi = m.maxOf { it }
+        rule.onNodeWithTag("bags_loaded", useUnmergedTree = true).assertExists()
+        s.performTouchInput { val pad = 14.dp.toPx(); val x = pad + ((k0 - lo) / (hi - lo)).toFloat() * (width - 2 * pad)
+            swipe(center.copy(x = x), center.copy(x = if (k0 - lo > hi - k0) pad else width - pad), 400) }
         rule.mainClock.advanceTimeBy(500)
-        assertEquals(1, set.size); assertTrue("$set", set.last()!! > 20.0)
+        assertEquals(1, set.size); assertTrue("$set", kotlin.math.abs(set.last()!! - k0) > 1.0)
     }
 }

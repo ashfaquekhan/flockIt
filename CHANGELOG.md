@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v134 — 2026-12-18 · The split stays once all is loaded; the loaded/set bags are a white mark on the slider · no DB change
+- **Split:** once every feeding of the day is loaded the split no longer disappears: "Split 13.0 | 14.0" with a bar in the loaded
+  parts and ★ ticks where the ideal split would cut it (and "★ 16.0 | 12.0" beside it).
+- **Bags slider:** the bags loaded (all feedings in) or set by the farm stand as their own white chip ("loaded 27.0" / "set 27.0"),
+  outlined as the one in use, with the knob on them; predicted is no longer outlined then. A tapped mark (ideal, com …) stays itself.
+
 ## v133 — 2026-12-18 · Birds coloured by how they feel, walk lines at three feeders, shorter feed words · no DB change
 - **Birds' window:** each bird is tinted by what it feels most: hot (panting), cold, thirsty, hungry, far (more than 2 m to an
   open pan or 3 m to a nipple), humid; plain when fine. One small row in the window names only the feelings showing, with counts.

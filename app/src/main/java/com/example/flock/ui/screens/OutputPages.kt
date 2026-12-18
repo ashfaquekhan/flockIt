@@ -574,7 +574,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             sub = (if (d.allLoaded) "planned " + Fmt.n(d.dayBags, 1) else if (loaded != null) "loaded " + Fmt.n(loaded, 1) else "pour " + Math.round(d.dayBags)) +
                 " · " + Fmt.i((d.totalBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird",
             subKind = bagsKind, tag = "feed_conclusion"))
-        if (onBags != null && d.dayBags > 0) BagsSlider(d.dayBags, bagMarksOf(d), picked, onMove = { bagsNow = it },
+        // v134: what was loaded (all feedings in) or set stands on the slider as its own white mark, the one in use
+        val own = when { d.allLoaded && d.totalBags > 0 -> "loaded" to d.totalBags; picked -> "set" to d.dayBags; else -> null }
+        if (onBags != null && d.dayBags > 0) BagsSlider(own?.second ?: d.dayBags, bagMarksOf(d), picked || own != null, own = own, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         // v129: how long the day's bags keep feed in the pans on the ★ day: birds eat faster than bags ÷ 24 while there is feed, so
         // the bags run out before 24 h; the rest is the empty time, in the heat when split night first
@@ -1241,13 +1243,17 @@ fun bagMarksOf(d: OutputData): List<BagMark> {
  * half bag, or tap a name for exactly its number (v114: only a drag that starts on the knob sets it, so scrolling past cannot). [onMove] while the finger moves, [onSet] when it lets go (null: the predicted).
  */
 @Composable
-fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Double) -> Unit, onSet: (Double?) -> Unit) {
+fun BagsSlider(bags: Double, marks0: List<BagMark>, picked: Boolean, onMove: (Double) -> Unit, onSet: (Double?) -> Unit,
+               own: Pair<String, Double>? = null) {
+    // v134: the farm's number as its own white mark, unless it is one of the marks already (a tapped ideal stays "ideal")
+    val ownMark = own?.takeIf { (n, b) -> n == "loaded" || marks0.none { abs(it.bags - b) < 0.05 } }?.let { BagMark(it.first, it.second, Color.White) }
+    val marks = (marks0 + listOfNotNull(ownMark)).sortedBy { it.bags }
     val lo = marks.minOf { it.bags }; val hi = marks.maxOf { it.bags }
     if (hi - lo < 0.1) return
     val moveNow by androidx.compose.runtime.rememberUpdatedState(onMove)
     val setNow by androidx.compose.runtime.rememberUpdatedState(onSet)
     val bagsNow by androidx.compose.runtime.rememberUpdatedState(bags)
-    val accent = kindColor(if (picked) P else PR)
+    val accent = if (ownMark != null) Color.White else kindColor(if (picked) P else PR)
     Column(Modifier.fillMaxWidth().testTag("bags_slider_box")) {
         Canvas(Modifier.fillMaxWidth().height(48.dp).testTag("bags_slider")
             .pointerInput(lo, hi) {
@@ -1270,8 +1276,8 @@ fun BagsSlider(bags: Double, marks: List<BagMark>, picked: Boolean, onMove: (Dou
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             marks.forEach { m ->
-                val on = if (m.plan) !picked else picked && abs(m.bags - bags) < 0.005
-                Column(Modifier.weight(if (m.plan) 1.35f else 1f).border(1.dp, m.color.copy(alpha = if (on) 1f else 0f), RoundedCornerShape(8.dp))
+                val on = if (ownMark != null) m === ownMark else if (m.plan) !picked else picked && abs(m.bags - bags) < 0.005
+                Column(Modifier.weight(if (m.plan) 1.35f else if (m === ownMark) 1.2f else 1f).border(1.dp, m.color.copy(alpha = if (on) 1f else 0f), RoundedCornerShape(8.dp))
                     .clickable { onSet(if (m.plan) null else m.bags) }.padding(vertical = 4.dp).testTag("bags_" + m.name), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(m.name, style = MaterialTheme.typography.labelMedium, color = m.color, maxLines = 1, softWrap = false)
                     Text(Fmt.n(m.bags, 1), style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.example.ui.theme.NumberFont), color = m.color, maxLines = 1, softWrap = false)

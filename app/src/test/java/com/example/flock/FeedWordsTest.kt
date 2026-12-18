@@ -61,17 +61,17 @@ class FeedWordsTest {
     private val g = listOf(null, 53.75, 67.25, 77.75, 109.0, 131.5, 158.17, 185.3, 228.33, 262.38, 319.0, 362.75, 398.9)
     private val n = listOf(0, 20, 20, 20, 20, 20, 30, 50, 30, 40, 50, 40, 60)
 
-    private fun at(day: Int, loaded: String = ""): OutputData {
+    private fun at(day: Int, loaded: String = "", feedings: String = ""): OutputData {
         val rows = (0..day).map { d -> DailyDataEntity(spreadsheetId = "S", flockId = "F", dayNumber = d, date = java.time.LocalDate.parse("2026-11-30").plusDays(d.toLong()).toString(),
             mortality = dead.getOrElse(d) { 0 }, feedBagsUsed = bags.getOrElse(d) { 0.0 }, feedUsedType = "B1",
             w1 = g.getOrNull(d)?.let { it * n.getOrElse(d) { 50 } }, n1 = g.getOrNull(d)?.let { n.getOrElse(d) { 50 } },
-            feedLoadedAt = if (d == day) loaded else "") }
+            feedLoadedAt = if (d == day) loaded else "", feedings = if (d == day) feedings else "") }
         val r = FlockCalc.compute(nov, farm, ConfigEntity(spreadsheetId = "S"), rows, mapOf("B1" to 60.0))
         return OutputData(nov, farm, r.last(), r, emptyList(), null, emptyList(), true, false, FeedChoice())
     }
 
-    private fun shoot(day: Int, loaded: String, name: String) {
-        val d = at(day, loaded)
+    private fun shoot(day: Int, loaded: String, name: String, feedings: String = "") {
+        val d = at(day, loaded, feedings)
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState()).padding(12.dp)) {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(11.0, d.plannedFeedings), onBarricades = { _, _, _, _ -> }, onFeedCheck = { _, _, _ -> },
@@ -89,4 +89,11 @@ class FeedWordsTest {
 
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun day12Loaded() = shoot(12, "06:10", "d12")
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun day5() = shoot(5, "", "d5")
+
+    /** v134: both feedings loaded: the split stays (as loaded, ★ marked) and the loaded total is its own white mark on the bags slider */
+    @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun allLoaded() {
+        shoot(12, "02:40", "loaded", "02:40=13;17:00=14")
+        rule.onNodeWithTag("feed_split_loaded", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("bags_loaded", useUnmergedTree = true).assertExists()
+    }
 }
