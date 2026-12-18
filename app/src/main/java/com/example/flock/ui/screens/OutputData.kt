@@ -438,6 +438,41 @@ class OutputData(
     val stockKgTotal = recKgTD - usedKgTD
     val lastsDays: Double? = if (giveKg > 0) stockKgTotal / giveKg else null
     val toOrderBags = max(0.0, (remainPlanKg - stockKgTotal) / bagKg)
+
+    /** v132: bags in store at the end of each day entered, all types (received in, used out) */
+    val stockByDay: List<Pair<Int, Double>> by lazy {
+        var left = 0.0
+        upto.sortedBy { it.dayNumber }.map { r -> left += receivedByType(r).values.sum() - usedByType(r).values.sum(); r.dayNumber to left }
+    }
+    /** v132: the days bags came in, and how many */
+    val receivedDays: List<Pair<Int, Double>> by lazy { upto.map { it.dayNumber to receivedByType(it).values.sum() }.filter { it.second > 0 } }
+    /**
+     * v132: the company's feed, in bags, still to be eaten from today to the harvest age, by feed type: each day's chart feed
+     * (eaten during flock day n = chart row n+1) for the birds in the house now.
+     */
+    val needToHarvest: Map<String, Double> by lazy {
+        val m = LinkedHashMap<String, Double>()
+        val birds = live.toDouble().takeIf { it > 0 } ?: return@lazy m
+        for (n in day until harvestAge) {
+            val g = CompanyStandard.feedPerDay(CompanyStandard.duringDay(n)) ?: continue
+            val code = CompanyStandard.feedPhase(CompanyStandard.duringDay(n))
+            m[code] = (m[code] ?: 0.0) + g * birds / 1000.0 / kgPerBag(code)
+        }
+        m
+    }
+    /** v132: the store run down by the company's feed from today: (day, bags left) to the harvest age */
+    val stockAhead: List<Pair<Int, Double>> by lazy {
+        val birds = live.toDouble().takeIf { it > 0 } ?: return@lazy emptyList()
+        var left = stockBagsTotal
+        listOf(day to left) + (day until harvestAge).map { n ->
+            left -= (CompanyStandard.feedPerDay(CompanyStandard.duringDay(n)) ?: 0.0) * birds / 1000.0 / bagKg
+            (n + 1) to left
+        }
+    }
+    /** v132: the day the store runs out at the company's feed (null: it lasts to the harvest age) */
+    val stockOutDay: Int? get() = stockAhead.firstOrNull { it.second <= 0 }?.first
+    /** v132: the day a feed type is first eaten in this flock by the chart (its start), today or later */
+    fun phaseFrom(code: String): Int? = (0 until harvestAge).firstOrNull { CompanyStandard.feedPhase(CompanyStandard.duringDay(it)) == code }
     val dieselTD = upto.sumOf { it.dieselCansUsed }
 
     // ------------------------------- water -------------------------------
@@ -1001,7 +1036,8 @@ class OutputData(
                 a.ref, a.refName, a.icon?.name ?: "CHECK")
         }
         return of(Topic.BIRDS, com.example.flock.domain.FarmChecks.When.AFTER_ENTRY) + of(Topic.FEED, com.example.flock.domain.FarmChecks.When.AFTER_ENTRY) +
-            of(Topic.VENT, com.example.flock.domain.FarmChecks.When.MIDDAY) + of(Topic.ENV, com.example.flock.domain.FarmChecks.When.MIDDAY) + checksByAge
+            of(Topic.VENT, com.example.flock.domain.FarmChecks.When.MIDDAY) + of(Topic.ENV, com.example.flock.domain.FarmChecks.When.MIDDAY)
+        // v132: the checks by age (nipple line, feeder line, flushing, raking) are no longer asked
     }
 
     /** The floor plan's pans as a series over the floor it uses. */

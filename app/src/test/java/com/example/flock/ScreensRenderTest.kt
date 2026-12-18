@@ -66,7 +66,6 @@ import com.example.flock.ui.screens.FlocksScreen
 import com.example.flock.ui.screens.OutputScreen
 import com.example.flock.ui.screens.OutputData
 import com.example.flock.ui.screens.MindMapSection
-import com.example.flock.ui.screens.TasksScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -135,7 +134,7 @@ class ScreensRenderTest {
             topBar = { TopFlockBar(farm.farmName, flock, 11, 11, "30 Sep 2026", lock, weather, "synced", {}, {}, {}, {}, {}) },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("Entry" to Icons.Default.Edit, "Output" to Icons.Default.Insights, "Stock" to Icons.Default.Inventory2, "Tasks" to Icons.Default.Checklist).forEachIndexed { i, (l, ic) ->
+                    listOf("Entry" to Icons.Default.Edit, "Output" to Icons.Default.Insights, "Stock" to Icons.Default.Inventory2).forEachIndexed { i, (l, ic) ->
                         NavigationBarItem(selected = i == tab, onClick = {}, icon = { Icon(ic, null) }, label = { Text(l) })
                     }
                 }
@@ -167,11 +166,6 @@ class ScreensRenderTest {
         val r = rows(11)
         com.example.flock.ui.screens.StockScreen(flock, farm, r.last(), r, feedTypes)
     }
-    @Composable private fun tasks() = Dash(3) {
-        TasksScreen(listOf(TaskEntity(spreadsheetId = "t", taskId = "1", flockId = "f", block = "Morning", label = "Check drinkers", time = "06:00")),
-            11, 42, { _, _, _, _, _, _, _, _, _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _ -> },
-            footer = { val r = rows(11); com.example.flock.ui.screens.DayClockSection(flock, farm, r.last(), r, feedTypes, weather, hourly(), true, true) })
-    }
     @Composable private fun flocks() = FlocksScreen(farm.farmName, farm.timeZone, listOf(flock, flock.copy(flockId = "g", name = "Batch #2", status = "closed", startDate = "2026-07-01")),
         false, {}, {}, {}, { _, _, _, _, _, _, _ -> }, {}, { _, _ -> })
     @Composable private fun farms() = FarmsScreen(listOf(FarmRegistryEntity(spreadsheetId = "t", farmName = "Maa Tarini Farm")), "me@x.com", false, false,
@@ -191,7 +185,6 @@ class ScreensRenderTest {
     }
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun outputSmall() = shoot("output_small") { output() }
     @Config(qualifiers = "w412dp-h915dp-xxhdpi") @Test fun outputLarge() = shoot("output_large") { output() }
-    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun tasksSmall() = shoot("tasks_small") { tasks() }
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun flocksSmall() = shoot("flocks_small") { flocks() }
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun farmsSmall() = shoot("farms_small") { farms() }
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun signInSmall() = shoot("signin_small") { com.example.flock.ui.screens.SignInScreen({}, {}) }
@@ -514,19 +507,6 @@ class ScreensRenderTest {
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_flock_book.png")
         rule.onNodeWithTag("book_cell_43_1").performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("book_cell_43_1").assertIsNotSelected()
-    }
-    /** The day clock is under the tasks now, and no longer on the Output page; the likelihoods card is. */
-    @Config(qualifiers = "w360dp-h2400dp-xhdpi") @Test fun clockLivesUnderTheTasks() {
-        rule.mainClock.autoAdvance = false
-        var showTasks by mutableStateOf(false)
-        rule.setContent { MyApplicationTheme { if (showTasks) tasks() else output() } }
-        rule.mainClock.advanceTimeBy(1000)
-        assertTrue(rule.onAllNodesWithText("Day clock").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithTag("glance").assertExists()
-        showTasks = true
-        rule.mainClock.advanceTimeBy(1000)
-        rule.onAllNodesWithText("Day clock")[0].assertExists()
-        rule.onRoot().captureRoboImage("src/test/screenshots/screen_tasks_clock.png")
     }
     /** v68: the controller's marker beside the weather: green and its age while readings come, red once they stop. */
     @Config(qualifiers = "w360dp-h260dp-xhdpi") @Test fun theSensorMarkSaysWhetherTheControllerIsConnected() {

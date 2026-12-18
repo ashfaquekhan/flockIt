@@ -784,9 +784,22 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
      * v93: the day's feeding check on the day shown — the first feeding [loaded] at / its pans [empty] at ("HH:mm", "none",
      * "" clears; null leaves it). A loading time sets the "Pans empty?" reminder a few hours on; an empty time takes it away.
      */
+    /** v132: a loading at [hhmm] on flock day [day] would be later than now (a few minutes' grace): it is not saved */
+    private fun loadingInFuture(day: Int, hhmm: String?): Boolean {
+        val flock = _activeFlock.value ?: return false
+        val m = hhmm?.let { com.example.flock.domain.FeedDecision.Check.minutes(it) } ?: return false
+        val zone = try { ZoneId.of(_farm.value.timeZone) } catch (e: Exception) { ZoneId.systemDefault() }
+        val at = try { LocalDate.parse(flock.startDate).plusDays(day.toLong()).atStartOfDay(zone).plusMinutes(m.toLong()).toInstant().toEpochMilli() }
+            catch (e: Exception) { return false }
+        val ahead = at > System.currentTimeMillis() + LOAD_GRACE_MS
+        if (ahead) _userMessage.value = "A loading can't be in the future: day $day $hhmm is still to come"
+        return ahead
+    }
+
     fun setFeedCheck(loaded: String?, empty: String?, bags: Double? = null) {
         val flock = _activeFlock.value ?: return
         val day = _selectedDay.value
+        if (loaded != null && loaded.isNotBlank() && loaded != "none" && loadingInFuture(day, loaded)) return
         busy("Saving the feeding check") {
             repository.setFeedCheck(_selectedSpreadsheetId.value, flock.flockId, day, loaded, empty, null, false, authState.value.email, bags)
                 .onSuccess {
@@ -809,6 +822,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     fun setLaterFeeding(old: String?, new: String?, bags: Double?) {
         val flock = _activeFlock.value ?: return
         val day = _selectedDay.value
+        if (new != null && loadingInFuture(day, new)) return
         // v129: no row yet (a feeding in the night before the day's entry): one is made for it
         val row = _dailyRows.value.firstOrNull { it.dayNumber == day } ?: DailyDataEntity(spreadsheetId = _selectedSpreadsheetId.value, flockId = flock.flockId, dayNumber = day, date = "")
         busy("Saving the feeding") {
@@ -923,11 +937,8 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     private fun rescheduleAlerts() {
         val flock = _activeFlock.value ?: return
         val curDay = repository.calculateCurrentDay(flock.startDate, _farm.value.timeZone)
-        TaskNotify.scheduleUpcoming(
-            getApplication(),
-            _selectedSpreadsheetId.value, flock.flockId,
-            _tasks.value, curDay, repository.lastDayFor(flock, _farm.value.timeZone)
-        )
+        // v132: no tasks in the app: no task alarms, and those set before are taken back
+        TaskNotify.cancelUpcoming(getApplication(), _selectedSpreadsheetId.value, flock.flockId, _tasks.value, curDay)
     }
 
     private fun ingestNotificationCompletions() {
@@ -1256,3 +1267,6 @@ fun clashesOf(rows: List<DailyDataEntity>): List<Clash> = rows.filter { it.confl
         Clash(r.dayNumber, col, com.example.flock.sync.SheetSchema.columnLabel(col), com.example.flock.sync.SheetSchema.cellText(mine[col]), theirs)
     }
 }
+
+/** v132: how far past now a loading may be typed (the clock set a little ahead) */
+const val LOAD_GRACE_MS = 5 * 60_000L

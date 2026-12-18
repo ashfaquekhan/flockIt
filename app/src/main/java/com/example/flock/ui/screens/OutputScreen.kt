@@ -372,8 +372,6 @@ fun OutputScreen(
             StaleVeil(sheetStale) { BirdsSection(dv, view, entryHHmm, live, { pinned = null }, hour, tv.pre, tv.pre?.let { d.beforeEntry }) }
             // v68: only what needs doing (the important alerts), in short words
             AlertList(dv.allAlerts.filter { it.level >= 2 })
-            // v86: the checks due by the birds' age today
-            ChecksCard(dv.checksByAge, dv.flock?.flockId ?: "none", dv.day)
         }
         // 2. feed and floor: the bags, the pans and the barricades on the whole house (the feedings are the model's)
         Anchored("feed") { StaleVeil(sheetStale) { FeedSection(dv, feedPick, { setFeedChoice(dv.choiceOf(it)) }, needsNow, onBarricades, view, hour,
@@ -736,7 +734,8 @@ class ScrollAnchors(private val scroll: androidx.compose.foundation.ScrollState)
     fun capture() {
         if (shown != settledDay || !hasContent) return
         val v = scroll.value.toFloat()
-        stack = tops.entries.filter { seen[it.key] == gen && it.value <= v + 2f }.sortedByDescending { it.value }.map { it.key to (v - it.value) }
+        // v132: a card starting just below the top edge is the one being read (kept that far below it)
+        stack = tops.entries.filter { seen[it.key] == gen && it.value <= v + NEAR_TOP_PX }.sortedByDescending { it.value }.map { it.key to (v - it.value) }
     }
     fun restoreTarget(): Int? {
         if (!hasContent) return null
@@ -744,6 +743,9 @@ class ScrollAnchors(private val scroll: androidx.compose.foundation.ScrollState)
         return ((tops[k] ?: return null) + off).toInt().coerceAtLeast(0)
     }
 }
+
+/** v132: how far below the top edge a card may start and still be the one being read, px */
+const val NEAR_TOP_PX = 200f
 
 val LocalScrollAnchors = androidx.compose.runtime.staticCompositionLocalOf<ScrollAnchors?> { null }
 

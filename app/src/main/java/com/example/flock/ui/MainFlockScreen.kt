@@ -41,22 +41,24 @@ import com.example.flock.ui.components.WeatherForecastDialog
 import com.example.flock.ui.screens.EntriesScreen
 import com.example.flock.ui.screens.OutputScreen
 import com.example.flock.ui.screens.StockScreen
-import com.example.flock.ui.screens.TasksScreen
 import com.example.ui.theme.BrandEmerald
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** v132: how many days past today the day bar reaches */
+const val DAYS_AHEAD = 1
+
 enum class FlockNavTab(val label: String, val icon: ImageVector) {
     ENTRY("ENTRY", Icons.Default.EditNote),
     OUTPUT("OUTPUT", Icons.Default.Dashboard),
-    STOCK("STOCK", Icons.Default.Inventory2),
-    TASKS("TASKS", Icons.Default.CheckCircle)
+    STOCK("STOCK", Icons.Default.Inventory2)
+    // v132: no Tasks tab (tasks and their alerts are gone from the app)
 }
 
 /**
- * The single-flock dashboard: ENTRY / OUTPUT / STOCK / TASKS. Reached by opening a flock from the
+ * The single-flock dashboard: ENTRY / OUTPUT / STOCK. Reached by opening a flock from the
  * Flocks screen. The top bar's farm/flock taps navigate back up the stack.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -164,8 +166,8 @@ fun MainFlockScreen(
     // no fixed last day: the planned harvest age, or tomorrow once the flock has run past it (up to the oldest a broiler is kept)
     // v56: no harvest age ahead — up to tomorrow, and the days entered (the flock runs on day by day)
     val lastDay = (if (activeFlock?.status == "closed") com.example.flock.data.FlockCalc.lastEnteredDay(dailyRows)   // v66: a closed batch ends there
-        // v81: the days ahead up to the planned harvest age (the projections run on to it), or tomorrow once past it
-        else maxOf(activeFlock?.harvestAge ?: 42, currentFlockDay + 1, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
+        // v132: no further ahead than tomorrow (v81 ran on to the harvest age), or the last day entered
+        else maxOf(currentFlockDay + DAYS_AHEAD, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
         .coerceIn(1, com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY)
     // v66: a closed batch has no "today": its last day stands in for it, shown as a day gone by
     val closedFlock = activeFlock?.status == "closed"
@@ -309,23 +311,6 @@ fun MainFlockScreen(
                     entry = currentDayEntry,
                     dailyRows = dailyRows,
                     feedTypes = feedTypes
-                )
-                FlockNavTab.TASKS -> TasksScreen(
-                    allTasks = tasks,
-                    dayNumber = selectedDay,
-                    harvestAge = com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY,
-                    onSaveTask = { id, block, label, time, s, e, rec, n, alert, kind ->
-                        viewModel.saveTask(id, block, label, time, s, e, rec, n, alert, kind)
-                    },
-                    onDeleteTask = { taskId -> viewModel.deleteTask(taskId) },
-                    onToggleComplete = { id, day, done -> viewModel.toggleTaskComplete(id, day, done) },
-                    onToggleAlert = { id, en -> viewModel.toggleTaskAlert(id, en) },
-                    onCopyToRange = { id, f, t -> viewModel.copyTaskToRange(id, f, t) },
-                    // the day clock sits under the tasks
-                    footer = {
-                        com.example.flock.ui.screens.DayClockSection(activeFlock, farm, currentDayEntry, dailyRows, feedTypes, weather, hourly,
-                            isTodayShown, weatherOn, houseDay, feedPast ?: emptyList())
-                    }
                 )
             }
         }

@@ -28,9 +28,9 @@ object CheckNotify {
 
     /** the lines a notification carries: the checks due at [w] and, by age, those not done */
     fun lines(ctx: Context, d: OutputData, w: FarmChecks.When): List<String> {
-        val fid = d.flock?.flockId ?: return emptyList()
-        val age = d.checksByAge.filter { !com.example.flock.network.ViewPrefs.checkDone(ctx, FarmChecks.doneKey(fid, d.day, it.id)) }
-        return (FarmChecks.due(d.checksAll, w).filter { it.whenDue != FarmChecks.When.AGE } + age).map { c ->
+        d.flock?.flockId ?: return emptyList()
+        // v132: the important alerts only — the checks by age are no longer asked
+        return FarmChecks.due(d.checksAll, w).filter { it.whenDue != FarmChecks.When.AGE }.map { c ->
             c.name + " · " + c.act + (c.value?.let { v -> " (" + String.format(java.util.Locale.US, "%.${c.dec}f", v) + (if (c.unit.isNotEmpty()) " " + c.unit else "") + ")" } ?: "")
         }
     }

@@ -201,6 +201,11 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v132 | A feed loading could be saved at a time later than now | No check against the clock | View model refuses loadings after now + 5 min with a message; the clock marks it |
+| v132 | Day bar could be slid far into days not yet come (to the harvest age) | v81 ran the bar to the harvest age | Bar ends at tomorrow (or the last day entered) |
+| v132 | Tasks and the by-age check reminders (nipple line etc.) were noise | Tasks tab + FarmChecks.byAge in the notices | Tasks tab, task alarms and by-age checks removed; other alerts kept |
+| v132 | Stock tab only listed bags, nothing ahead | No run-down or need to harvest | Store lasts, store chart with run-down, per-type need to harvest with short/spare |
+| v132 | Feed card jumped ~60 dp on day change when it started just below the top | Anchor only took cards at/above the top | Cards up to 200 px below the top count as the one being read |
 | v131 | Feed planning bar did not help: hard to see how much feed is left and when it runs out | Drew stretches as coloured blocks only | Bags-left line per feeding (loaded/expected/★), empty on the zero line, scrub reads bags left and to-when |
 | v131 | Entry bags could still override timed loadings when more than 15 % apart | v130 tolerance rule | Complete loadings always lead; Entry used only when no loadings; Entry box prefilled from loadings |
 | v130 | Saving yesterday's bags on the Entry page moved today's feed plan after feeding 1 was loaded | The feed model took the Entry total over the Feed card's loadings | Loadings lead when all are in and within 15 % |

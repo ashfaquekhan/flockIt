@@ -1,6 +1,8 @@
 package com.example.flock.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -184,18 +186,83 @@ fun farmZone(f: com.example.flock.data.FarmEntity): java.time.ZoneId = try { jav
 fun StockBlock(d: OutputData) {
     val f = d.farm
     OutputCard(title = "Feed store", info = "stock") {
+        // v132: how long the store lasts at the company's feed, first
+        val toHarvest = (d.harvestAge - d.day).coerceAtLeast(0)
+        val out = d.stockOutDay
+        Param("Store lasts", "days",
+            v(if (out != null) (out - d.day).toDouble() else toHarvest.toDouble(), 0, if (out != null && out - d.day <= STOCK_WARN_DAYS) MX else PR, if (out != null) "To day $out" else "To harvest"),
+            v(toHarvest.toDouble(), 0, MX, "Harvest day ${d.harvestAge}"))
+        StockChart(d)
         if (f.godownBags > 0) {
             FillBar(d.stockBagsTotal / f.godownBags, Color.White.copy(alpha = 0.7f))
             Param("Godown", "bags", v(d.stockBagsTotal, 2, E, "In store"), v(f.godownBags, 1, MX, "Holds"), v(d.godownFree, 2, E, "Free"))
         }
         val maxBags = d.stockCodes.maxOfOrNull { max(d.recByCode[it] ?: 0.0, d.stockBags(it)) } ?: 0.0
         val unit = listOf(1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0).firstOrNull { maxBags / it <= 20 } ?: 200.0
-        d.stockCodes.forEach { code -> FeedTypeBlock(d, code, unit) }
+        (d.stockCodes + d.needToHarvest.keys).distinct().forEach { code -> FeedTypeBlock(d, code, unit) }
+        CardRule()
         Text("All types, bags", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal))
         StockRow(d.recBagsTD, d.usedBagsTD, d.stockBagsTotal)
         val canL = f.dieselCanL
         Param("Diesel", "L", v(d.e.dieselCansUsed * canL, 1, if (d.e.dieselCansUsed > 0) P else E, "Today"), v(d.dieselTD * canL, 1, E, "Till date"))
     }
+}
+
+/** v132: the store can run out this many days ahead before it is marked */
+const val STOCK_WARN_DAYS = 3
+
+/**
+ * v132: bags in store through the flock: the days entered (white), the company's feed running it down to the harvest age
+ * (dashed), the bags received as bars from the floor.
+ */
+@Composable
+private fun StockChart(d: OutputData) {
+    // the run-down stops where the store is empty (nothing below the floor)
+    val past = d.stockByDay; val rec = d.receivedDays
+    val ahead = d.stockAhead.let { a -> val o = a.indexOfFirst { it.second <= 0 }; if (o < 0) a else a.take(o) + (a[o].first to 0.0) }
+    if (past.isEmpty() && ahead.isEmpty()) return
+    val com = kindColor(C); val white = Color.White; val dim = Color.White.copy(alpha = 0.18f); val warn = kindColor(MX)
+    val lastDay = max(d.harvestAge, past.maxOfOrNull { it.first } ?: 0)
+    val top = listOf(past.maxOfOrNull { it.second } ?: 0.0, ahead.maxOfOrNull { it.second } ?: 0.0, rec.maxOfOrNull { it.second } ?: 0.0, 1.0).max() * 1.12
+    val low = minOf(0.0, past.minOfOrNull { it.second } ?: 0.0)
+    val dens = LocalDensity.current
+    val labelPx = with(dens) { 11.sp.toPx() }
+    Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("stock_chart")) {
+        val l = labelPx * 2.6f; val bottom = size.height - labelPx * 1.6f; val w = size.width - l
+        fun x(day: Int) = l + w * day / lastDay.toFloat()
+        fun y(b: Double) = (bottom - (b - low) / (top - low) * bottom).toFloat()
+        val paint = android.graphics.Paint().apply { color = Color.White.copy(alpha = 0.7f).toArgb(); textSize = labelPx; isAntiAlias = true }
+        // floor, and zero when the run-down goes below it
+        drawLine(dim, Offset(l, y(0.0)), Offset(size.width, y(0.0)), 1.5f)
+        listOf(0.0, top / 1.12 / 2, top / 1.12).forEach { b ->
+            drawContext.canvas.nativeCanvas.drawText(Fmt.n(b, 0), 0f, y(b) + labelPx * 0.35f, paint)
+        }
+        // received bags: bars from the floor
+        rec.forEach { (day, b) ->
+            val cx = x(day)
+            drawLine(com.copy(alpha = 0.35f), Offset(cx, y(0.0)), Offset(cx, y(b)), 5f)
+        }
+        // today and the harvest day
+        drawLine(Color.White.copy(alpha = 0.35f), Offset(x(d.day), 0f), Offset(x(d.day), bottom), 1.5f)
+        // the run-down ahead
+        if (ahead.size > 1) {
+            val path = androidx.compose.ui.graphics.Path().apply { ahead.forEachIndexed { i, (day, b) -> if (i == 0) moveTo(x(day), y(b)) else lineTo(x(day), y(b)) } }
+            drawPath(path, com, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+            d.stockOutDay?.let { o -> drawCircle(warn, 7f, Offset(x(o), y(0.0))) }
+        }
+        // the days entered
+        if (past.size > 1) {
+            val path = androidx.compose.ui.graphics.Path().apply { past.forEachIndexed { i, (day, b) -> if (i == 0) moveTo(x(day), y(b)) else lineTo(x(day), y(b)) } }
+            drawPath(path, white, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5f))
+        }
+        past.lastOrNull()?.let { (day, b) -> drawCircle(white, 6f, Offset(x(day), y(b))) }
+        // day marks
+        val step = if (lastDay > 30) 7 else 5
+        (0..lastDay step step).forEach { day ->
+            drawContext.canvas.nativeCanvas.drawText("$day", x(day) - labelPx * 0.4f, size.height - 2f, paint)
+        }
+    }
+    KeyLine(Color.White to "In store", kindColor(C) to "Com feed ahead", kindColor(C).copy(alpha = 0.5f) to "Received")
 }
 
 @Composable
@@ -204,8 +271,9 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
     val rec = d.recByCode[code] ?: 0.0
     val used = d.usedByCode[code] ?: 0.0
     val stock = d.stockBags(code)
-    Column(Modifier.fillMaxWidth().border(1.dp, GlassLine.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val need = d.needToHarvest[code] ?: 0.0
+    val short = need - max(0.0, stock)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$code · ${ft?.name ?: "Feed"}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
             Text(Fmt.n(stock, 2), style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal),
@@ -213,6 +281,13 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
         }
         if (rec > 0 || used > 0) SackStrip(max(0.0, stock) / unit, kotlin.math.min(used, rec) / unit, Color.White.copy(alpha = 0.8f))
         StockRow(rec, used, stock)
+        // v132: what the company's birds still eat of it to the harvest age, and what is short or to spare
+        if (need > 0.05) {
+            val from = d.phaseFrom(code)?.takeIf { it > d.day }
+            Param("To harvest", "bags",
+                v(need, 1, C, if (from != null) "Com from day $from" else "Com"),
+                if (short > 0.05) v(short, 1, MX, "Short") else v(-short, 1, PR, "Spare"))
+        }
     }
 }
 
@@ -230,7 +305,7 @@ private fun StockRow(rec: Double, used: Double, stock: Double) {
 @Composable
 private fun StockChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, x: V, modifier: Modifier = Modifier) {
     val col = kindColor(x.kind)
-    Column(modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
+    Column(modifier.background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Icon(icon, contentDescription = label, tint = col.copy(alpha = 0.9f), modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(3.dp))
@@ -248,41 +323,3 @@ private fun StockChip(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 
 
 
-/**
- * v86: today's checks by the birds' age — nipple line height and pressure, the feeder line, the brooding length, flushing
- * the lines, raking: each its sign, name, what to do, its number; Done marks it (kept on the phone) and dims it.
- */
-@Composable
-fun ChecksCard(checks: List<com.example.flock.domain.FarmChecks.Check>, flockId: String, day: Int) {
-    if (checks.isEmpty()) return
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    OutputCard(title = "Today's checks") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("checks_card")) {
-            checks.forEach { c ->
-                val key = com.example.flock.domain.FarmChecks.doneKey(flockId, day, c.id)
-                var done by remember(key) { mutableStateOf(com.example.flock.network.ViewPrefs.checkDone(ctx, key)) }
-                val col = if (done) Color.White.copy(alpha = 0.35f) else alertColor(c.level)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("check_${c.id}")) {
-                    val icon = runCatching { GIcon.valueOf(c.icon) }.getOrDefault(GIcon.CHECK)
-                    GameIcon(icon, 28.dp, dim = done)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text((if (c.unconfirmed) "⚠ " else "") + c.name, style = MaterialTheme.typography.titleSmall,
-                            color = if (done) Color.White.copy(alpha = 0.45f) else Color.White, maxLines = 1)
-                        Text(c.act, style = MaterialTheme.typography.labelLarge, color = col, maxLines = 1)
-                    }
-                    c.value?.let { v ->
-                        Text(Fmt.n(v, c.dec) + (if (c.unit.isNotEmpty()) " " + c.unit else ""),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = col, maxLines = 1, softWrap = false)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (done) "✓ done" else "Done", style = MaterialTheme.typography.labelLarge, color = if (done) Color.White.copy(alpha = 0.5f) else Color.Black,
-                        maxLines = 1, modifier = Modifier.background(if (done) Color.Transparent else Color.White, RoundedCornerShape(8.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .clickable { done = !done; com.example.flock.network.ViewPrefs.setCheckDone(ctx, key, done) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp).testTag("check_done_${c.id}"))
-                }
-            }
-        }
-    }
-}

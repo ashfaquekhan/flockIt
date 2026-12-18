@@ -83,6 +83,15 @@ object TaskNotify {
         }
     }
 
+    /** v132: tasks are gone from the app: the alarms set for them (the next few days) are taken back */
+    fun cancelUpcoming(context: Context, sid: String, fid: String, tasks: List<TaskEntity>, currentDay: Int) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (offset in -1..4) for (t in tasks) {
+            val day = currentDay + offset
+            try { am.cancel(pi(context, reqCode(t.taskId, day), fireIntent(context, ACTION_FIRE, sid, fid, t.taskId, day, t.label, t.time))) } catch (e: Exception) { }
+        }
+    }
+
     fun postNotification(context: Context, sid: String, fid: String, tid: String, day: Int, label: String, time: String) {
         if (!HerePrefs.alerts(context, fid)) return       // v123: this phone's alerts off for the flock
         ensureChannel(context)

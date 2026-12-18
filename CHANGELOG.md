@@ -8,6 +8,20 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v132 — 2026-12-18 · v131 look kept; no loadings in the future, day bar to tomorrow, Tasks gone, a Stock tab that looks ahead · no DB change
+- **Look:** the grouped one-page UI tried on branch `next-ui` is not released (user: the v131 look was better). This version is
+  built on v131 and keeps its look.
+- **No loading in the future:** a Feed card loading (first or later) set later than now (5 min grace) is not saved and says
+  "A loading can't be in the future"; the clock marks such a time "after now". Days to come had no Loaded buttons already.
+- **Day bar:** reaches tomorrow only (was the harvest age), or the last day entered.
+- **Tasks removed:** no Tasks tab, no task alarms (those set before are taken back), and the day clock under it is gone with it.
+  The checks by age (nipple line, feeder line, flushing, raking) are no longer shown or sent; all other alerts and alarms stay
+  (controller alarms, the important alerts after the entry and at midday, pans-empty and next-feeding reminders).
+- **Stock tab:** "Store lasts" days (to the day it runs out at the company's feed, amber when 3 days or less) beside the days to harvest;
+  a store chart of bags in store each day entered, received bags as bars, and the company's feed running it down from today (dashed)
+  to the day it is empty; per feed type "To harvest" bags (com, and from which day) with Short or Spare. Number chips lost their outline.
+- **Page keeps its place:** a card starting just below the top edge counts as the one being read when the day changes.
+
 ## v131 — 2026-12-18 · The feed plot shows the bags left in the pans, the loadings always lead, the Entry box comes filled · no DB change
 - **Feed in the pans, as bags left (asked 18 Dec):** the day's bar is now a line of the bags in the pans hour by hour: green as loaded,
   blue as expected, the ★ split dashed. Each feeding drops to its Empty (or carries what is left into the next pour); the pans empty sit

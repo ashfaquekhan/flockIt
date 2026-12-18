@@ -61,7 +61,8 @@ class V86Test {
         val d = at(9)
         // day 9 is in "every third day": the lines are flushed
         assertTrue(d.checksByAge.any { it.id == "nipple_flush" })
-        assertTrue(d.checksAll.containsAll(d.checksByAge))
+        // v132: the checks by age are no longer asked (on the page or in the notices)
+        assertTrue(d.checksAll.none { c -> d.checksByAge.any { it.id == c.id } })
         assertTrue(FarmChecks.due(d.checksAll, FarmChecks.When.AFTER_ENTRY).all { it.level >= 2 })
     }
 
@@ -103,11 +104,9 @@ class V86Test {
         val d2 = OutputData(d.flock, farm, d.e, d.rows, d.feedTypes, null, emptyList(), false, false)
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
-            com.example.flock.ui.screens.ChecksCard(d2.checksByAge, "F", d2.day)
             com.example.flock.ui.screens.HouseHeatMap(d2, rs, t0 + 47 * 600L)
         } } }
         rule.mainClock.advanceTimeBy(800)
-        rule.onNodeWithTag("checks_card", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("heat_map", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("probe_table", useUnmergedTree = true).assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/v86_checks_heatmap.png")
