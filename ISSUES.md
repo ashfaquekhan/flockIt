@@ -8,7 +8,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 | # | Issue | Notes |
 |---|---|---|
 | O197 | The cool-house notice knows only the entries this phone has | A feeding loaded on another phone and not synced here can still read "expected empty". The 1 °C, 15 min and 2 h are judgements, not trial results. |
-| O198 | The ★ option and the pans on the 2 ×/3 ×/4 × options rest on an even split, not the ★ (night-first) one | Since v129. `recommendedOption`, `chosen` and what follows are worked out while `OutputData` is being set up, before `autoShares` is ready, and `feedOptions` keeps that answer (day 13, 15 bags, 4 ×: 23 pans a line kept, 16 by the ★ split). The next feeding's own pans (`panFor`) are right. Not fixed in v138: it can move the ★. V107Test compares options worked out afresh. |
+| O198 | Only the evening loading entered yesterday, without its Empty: the next first feeding is suggested in the afternoon (15:00) | Older than v139. `firstH` starts from yesterday's first loading entered, here the evening one. Entering the morning loading, or the Empty, puts it right. |
 | O1 | Heater and alarm settings for the controller not planned yet | Need the controller's Heater Setting and Alarm Setting screens. |
 | O2 | Task-planner reorganisation, water-fill range reminder | Deferred since v24. |
 | O3 | Task alarms are not re-scheduled after the phone restarts | Alarms refresh only when the app is opened. |
@@ -203,6 +203,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v139 | The ★ option and the pans on the 2 ×/3 ×/4 × options were for an even split (O198; day 16: 336 pans, the small feeding fills 224) | Since v129: `recommendedOption`, `chosen` and the alerts were worked out while `OutputData` was set up, before `autoShares`, and `feedOptions` kept that | They are lazy; `autoBusy` is per thread, so two threads can't bring the even split back (`V139Test`) |
+| v139 | First feeding planned at 00:00 (day 13) when the evening loading of the day before was not entered | v138 dropped the 04:00 floor; the day's only Empty (15:50) was read as the night's | `eveningMissing`: not before 04:00 |
 | v138 | The first feeding was planned over 2 h after the night's pans ran empty (03:18 → 05:30) | `clampFirst` used the day's 4 h gap limit and a floor at 04:00 | `FeedSplit.NIGHT_WAIT_H` = 2 h, floor only at midnight |
 | v138 | 5 h 43 m empty in a day without heat was not warned about | One limit of 8 h for every day, though 6 h a day cost about 5 % gain (Fondevila 2020) | `dayEmptyH(…, heat)`: 5 h without panting heat |
 | v138 | The table counted the last gap to today's hour, the plot to tomorrow's | Two sums | `OutputData.gapsToTomorrow` for both |

@@ -8,6 +8,14 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v139 — 2026-12-19 · Pans on the options fit the smaller feeding, no midnight feeding on a missing evening loading · no DB change
+Found while testing v138; the changes were shown to the farm on its own days first.
+- **★ option, pans on 2 ×/3 ×/4 ×:** worked out from the ★ (night-first) split, so the pans are those the smallest feeding fills. Before
+  (since v129) an even split was used: day 16, 24.9 bags as 8 + 16.9 showed 336 pans, now 224. 3 × and 4 × can turn unsafe by it. The
+  pans of each single feeding, the bags, the split and the hours are not touched.
+- **First feeding:** not before 04:00 when yesterday's evening loading is not entered. Day 13 was planned at 00:00 in v138, as the day's
+  pans seen empty at 15:50 were taken for the night's. With it entered the 2 h after empty pans stay, before 04:00 too.
+
 ## v138 — 2026-12-19 · Shorter wait before dawn, 5 h empty a day without heat, a cool house with empty pans is told · no DB change
 Research of 19 Dec ("Broiler gaps in cold hours"); asked for by the farm.
 - **First feeding:** at most 2 h after the night's pans ran empty (before: the day's gap limit, 4 h, and never before 04:00). Pans empty

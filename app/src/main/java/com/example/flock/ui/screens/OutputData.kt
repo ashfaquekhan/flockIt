@@ -855,7 +855,10 @@ class OutputData(
     /** v102: the day's first feeding: the farm's usual hour, earlier when last night's pans ran empty long before it */
     val firstH: Double by lazy {
         val usual = if (eatRateAm == null) usualFirstH else byDay[day - 1]?.let { pouredOf(it).firstOrNull()?.first }?.let { steady(it) } ?: usualFirstH
-        lastNightEmptyH?.let { clampFirst(usual, it) } ?: usual }
+        lastNightEmptyH?.let { clampFirst(usual, it, if (eveningMissing && it <= 0) EARLIEST_UNKNOWN_H else 0.0) } ?: usual }
+    /** v139: fewer loadings entered yesterday than the farm gives: the evening's is missing, so the pans seen empty were the day's, not the night's */
+    private val eveningMissing: Boolean get() = byDay[day - 1]?.let { pouredOf(it).size < checkFeedings } == true
+    private val EARLIEST_UNKNOWN_H get() = 4.0
     /** the hour (of today) yesterday's feed ran out, from its feedings as entered; null: not all of them were */
     private val lastNightEmptyH: Double? by lazy {
         val y = byDay[day - 1] ?: return@lazy null
@@ -1081,7 +1084,11 @@ class OutputData(
         /** Share of the pour that lands in the open pans at once; the rest waits in the hopper. */
         val usePct get() = if (canFill > 0) min(100.0, pattern.openPerLine / canFill * 100) else 0.0
     }
-    val feedOptions: List<FeedOption> by lazy { feedOptionsFor(dayBags) }   // v129: lazy, so the ★ split (set up last) sizes the smallest pour
+    /**
+     * the ★ split (set up last) sizes the smallest pour. v139: whatever rests on these is worked out when asked for, not while the day is
+     * being set up: asked then, they were kept with an even split (v129–v138: pans on the 2 ×/3 ×/4 × options, and the ★, for another split).
+     */
+    val feedOptions: List<FeedOption> by lazy { feedOptionsFor(dayBags) }
     /** v107: the same for any number of bags (the pattern glance): the day itself is not touched */
     fun feedOptionsFor(bags: Double): List<FeedOption> {
         val floorPlan = if (space.young) null else (if (bags == dayBags) space else spaceFor(bags)).let { it.options[it.best] }
@@ -1152,7 +1159,7 @@ class OutputData(
      * on a tie); no safe auto option, by hand, as often as the age wants without crowding a feeder (2–4). v82 took as many feedings as the age wanted
      * first, which gave 4 × on day 5 with 3 of 7 pans on where 2 × kept 7 on · 1 off.
      */
-    val recommendedOption: Int = if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
+    val recommendedOption: Int by lazy { if (floorPlan != null) feedOptions.indexOfFirst { it.feedings == floorPlan.feedings }.coerceAtLeast(0)
         else if (feedOptions.none { it.safe && !it.manual })
             // v95: as often as the age wants, as long as no feeder is crowded; if every one is, the least crowded
             feedOptions.indices.filter { feedOptions[it].manual }.let { h ->
@@ -1161,11 +1168,11 @@ class OutputData(
         else feedOptions.indices.filter { feedOptions[it].safe && !feedOptions[it].manual }.sortedWith(compareBy<Int>(
         { -feedOptions[it].pattern.openPerLine },
         { feedOptions[it].feedings }
-    )).first()
+    )).first() }
     /** v83: the farm's pick (by hand or auto, times a day), kept from day to day; the plan's until the farm picks */
-    val pickedOption: Int = run {
+    val pickedOption: Int by lazy {
         val c = feedChoice
-        if (c.hand == null && c.times == null) return@run recommendedOption
+        if (c.hand == null && c.times == null) return@lazy recommendedOption
         val rec = feedOptions[recommendedOption]
         val hand = (c.hand ?: rec.manual) && feedOptions.any { it.manual }
         val times = c.times ?: rec.feedings
@@ -1174,7 +1181,7 @@ class OutputData(
     }
     /** the option the farm feeds by (v83: the farm's pick) */
     fun choiceOf(i: Int): FeedChoice = feedOptions[i.coerceIn(0, feedOptions.size - 1)].let { feedChoice.copy(hand = it.manual, times = it.feedings, at = feedChoice.at?.takeIf { a -> a.size == it.feedings }) }
-    val chosen: FeedOption = feedOptions[pickedOption]
+    val chosen: FeedOption by lazy { feedOptions[pickedOption] }
 
     // ------------------------------- v116: each feeding its own pans; what is left of the day, the farm's way -------------------------------
     /**
@@ -1209,10 +1216,10 @@ class OutputData(
     val bestFeedings: Double get() = if (minPansSafe <= 0) 0.0 else planBudget / minPansSafe
     /** The pans open for the feedings picked in the feed card ([pick] = the option's place in [feedOptions]). */
     fun patternFor(pick: Int): PanPattern = feedOptions[pick.coerceIn(0, feedOptions.size - 1)].pattern
-    val patternFits: Boolean = chosen.safe
+    val patternFits: Boolean by lazy { chosen.safe }
     /** First week: trays and paper carry the chicks, pans in the brooding area stay all on. */
-    val feedings: Int = chosen.feedings
-    val feedPattern: PanPattern = chosen.pattern
+    val feedings: Int by lazy { chosen.feedings }
+    val feedPattern: PanPattern by lazy { chosen.pattern }
     val planBags: Double = dayBags
     /** The feed the tubes of every feeder line hold (bags): the farm's "pans shut" fill, else worked out from the length. */
     val tubeBagsAll: Double = feederLines * (if (bagsTubeLine > 0) bagsTubeLine else tubeEstimateBags)
@@ -1226,22 +1233,22 @@ class OutputData(
     val feedMaxG: Double get() = feedPlan.maxG
     val feedMinBags: Double get() = feedMinG * live / 1000.0 / bagKg
     val feedMaxBags: Double get() = feedMaxG * live / 1000.0 / bagKg
-    val bagsPerFeeding: Double = if (feedings > 0) dayBags / feedings else 0.0
-    val bagsPerLinePerFeeding: Double = dayBags / max(1, feedings) / feederLines
+    val bagsPerFeeding: Double by lazy { if (feedings > 0) dayBags / feedings else 0.0 }
+    val bagsPerLinePerFeeding: Double by lazy { dayBags / max(1, feedings) / feederLines }
     /** The rounding up to whole bags. */
     val extraBags = planBags - giveBags
     /** Pans one feeding fills per line, and the pans open per line. */
-    val pansFilledPerLine = pansFilledBy(bagsPerLinePerFeeding)
-    val pansOpenPerLine = max(0, feedPattern.openPerLine)
-    val pansOpen = pansOpenPerLine * feederLines
-    val birdsPerPan = if (pansOpen > 0) panBirds.toDouble() / pansOpen else 0.0
+    val pansFilledPerLine by lazy { pansFilledBy(bagsPerLinePerFeeding) }
+    val pansOpenPerLine by lazy { max(0, feedPattern.openPerLine) }
+    val pansOpen by lazy { pansOpenPerLine * feederLines }
+    val birdsPerPan by lazy { if (pansOpen > 0) panBirds.toDouble() / pansOpen else 0.0 }
     val openLenFt = min(lineLenFt, max(0.0, barricadeFtNow - lineStartFt))
     /** Bags that fill every open pan once; what a feeding pours beyond that waits in the hopper. */
-    val bagsFillOpen = bagsToFill(pansOpenPerLine)
-    val hopperBagsPerFeeding = max(0.0, bagsPerFeeding - bagsFillOpen)
-    val fillsPossible: Double = if (bagsFillOpen > 0) giveBags / bagsFillOpen else 0.0
-    val reachOfOpen = if (pansOpenPerLine > 0) min(1.0, pansFilledPerLine / pansOpenPerLine) else 1.0
-    val reachFt = reachOfOpen * (feedPattern.lastIdx + 1) * panSpacingFt
+    val bagsFillOpen by lazy { bagsToFill(pansOpenPerLine) }
+    val hopperBagsPerFeeding by lazy { max(0.0, bagsPerFeeding - bagsFillOpen) }
+    val fillsPossible: Double by lazy { if (bagsFillOpen > 0) giveBags / bagsFillOpen else 0.0 }
+    val reachOfOpen by lazy { if (pansOpenPerLine > 0) min(1.0, pansFilledPerLine / pansOpenPerLine) else 1.0 }
+    val reachFt by lazy { reachOfOpen * (feedPattern.lastIdx + 1) * panSpacingFt }
     fun feedTimesFor(n: Int): List<String> = when (n) {
         1 -> listOf("06:00")
         2 -> listOf("06:00", "17:00")
@@ -1249,7 +1256,7 @@ class OutputData(
         4 -> listOf("06:00", "10:00", "14:00", "18:00")
         else -> listOf("06:00", "09:00", "12:00", "15:00", "18:00")
     }
-    val feedTimes: List<String> = feedTimesFor(feedings)
+    val feedTimes: List<String> by lazy { feedTimesFor(feedings) }
     /** The feedings' times as the day's model sets them (after lights-on, before lights-off, clear of the hot hours). */
     fun modelFeedTimes(n: Int): List<String> = daySchedule(n).feeds.map { h ->
         val m = (((h % 24) + 24) % 24 * 60).roundToInt().coerceIn(0, 24 * 60 - 1); String.format("%02d:%02d", m / 60, m % 60) }
@@ -1283,10 +1290,10 @@ class OutputData(
     private fun pourShares(n: Int): List<Double>? = if (poured.isEmpty() || dayBags <= 0) null else List(n) { bagsOf(it, n) / dayBags }
     /**
      * the day's first feeding waits at most 2 h after the night's pans ran empty, whatever the hour (v138: before, the day's gap limit,
-     * 4 h, and never before 04:00); not before the day's own midnight
+     * 4 h, and never before 04:00); not before [earliest]: the day's own midnight, or 04:00 when last evening's loading is not entered (v139)
      */
-    private fun clampFirst(usual: Double, emptyH: Double): Double =
-        min(usual, max(0.0, Math.floor((emptyH + min(maxGapH, com.example.flock.domain.FeedSplit.NIGHT_WAIT_H)) * 4) / 4))
+    private fun clampFirst(usual: Double, emptyH: Double, earliest: Double = 0.0): Double =
+        min(usual, max(earliest, Math.floor((emptyH + min(maxGapH, com.example.flock.domain.FeedSplit.NIGHT_WAIT_H)) * 4) / 4))
     /** v138: [emptyHours] with the last gap ending at tomorrow's own first feeding ([tomorrowFirst]) when that is the earlier one */
     fun gapsToTomorrow(n: Int, feeds: List<Double>): List<Double> {
         val g = emptyHours(feeds); if (g.isEmpty() || feeds.isEmpty()) return g
@@ -1398,7 +1405,7 @@ class OutputData(
     val correctedBags: Double get() = if (correction.pct == 0.0) dayBags else dayBags * (1 + correction.pct / 100)
 
     /** Ross: let birds clear the pans once a day from day 10–12 — only workable once a day's ration can refill the empty lines. */
-    val cleanOutOk = day >= 10 && giveBags >= bagsFillOpen
+    val cleanOutOk by lazy { day >= 10 && giveBags >= bagsFillOpen }
 
     // ------------------------------- first week equipment -------------------------------
     val chicksPlaced = entryBirds
@@ -1487,7 +1494,7 @@ class OutputData(
     val godownFree: Double? = if (farm.godownBags > 0) farm.godownBags - stockBagsTotal else null
 
     // ------------------------------- alerts -------------------------------
-    val alerts: Map<Topic, List<TopicAlert>> = buildMap {
+    val alerts: Map<Topic, List<TopicAlert>> by lazy { buildMap {
         put(Topic.BIRDS, buildList {
             // v86: the farm's own weight goal
             goalWeight?.let { g -> val w = e.avgWeight; if (w != null && w < g * 0.95) add(TopicAlert(2, "Weight under the goal", GIcon.WEIGHT, "Weight", w, g, "goal", "g", 0,
@@ -1547,7 +1554,7 @@ class OutputData(
             e.measuredO2?.let { v -> if (v < 19.6) add(TopicAlert(1, "Oxygen ${Fmt.n(v)}% below 19.60%")) }
             e.measuredPressure?.let { v -> if (v < 15 || v > 45) add(TopicAlert(1, "Static pressure ${Fmt.n(v, 1)} Pa outside 15.0–45.0")) }
         })
-    }
+    } }
 
     // ------------------------------- trends from the flock's own records -------------------------------
     private fun weightOn(r: DailyDataEntity) = wAt(r) ?: PhysiologicalEngine.bwFromDay(r.weightAge, breed)
@@ -1862,10 +1869,12 @@ class OutputData(
     fun worst(t: Topic): Int = alerts[t].orEmpty().maxOfOrNull { it.level } ?: 0
 
     // v129: [autoShares] needs the whole page set up (it asks for lazies declared all through the class): until then the split is even
-    private var autoCache: HashMap<Pair<Int, Double>, List<Double>?>? = null
-    private var autoBusy = false
+    private var autoCache: MutableMap<Pair<Int, Double>, List<Double>?>? = null
+    /** v139: each thread its own: the screen asking while the day is worked out beside it no longer gets (and keeps) the even split */
+    private val autoBusyHere = ThreadLocal<Boolean>()
+    private var autoBusy: Boolean get() = autoBusyHere.get() == true; set(v) { autoBusyHere.set(v) }
     private var schedules: java.util.concurrent.ConcurrentHashMap<Pair<Int, Boolean>, com.example.flock.domain.DaySchedule.Plan>? = null
-    init { autoCache = HashMap(); schedules = java.util.concurrent.ConcurrentHashMap() }
+    init { autoCache = java.util.Collections.synchronizedMap(HashMap()); schedules = java.util.concurrent.ConcurrentHashMap() }
 }
 
 /**

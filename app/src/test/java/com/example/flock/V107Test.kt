@@ -71,7 +71,7 @@ class V107Test {
 
     @Test fun aGlanceIsTheDayWithThoseBags() {
         for (day in listOf(6, 10, 13)) { val d = at(day); val before = d.feedOptions
-            for (b in listOf(8.0, 15.0, 22.0)) { val g = d.feedOptionsFor(b); val set = at(day, c = FeedChoice(bags = b, bagsDay = day)).feedOptionsFor(b)   // v138: afresh, see the open issue on the kept options
+            for (b in listOf(8.0, 15.0, 22.0)) { val g = d.feedOptionsFor(b); val set = at(day, c = FeedChoice(bags = b, bagsDay = day)).feedOptions
                 assertEquals("day $day $b bags", set.map { listOf(it.feedings, it.manual, it.bagsPerFeeding) }, g.map { listOf(it.feedings, it.manual, it.bagsPerFeeding) })
                 // v129: the ★ split's smallest pour rests on the day's hours, which move a little with the bags: the pans within a step
                 set.zip(g).forEach { (a, x) -> assertEquals("day $day $b bags", a.pattern.openPerLine.toDouble(), x.pattern.openPerLine.toDouble(), 0.15 * a.pattern.openPerLine + 1) } }
