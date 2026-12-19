@@ -44,7 +44,9 @@ object Projection {
         val feedKg: Double?, val feedPerBirdG: Double?, val cumFeedPerBirdG: Double?,
         val fcr: Double?, val deaths: Double?, val cumMortPct: Double?, val live: Double?,
         /** what was held at its safe limit ([Safety]): "weight", "feed", "fcr", "deaths" (v66) */
-        val held: Set<String> = emptySet()
+        val held: Set<String> = emptySet(),
+        /** v136: the house's feed from day 0 with this day's entry, kg: what was entered and the days projected in between */
+        val cumFeedKg: Double? = null
     )
 
     /**
@@ -130,7 +132,7 @@ object Projection {
             out += DayOut(
                 n, weight, Safety.finite(feedKg), Safety.finite(perBird),
                 Safety.finite(perBird?.let { (cumPbAt[k] ?: 0.0) + betweenPb + it }),
-                fcr, Safety.finite(deaths), Safety.finite(cumMort)?.coerceIn(0.0, 100.0), Safety.finite(live)?.coerceAtLeast(0.0), held
+                fcr, Safety.finite(deaths), Safety.finite(cumMort)?.coerceIn(0.0, 100.0), Safety.finite(live)?.coerceAtLeast(0.0), held, Safety.finite(cumFeed)
             )
         }
         return out

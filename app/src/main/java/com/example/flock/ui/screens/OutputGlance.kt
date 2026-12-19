@@ -130,7 +130,7 @@ fun ColourKey(items: List<Pair<Color, String>>, modifier: Modifier = Modifier) {
 /** The birds' six scores for the day: as entered (null where nothing is entered) and as projected at the time shown. */
 fun birdScores(d: OutputData, view: OutputData.NowView): Triple<List<Radar.Axis>, List<Radar.Axis>, List<Radar.Axis>> {
     val m = d.mass
-    val beforeToday = (d.mortTD - d.mortToday).coerceAtLeast(0).toDouble()
+    val beforeToday = d.lostBefore
     val entered = Radar.scores(Radar.In(
         weightG = d.bwNow.takeIf { d.vk == P }, weightCom = d.bwCom, fcr = m?.fcr?.takeIf { d.fcrKind == P }, fcrCom = d.fcrCom,
         mortPct = d.mortTDPct?.takeIf { d.mk == P }, mortCom = d.comCumPct, cvPct = d.cvEst?.takeIf { d.cvMeasured }, eatenVsComPct = null,
@@ -191,8 +191,8 @@ fun SectionTabs(items: List<Pair<String, String>>, current: String?, onJump: (St
 }
 
 /**
- * The time of the day, as a rail down the right edge of the page (00:00 at the top, 24:00 at the bottom). At rest it
- * is a thin line with the time on its handle; touched it opens out — the hours, the dark hours shaded, the entries'
+ * The time of the day, as a rail down the left edge of the page (v136, before: the right) (00:00 at the top, 24:00 at the bottom). At rest it
+ * is a thin line with a handle; touched it opens out, the time big at the top of the page clear of the thumb ([RailTime]) — the hours, the dark hours shaded, the entries'
  * time (green) and now (white, tap it to go back to the clock) — and the handle follows the finger.
  */
 /** A drag on the rail let go this close to now (minutes) goes back to the clock. */
@@ -218,11 +218,13 @@ fun NowButton(onNow: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightProgram, onMinutes: (Int) -> Unit, onNow: () -> Unit, modifier: Modifier = Modifier,
              /** a day that is not today: −1 all of it has gone by, 1 all of it is to come */
-             side: Int = 0) {
+             side: Int = 0,
+             /** v136: the time under the finger while the rail is open (null: closed), for [RailTime] */
+             shown: androidx.compose.runtime.MutableState<Int?>? = null) {
     var engaged by remember { mutableStateOf(false) }
     var touch by remember { mutableIntStateOf(0) }
     LaunchedEffect(touch, engaged) { if (engaged) { kotlinx.coroutines.delay(1600); engaged = false } }
-    val width by animateDpAsState(if (engaged) 72.dp else 26.dp, label = "rail")
+    val width by animateDpAsState(if (engaged) 40.dp else 26.dp, label = "rail")
     val setMin by rememberUpdatedState(onMinutes)
     val goNow by rememberUpdatedState(onNow)
     val nowAt by rememberUpdatedState(nowMinutes)
@@ -231,6 +233,7 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
     var drag by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(drag) { val m = drag ?: return@LaunchedEffect; kotlinx.coroutines.delay(RAIL_REST_MS); setMin(m) }
     val shownMin = drag ?: minutes
+    androidx.compose.runtime.SideEffect { shown?.value = if (engaged) shownMin else null }
     Box(modifier.width(width).fillMaxHeight().padding(vertical = 10.dp)
         .semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(minutes.toFloat(), 0f..1435f)
@@ -265,16 +268,16 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
         }) {
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
             val px = density
-            val h = size.height; val w = size.width
-            val x = w - 8f * px
+            val h = size.height
+            val x = 8f * px
             fun y(min: Int) = min / 1440f * h
             if (engaged) {
-                drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(x - 22f * px, 0f), Size(30f * px, h), CornerRadius(12f * px))
-                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(x - 22f * px, 0f), Size(30f * px, h), CornerRadius(12f * px), style = Stroke(1f))
+                drawRoundRect(Color.Black.copy(alpha = 0.85f), Offset(0f, 0f), Size(34f * px, h), CornerRadius(12f * px))
+                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(0f, 0f), Size(34f * px, h), CornerRadius(12f * px), style = Stroke(1f))
                 // the dark hours
-                for (q in 0 until 96) if (!light.isLight(q / 4.0)) drawRect(Color.White.copy(alpha = 0.10f), Offset(x - 21f * px, q / 96f * h), Size(28f * px, h / 96f + 0.5f))
+                for (q in 0 until 96) if (!light.isLight(q / 4.0)) drawRect(Color.White.copy(alpha = 0.10f), Offset(1f * px, q / 96f * h), Size(32f * px, h / 96f + 0.5f))
                 val p = Paint().apply { isAntiAlias = true; textSize = 10f * px; typeface = com.example.ui.theme.AppFonts.mono; color = Color.White.copy(alpha = 0.6f).toArgb(); textAlign = Paint.Align.CENTER }
-                listOf(0, 6, 12, 18, 24).forEach { hh -> drawContext.canvas.nativeCanvas.drawText(String.format("%02d", hh), x - 7f * px, (hh / 24f * h).coerceIn(10f * px, h - 3f * px), p) }
+                listOf(0, 6, 12, 18, 24).forEach { hh -> drawContext.canvas.nativeCanvas.drawText(String.format("%02d", hh), x + 14f * px, (hh / 24f * h).coerceIn(10f * px, h - 3f * px), p) }
             }
             // the line, the entries' time and now
             // (v61) the time gone by in the entered green, the time to come in the projected amber; the white dot is now
@@ -288,13 +291,14 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
             val hy = y(shownMin)
             drawRoundRect(Color.White, Offset(x - 4f * px, hy - 12f * px), Size(8f * px, 24f * px), CornerRadius(4f * px))
         }
-        // the time on a bubble beside the handle
-        val label = hhmmOf(shownMin)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxHeight()) {
-            val top = (maxHeight * (shownMin / 1440f) - 12.dp).coerceIn(0.dp, maxHeight - 24.dp)
-            if (engaged) Text(label, Modifier.padding(top = top).background(Color.White, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal), color = Color.Black,
-                textAlign = TextAlign.Center)
-        }
     }
+}
+
+/** v136: the time picked on the rail, big at the top of the page while the rail is open (beside the handle the thumb covered it) */
+@Composable
+fun RailTime(shown: androidx.compose.runtime.State<Int?>, modifier: Modifier = Modifier) {
+    val m = shown.value ?: return
+    Text(hhmmOf(m), modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 6.dp).testTag("rail_time"),
+        style = MaterialTheme.typography.displaySmall.copy(fontFamily = com.example.ui.theme.NumberFont, fontWeight = FontWeight.Normal), color = Color.Black,
+        maxLines = 1, softWrap = false)
 }

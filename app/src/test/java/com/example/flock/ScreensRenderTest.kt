@@ -206,7 +206,7 @@ class ScreensRenderTest {
         var guard = 0
         // slow, short swipes (no fling) until the feed card is the card at the top of the screen (the one being read)
         while (rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top.value > 60f && guard++ < 160) {
-            rule.onRoot().performTouchInput { swipe(Offset(8f, height * 0.7f), Offset(8f, height * 0.6f), 1200) }
+            rule.onRoot().performTouchInput { swipe(Offset(width - 6f, height * 0.7f), Offset(width - 6f, height * 0.6f), 1200) }
             rule.mainClock.advanceTimeBy(1500)
         }
         val before = rule.onNodeWithTag("card_feed").getUnclippedBoundsInRoot().top
@@ -420,7 +420,7 @@ class ScreensRenderTest {
         assertTrue("the water section is on screen", top in 0f..780f)
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_tabs_water.png")
     }
-    /** The time rail (down the right edge) moves the page to another time of the day; touched it opens out; Now brings the clock back. */
+    /** The time rail (down the left edge) moves the page to another time of the day; touched it opens out; Now brings the clock back. */
     @Config(qualifiers = "w360dp-h2400dp-xhdpi") @Test fun timeSliderPicksATime() {
         rule.mainClock.autoAdvance = false
         rule.setContent { MyApplicationTheme { output() } }

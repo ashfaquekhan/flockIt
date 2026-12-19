@@ -208,7 +208,7 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
                  /** v73: what the app projected for the time shown before the day's entries were made (null: none that day) */
                  pre: OutputData.NowView? = null, preData: OutputData? = null) {
     val m = d.mass
-    val beforeToday = (d.mortTD - d.mortToday).coerceAtLeast(0).toDouble()
+    val beforeToday = d.lostBefore
     val mort = if (d.mk == P) d.mortTDPct else (beforeToday + view.deaths) * 100.0 / d.entryBirds
     // v60: the present leads — the last value entered (and the day it is from, when not today) — with the projection for
     // the time on the rail under it; the references are the company, the flock's own curve (orange) and the ideal
@@ -244,7 +244,7 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
     val cfcrProj: Double? = fcrProj?.let { PhysiologicalEngine.computeCorrectedFcr(m?.cumBwKg ?: (view.weightG / 1000.0), it) }   // the one company formula
     // mortality (the dead and the culls): through the last day entered; the projection adds today's expected deaths
     val mortPresent: Double? = if (d.mortEntered) d.mortTDPct else lm?.cumMortPct
-    val lostBefore = (d.mortTD - d.mortToday).coerceAtLeast(0).toDouble()
+    val lostBefore = d.lostBefore
     val mortProj: Double? = if (d.mortEntered && pre == null) null else (lostBefore + pv.deaths) * 100.0 / d.entryBirds
     val deathsNow = if (d.mortEntered) d.mortToday.toDouble() else view.deaths
     // the floor: the birds and weight last entered over the floor in use; the projection for the time shown

@@ -363,7 +363,7 @@ fun OutputScreen(
     androidx.compose.runtime.CompositionLocalProvider(LocalScrollAnchors provides anchors) {
     Box(modifier.fillMaxSize().onGloballyPositioned { anchors.viewportTop = it.positionInRoot().y }) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 12.dp, end = 16.dp, top = tabsDp + 6.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 18.dp, end = 12.dp, top = tabsDp + 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. the birds: the house and the birds in it at the time on the rail, then their seven numbers and the radar
@@ -415,12 +415,14 @@ fun OutputScreen(
     }, modifier = Modifier.align(Alignment.TopStart).onGloballyPositioned { tabsPx = it.size.height })
     if (catching || tv.key != tvKey) androidx.compose.material3.LinearProgressIndicator(color = Color.White,
         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).testTag("output_catching"))
-    // the time of the day: a rail down the right edge, opened by touching it
+    // the time of the day: a rail down the left edge, opened by touching it; its time big at the top (v136)
+    val railShown = remember { mutableStateOf<Int?>(null) }
     TimeRail(minutesNow, if (isToday) nowZ.hour * 60 + nowZ.minute else null, entryMin, light, { pinned = it }, { pinned = null },
-        side = if (isToday) 0 else if (dv.isFuture) 1 else -1, modifier =
-        Modifier.align(Alignment.CenterEnd).padding(top = tabsDp, bottom = 64.dp))
+        side = if (isToday) 0 else if (dv.isFuture) 1 else -1, shown = railShown, modifier =
+        Modifier.align(Alignment.CenterStart).padding(top = tabsDp, bottom = 64.dp))
+    RailTime(railShown, Modifier.align(Alignment.TopCenter).padding(top = tabsDp + 10.dp))
     // back to the present in one tap, wherever the page is scrolled to
-    if (isToday && pinned != null) NowButton({ pinned = null }, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
+    if (isToday && pinned != null) NowButton({ pinned = null }, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp))
     }
     }
     if (confirmClose) {

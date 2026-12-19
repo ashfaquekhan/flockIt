@@ -8,6 +8,16 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v136 — 2026-12-19 · Days to come open with their projections, one soft blue on the day bar, time rail on the left · no DB change
+- **Days to come:** a running batch opens to day 50, or 30 days past today once that is later (day 70 at most). v135 moved only the
+  bar: the app still stopped at tomorrow on a batch with no harvest day set. One rule now (`PhysiologicalEngine.lastOpenDay`).
+- **Projections far ahead count the days in between:** FCR, cFCR, live birds and mortality on a day to come use the feed and the
+  deaths projected for every day up to it (before: day 42's weight on day 19's feed, FCR 0.76; now about 1.5).
+- **Day bar colours:** shades of one soft blue, a little deeper each period, the names in the same shades. The pink is gone: a batch
+  with no harvest day was read as harvested on day 1, so nearly the whole bar was "past harvest".
+- **Time rail:** on the left edge; while it is touched the time stands big at the top of the page, clear of the thumb. Now: bottom left.
+- **Stock:** looks ahead to day 42 when the batch has no harvest day set (before: no day ahead). On a day to come it shows today's store.
+
 ## v135 — 2026-12-19 · Day bar a week ahead over the whole cycle, calm colours, the split bar always shown · no DB change
 - **Day bar:** reaches 7 days past today (v132 stopped at tomorrow). The bar is drawn over the whole cycle to the planned harvest:
   days that can't be chosen yet are faint, so brooding / growing / finishing show their full length.

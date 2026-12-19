@@ -439,6 +439,8 @@ class OutputData(
     val lastsDays: Double? = if (giveKg > 0) stockKgTotal / giveKg else null
     val toOrderBags = max(0.0, (remainPlanKg - stockKgTotal) / bagKg)
 
+    /** v136: the day the store is planned to: the harvest age, or day 42 when the batch has none set (0: the Stock tab looked no day ahead) */
+    val stockTo: Int = if (harvestAge > 0) harvestAge else 42
     /** v132: bags in store at the end of each day entered, all types (received in, used out) */
     val stockByDay: List<Pair<Int, Double>> by lazy {
         var left = 0.0
@@ -453,7 +455,7 @@ class OutputData(
     val needToHarvest: Map<String, Double> by lazy {
         val m = LinkedHashMap<String, Double>()
         val birds = live.toDouble().takeIf { it > 0 } ?: return@lazy m
-        for (n in day until harvestAge) {
+        for (n in day until stockTo) {
             val g = CompanyStandard.feedPerDay(CompanyStandard.duringDay(n)) ?: continue
             val code = CompanyStandard.feedPhase(CompanyStandard.duringDay(n))
             m[code] = (m[code] ?: 0.0) + g * birds / 1000.0 / kgPerBag(code)
@@ -464,7 +466,7 @@ class OutputData(
     val stockAhead: List<Pair<Int, Double>> by lazy {
         val birds = live.toDouble().takeIf { it > 0 } ?: return@lazy emptyList()
         var left = stockBagsTotal
-        listOf(day to left) + (day until harvestAge).map { n ->
+        listOf(day to left) + (day until stockTo).map { n ->
             left -= (CompanyStandard.feedPerDay(CompanyStandard.duringDay(n)) ?: 0.0) * birds / 1000.0 / bagKg
             (n + 1) to left
         }
@@ -472,7 +474,7 @@ class OutputData(
     /** v132: the day the store runs out at the company's feed (null: it lasts to the harvest age) */
     val stockOutDay: Int? get() = stockAhead.firstOrNull { it.second <= 0 }?.first
     /** v132: the day a feed type is first eaten in this flock by the chart (its start), today or later */
-    fun phaseFrom(code: String): Int? = (0 until harvestAge).firstOrNull { CompanyStandard.feedPhase(CompanyStandard.duringDay(it)) == code }
+    fun phaseFrom(code: String): Int? = (0 until stockTo).firstOrNull { CompanyStandard.feedPhase(CompanyStandard.duringDay(it)) == code }
     val dieselTD = upto.sumOf { it.dieselCansUsed }
 
     // ------------------------------- water -------------------------------
@@ -1741,6 +1743,13 @@ class OutputData(
         return this
     }
 
+    /**
+     * v136: a day to come with days before it not entered: the flock as projected up to it ([proj]: the feed and the deaths of every day
+     * in between). Before, day 42 seen from day 19 had day 42's weight on day 19's feed: FCR 0.76. Null: today, a day gone by, tomorrow.
+     */
+    private val before: com.example.flock.domain.Projection.DayOut? by lazy { if (isFuture && day - 1 > lastEnteredDay) proj[day - 1] else null }
+    /** the dead up to the morning of this day: as entered, with those projected for the days in between */
+    val lostBefore: Double get() = before?.cumMortPct?.let { it * entryBirds / 100 } ?: (mortTD - mortToday).coerceAtLeast(0).toDouble()
     /** Where today stands at [now] (farm time): weight since the last weighing, feed and water gone, birds alive, FCR. */
     fun nowView(now: java.time.ZonedDateTime): NowView {
         val hour = now.hour + now.minute / 60.0
@@ -1766,10 +1775,10 @@ class OutputData(
         // the culls and the birds already on the trucks
         val gone = liftedCountBy(hour)
         // v61: by the count, with its sign — a count that does not add up is shown, not bent to fit
-        val liveNow = if (mortEntered) (bookLive + (e.birdsLifted - gone)).toDouble() else startBook - max(deaths, mortToday.toDouble()) - gone
+        val liveNow = if (mortEntered) (bookLive + (e.birdsLifted - gone)).toDouble() else (before?.live ?: startBook.toDouble()) - max(deaths, mortToday.toDouble()) - gone
         // feed till now: the entries, yesterday's eating when it is not entered yet, and today's so far
         val yesterday = if (feedEntered || day == 0) 0.0 else proj[day]?.feedKg ?: 0.0
-        val cum = usedKgTD + yesterday + eaten
+        val cum = (if (before != null) proj[day]?.cumFeedKg else null)?.let { it + eaten } ?: (usedKgTD + yesterday + eaten)
         // FCR on everything the feed has made (v59): the birds in the house and the kilos already lifted
         val liftedKg = (liftKgTD - e.weightLifted) + liftedKgBy(hour)
         val madeKg = max(0.0, liveNow) * weight / 1000.0 + liftedKg

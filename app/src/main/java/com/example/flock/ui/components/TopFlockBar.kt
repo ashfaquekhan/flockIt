@@ -92,10 +92,10 @@ fun TopFlockBar(
     /** the newest row of the farm's Sensors tab (v68): the marker beside the weather says how old it is */
     sensor: com.example.flock.data.SensorReadingEntity? = null
 ) {
-    // v135: the bar is drawn over the whole cycle (to the planned harvest), but can be moved only as far as lastDay
-    val plannedHarvest = (flock?.harvestAge ?: 42).coerceAtLeast(1)
-    val reach = lastDay ?: plannedHarvest
-    val harvestAge = maxOf(reach, plannedHarvest)
+    // the bar runs over every day that can be opened; a batch with no harvest day set (0) has none past it (v136: it was read as day 1)
+    val reach = lastDay ?: flock?.harvestAge?.takeIf { it > 0 } ?: 42
+    val plannedHarvest = flock?.harvestAge?.takeIf { it > 0 } ?: reach
+    val harvestAge = if (flock?.status == "closed") reach else maxOf(reach, plannedHarvest)
     // no outline round the bar (v58): a square frame is cut by a phone's round corners; the chips inside keep theirs
     Surface(
         modifier = Modifier
@@ -348,17 +348,17 @@ data class DayPeriod(val name: String, val from: Int, val to: Int, val color: Co
 fun dayPeriods(lastDay: Int, plannedHarvest: Int): List<DayPeriod> = buildList {
     val end = lastDay.coerceAtLeast(1)
     val harvest = plannedHarvest.coerceIn(1, end)
-    add(DayPeriod("Brooding", 0, minOf(10, harvest), Color(0xFFEBC48E)))   // v135: calm sand
-    if (harvest > 10) add(DayPeriod("Growing", 11, minOf(27, harvest), Color(0xFF94D3B4)))   // calm sage
-    if (harvest > 27) add(DayPeriod("Finishing", 28, harvest, Color(0xFFA6C8EE)))
-    if (end > harvest) add(DayPeriod("Past harvest", harvest + 1, end, Color(0xFFE3A9B4)))   // soft rose
+    add(DayPeriod("Brooding", 0, minOf(10, harvest), Color(0xFFCFE0ED)))   // v136: one soft blue, a little deeper each period
+    if (harvest > 10) add(DayPeriod("Growing", 11, minOf(27, harvest), Color(0xFFB0CBDF)))
+    if (harvest > 27) add(DayPeriod("Finishing", 28, harvest, Color(0xFF93B6D0)))
+    if (end > harvest) add(DayPeriod("Past harvest", harvest + 1, end, Color(0xFF7BA2C0)))
 }
 
 private val TRACK_PAD = 6.dp
 
 /**
- * The day slider and the flock's periods in one piece: the track itself is coloured by period (brooding orange,
- * growing green, finishing blue, days past the planned harvest red) — bright up to the chosen day, dim after
+ * The day slider and the flock's periods in one piece: the track itself is coloured by period (shades of
+ * one soft blue, deeper with age) — bright up to the chosen day, dim after
  * it — with a white bar at the chosen day and a small white dot at today, and each period's name under its stretch in
  * its colour. Drag or tap to choose a day.
  */
@@ -432,7 +432,7 @@ private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, o
             val b = if (p.to >= span) x(span.toFloat()) else x(p.to + 0.5f)
             val name = if (p.name == "Past harvest") "Past" else p.name
             if (b - a >= label.measureText(name) + 4.dp.toPx()) {
-                label.color = p.color.copy(alpha = 0.85f).toArgb()
+                label.color = p.color.toArgb()
                 drawContext.canvas.nativeCanvas.drawText(name, (a + b) / 2, size.height - 2.dp.toPx(), label)
             }
         }

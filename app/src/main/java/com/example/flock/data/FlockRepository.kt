@@ -395,11 +395,11 @@ class FlockRepository(
     }
 
     /**
-     * A flock has no fixed last day: it has a row for every day up to the planned harvest age, and for
-     * every day it has lived beyond that (plus tomorrow), up to the oldest a broiler is kept.
+     * A flock has no fixed last day: it has a row for every day it can be opened on ([PhysiologicalEngine.lastOpenDay]); the days to
+     * come hold projections only (nothing can be entered on them).
      */
     fun lastDayFor(flock: FlockEntity, timeZone: String): Int =
-        max(flock.harvestAge, calculateCurrentDay(flock.startDate, timeZone) + 1).coerceIn(1, PhysiologicalEngine.MAX_FLOCK_DAY)
+        PhysiologicalEngine.lastOpenDay(calculateCurrentDay(flock.startDate, timeZone), flock.harvestAge)
 
     /**
      * The last day a flock can be opened on (v66). A closed batch ends on its last day with an entry: the calendar

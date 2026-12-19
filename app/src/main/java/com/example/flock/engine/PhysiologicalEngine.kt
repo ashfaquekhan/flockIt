@@ -32,6 +32,11 @@ object PhysiologicalEngine {
 
     /** The oldest a broiler flock is kept (heavy roasters); the curves run this far. */
     const val MAX_FLOCK_DAY = 70
+    /** v136: how far ahead a running flock can be opened, to see its projections: to day 50, or 30 days past today once that is later */
+    const val OPEN_TO_DAY = 50
+    const val DAYS_AHEAD = 30
+    /** the last day a running flock can be opened on: one rule for the day bar, the view model and the day rows (v135 changed the bar alone) */
+    fun lastOpenDay(today: Int, harvestAge: Int): Int = maxOf(harvestAge, today + DAYS_AHEAD, OPEN_TO_DAY).coerceIn(1, MAX_FLOCK_DAY)
 
     // Ross 308 AP 2022 (as-hatched; checked row by row against Aviagen's 2022 booklet, v43, v95) and Cobb500 2022 (as-hatched,
     // day by day from Cobb's supplement, v95; before, an older Cobb's weekly points joined by straight lines, 7 % light at day 42).

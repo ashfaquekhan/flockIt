@@ -201,6 +201,10 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v136 | Day bar still stopped at tomorrow after v135 | v135 changed the bar's limit only; `lastDayFor` (view model, day rows) kept harvest age or tomorrow, and the farm's batch has harvest age 0; the test checked a constant, not the opening of a day | One rule `lastOpenDay` for bar, view model and rows; tests go through the repository with harvest age 0 |
+| v136 | Day bar mostly pink | Harvest age 0 (none set) read as day 1, so every later day was "Past harvest" | 0 = none set: no past period; shades of one blue |
+| v136 | FCR 0.76 on day 42 seen from day 19, mortality too low | `nowView` added only yesterday's projected feed and today's deaths | Feed and deaths of the days in between from `Projection` (`cumFeedKg`, `lostBefore`) |
+| v136 | Stock tab looked no day ahead on the farm's batch | Harvest age 0 | `stockTo`: day 42 when none is set |
 | v135 | Split bar vanished with one feeding loaded and one left; day bar stopped at tomorrow; dark, dull status colours | The bar was drawn only for 2+ feedings to come; DAYS_AHEAD = 1; light-theme status colours used on black | Whole-day split bar (loaded parts fixed); DAYS_AHEAD = 7 with the full cycle drawn; calm palette |
 | v134 | Feeding split vanished from the Feed card once both feedings were loaded | SplitSlider returned when nothing was left to split | Read-only loaded split bar with ★ ticks |
 | v134 | Bags loaded/set (27) not shown as a labelled white mark; predicted (28) stayed outlined | Slider only knew min/ideal/predicted/com/max | Own white "loaded"/"set" chip, outlined, knob on it |

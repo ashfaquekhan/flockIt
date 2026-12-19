@@ -47,9 +47,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** v132: how many days past today the day bar reaches (v135: a week, was 1) */
-const val DAYS_AHEAD = 7
-
 enum class FlockNavTab(val label: String, val icon: ImageVector) {
     ENTRY("ENTRY", Icons.Default.EditNote),
     OUTPUT("OUTPUT", Icons.Default.Dashboard),
@@ -163,11 +160,9 @@ fun MainFlockScreen(
         } catch (e: Exception) { 0 }
     }
 
-    // no fixed last day: the planned harvest age, or tomorrow once the flock has run past it (up to the oldest a broiler is kept)
-    // v56: no harvest age ahead — up to tomorrow, and the days entered (the flock runs on day by day)
     val lastDay = (if (activeFlock?.status == "closed") com.example.flock.data.FlockCalc.lastEnteredDay(dailyRows)   // v66: a closed batch ends there
-        // v135: a week ahead (v132 stopped at tomorrow, v81 ran on to the harvest age), or the last day entered
-        else maxOf(currentFlockDay + DAYS_AHEAD, dailyRows.filter { it.savedGroups().isNotEmpty() }.maxOfOrNull { it.dayNumber } ?: 0))
+        // v136: to day 50, or 30 days past today: the projections of the days to come
+        else com.example.flock.engine.PhysiologicalEngine.lastOpenDay(currentFlockDay, activeFlock?.harvestAge ?: 0))
         .coerceIn(1, com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY)
     // v66: a closed batch has no "today": its last day stands in for it, shown as a day gone by
     val closedFlock = activeFlock?.status == "closed"
@@ -308,7 +303,8 @@ fun MainFlockScreen(
                 FlockNavTab.STOCK -> StockScreen(
                     flock = activeFlock,
                     farm = farm,
-                    entry = currentDayEntry,
+                    // v136: on a day to come the store is today's, run down from today (nothing is known to be used or received after it)
+                    entry = if (lockStatus.isFuture) dailyRows.firstOrNull { it.dayNumber == currentFlockDay } ?: currentDayEntry else currentDayEntry,
                     dailyRows = dailyRows,
                     feedTypes = feedTypes
                 )

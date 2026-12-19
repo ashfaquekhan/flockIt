@@ -187,11 +187,11 @@ fun StockBlock(d: OutputData) {
     val f = d.farm
     OutputCard(title = "Feed store", info = "stock") {
         // v132: how long the store lasts at the company's feed, first
-        val toHarvest = (d.harvestAge - d.day).coerceAtLeast(0)
+        val toHarvest = (d.stockTo - d.day).coerceAtLeast(0)
         val out = d.stockOutDay
         Param("Store lasts", "days",
-            v(if (out != null) (out - d.day).toDouble() else toHarvest.toDouble(), 0, if (out != null && out - d.day <= STOCK_WARN_DAYS) MX else PR, if (out != null) "To day $out" else "To harvest"),
-            v(toHarvest.toDouble(), 0, MX, "Harvest day ${d.harvestAge}"))
+            v(if (out != null) (out - d.day).toDouble() else toHarvest.toDouble(), 0, if (out != null && out - d.day <= STOCK_WARN_DAYS) MX else PR, if (out != null) "To day $out" else if (d.harvestAge > 0) "To harvest" else "To day ${d.stockTo}"),
+            v(toHarvest.toDouble(), 0, MX, (if (d.harvestAge > 0) "Harvest day " else "Day ") + d.stockTo))
         StockChart(d)
         if (f.godownBags > 0) {
             FillBar(d.stockBagsTotal / f.godownBags, Color.White.copy(alpha = 0.7f))
@@ -222,7 +222,7 @@ private fun StockChart(d: OutputData) {
     val ahead = d.stockAhead.let { a -> val o = a.indexOfFirst { it.second <= 0 }; if (o < 0) a else a.take(o) + (a[o].first to 0.0) }
     if (past.isEmpty() && ahead.isEmpty()) return
     val com = kindColor(C); val white = Color.White; val dim = Color.White.copy(alpha = 0.18f); val warn = kindColor(MX)
-    val lastDay = max(d.harvestAge, past.maxOfOrNull { it.first } ?: 0)
+    val lastDay = max(d.stockTo, past.maxOfOrNull { it.first } ?: 0)
     val top = listOf(past.maxOfOrNull { it.second } ?: 0.0, ahead.maxOfOrNull { it.second } ?: 0.0, rec.maxOfOrNull { it.second } ?: 0.0, 1.0).max() * 1.12
     val low = minOf(0.0, past.minOfOrNull { it.second } ?: 0.0)
     val dens = LocalDensity.current
@@ -284,7 +284,7 @@ private fun FeedTypeBlock(d: OutputData, code: String, unit: Double) {
         // v132: what the company's birds still eat of it to the harvest age, and what is short or to spare
         if (need > 0.05) {
             val from = d.phaseFrom(code)?.takeIf { it > d.day }
-            Param("To harvest", "bags",
+            Param(if (d.harvestAge > 0) "To harvest" else "To day ${d.stockTo}", "bags",
                 v(need, 1, C, if (from != null) "Com from day $from" else "Com"),
                 if (short > 0.05) v(short, 1, MX, "Short") else v(-short, 1, PR, "Spare"))
         }
