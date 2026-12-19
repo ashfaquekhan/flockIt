@@ -24,8 +24,12 @@ object FeedSplit {
         panting && day >= 35 -> 8.0; panting && day >= 28 -> 6.0; panting && day >= 21 -> 5.0; else -> 4.0 }
     /** v127: the most hours a day the pans may stand empty in all (litter in the crop past 12 h, Ross; 8 h is the plan's) */
     const val DAY_EMPTY_H = 8.0
+    /** v138: the same on a day without heat the birds would pant in: 4 h a day cost no gain, 6 h about 5 % (Fondevila 2020, days 7–19) */
+    const val DAY_EMPTY_COOL_H = 5.0
     /** with an 8 h heat window the day may reach the 12 h ceiling (feed withdrawal before slaughter, Ross 8–12 h) */
-    fun dayEmptyH(maxGapH: Double): Double = if (maxGapH >= 8.0) 12.0 else DAY_EMPTY_H
+    fun dayEmptyH(maxGapH: Double, heat: Boolean = true): Double = if (!heat) DAY_EMPTY_COOL_H else if (maxGapH >= 8.0) 12.0 else DAY_EMPTY_H
+    /** v138: the longest the day's first feeding waits once the night's pans are empty (before: the day's gap limit, 4 h) */
+    const val NIGHT_WAIT_H = 2.0
 
     /** one pour seen to its end: [ratio] = how fast it went against the day's need spread over 24 h; [midH] the middle hour of it */
     data class Seen(val day: Int, val midH: Double, val bagsPerH: Double, val ratio: Double)

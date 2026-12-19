@@ -26,6 +26,10 @@ object CheckNotify {
         return OutputData(f, farm, row, rows, types, null, emptyList(), true, feedPast = past.filter { it.days.isNotEmpty() })
     }
 
+    /** v138: the hours from the midnight of [date] to now; null: not today's or yesterday's row */
+    fun hoursInto(date: String, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Double? =
+        runCatching { java.time.Duration.between(java.time.LocalDate.parse(date).atStartOfDay(), now).toMinutes() / 60.0 }.getOrNull()?.takeIf { it >= 0 && it < 48 }
+
     /** the lines a notification carries: the checks due at [w] and, by age, those not done */
     fun lines(ctx: Context, d: OutputData, w: FarmChecks.When): List<String> {
         d.flock?.flockId ?: return emptyList()

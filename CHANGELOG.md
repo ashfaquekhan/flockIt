@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v138 — 2026-12-19 · Shorter wait before dawn, 5 h empty a day without heat, a cool house with empty pans is told · no DB change
+Research of 19 Dec ("Broiler gaps in cold hours"); asked for by the farm.
+- **First feeding:** at most 2 h after the night's pans ran empty (before: the day's gap limit, 4 h, and never before 04:00). Pans empty
+  at 03:18 → 05:15, at 01:00 → 03:00. Run out later than that, the usual hour stays. An hour the farm set itself stays too.
+- **Pans empty in the day:** warned from 5 h in all when no hour is hot enough for the birds to pant (before 8 h); in heat 8 h, or 12 h
+  from day 35, as before. "Bags last" turns red at the same limit. The hours after the last feeding count to tomorrow's own first
+  feeding, on the table as on the plot.
+- **Cool house, empty pans:** a quiet notice when the house ran 1 °C or more under the controller's target over the last 15 minutes
+  (the middle reading) while the pans are empty; again after 2 h if it lasts. "Empty since" when entered, "expected empty" when worked
+  out, the latter for 4 h at most. It follows this phone's alerts switch, and needs the farm watch on. Also a line on the Feed card.
+
 ## v137 — 2026-12-19 · Sliders follow the finger at once, the card moves with them, no squeezed words · no DB change
 - **Split slider:** the edge is drawn at the finger, not at the last half bag. While it moves, the pans, hours, entry box and the feed
   plot follow it (before: only its own bar until it was let go). The page working itself out no longer ends a drag.

@@ -122,7 +122,7 @@ class V102Test {
         // and the next day itself opens with it
         val n = at(12, 14.0); val rows = n.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "08:30", pansEmptyAt = "14:00", feedings = "08:30=6;14:00=6") else it }
         val t = OutputData(n.flock, n.farm, n.e, rows, emptyList(), null, emptyList(), true, false, FeedChoice())
-        assertEquals(8.5, t.usualFirstH, 0.0); assertTrue("${t.firstH}", t.firstH in 4.0..8.0)
+        assertEquals(8.5, t.usualFirstH, 0.0); assertTrue("${t.firstH}", t.firstH in 0.0..4.0)   // v138: 2 h after the night's pans ran out, no floor at 04:00
     }
 
     @Test fun everyFeedingCounts() {

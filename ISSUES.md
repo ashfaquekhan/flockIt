@@ -7,6 +7,8 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Open / to watch
 | # | Issue | Notes |
 |---|---|---|
+| O197 | The cool-house notice knows only the entries this phone has | A feeding loaded on another phone and not synced here can still read "expected empty". The 1 °C, 15 min and 2 h are judgements, not trial results. |
+| O198 | The ★ option and the pans on the 2 ×/3 ×/4 × options rest on an even split, not the ★ (night-first) one | Since v129. `recommendedOption`, `chosen` and what follows are worked out while `OutputData` is being set up, before `autoShares` is ready, and `feedOptions` keeps that answer (day 13, 15 bags, 4 ×: 23 pans a line kept, 16 by the ★ split). The next feeding's own pans (`panFor`) are right. Not fixed in v138: it can move the ★. V107Test compares options worked out afresh. |
 | O1 | Heater and alarm settings for the controller not planned yet | Need the controller's Heater Setting and Alarm Setting screens. |
 | O2 | Task-planner reorganisation, water-fill range reminder | Deferred since v24. |
 | O3 | Task alarms are not re-scheduled after the phone restarts | Alarms refresh only when the app is opened. |
@@ -201,6 +203,9 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v138 | The first feeding was planned over 2 h after the night's pans ran empty (03:18 → 05:30) | `clampFirst` used the day's 4 h gap limit and a floor at 04:00 | `FeedSplit.NIGHT_WAIT_H` = 2 h, floor only at midnight |
+| v138 | 5 h 43 m empty in a day without heat was not warned about | One limit of 8 h for every day, though 6 h a day cost about 5 % gain (Fondevila 2020) | `dayEmptyH(…, heat)`: 5 h without panting heat |
+| v138 | The table counted the last gap to today's hour, the plot to tomorrow's | Two sums | `OutputData.gapsToTomorrow` for both |
 | v137 | Split and bags sliders lagged | Every moving drawing ran off screen and shared the page's one layer, so the whole page was drawn again each frame; a step of the bags slider or a barricade worked the day out on the screen's thread; a pick rebuilt everything after a wait; the APK was debuggable | `SceneClock` (stops out of sight) and `ownLayer`; `followed` off the thread, newest only; `withChoice`; `isDebuggable = false` |
 | v137 | "empty too long" one or two letters a line | `KeyLine` was one row; the last name got what was left | Flow row, names never broken |
 | v137 | Bags slider moved nothing after the last feeding was loaded | Its knob stood on the loaded bags while a drag set the plan behind it | Locked once all is loaded |

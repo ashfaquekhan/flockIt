@@ -116,7 +116,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 onEmpty: ((Int, String?, String) -> Unit)? = null,
                 /** v123: a feeding still to come set ahead: its number, hour and bags */ onPlan: ((Int, Double, Double) -> Unit)? = null) {
     val feeds = d.daySchedule(o.feedings).feeds; val fed = d.poured.size
-    val gaps = remember(d, feeds) { d.emptyHours(feeds) }
+    val gaps = remember(d, feeds) { d.gapsToTomorrow(o.feedings, feeds) }
     // v126: when every feeding should run out, the ones to come too
     val outs = remember(d, feeds) { d.emptyProjected(feeds) }
     val turns = remember(d, o, feeds) { d.turns(o, feeds) }
@@ -169,7 +169,11 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
         val g = gaps.lastOrNull() ?: 0.0
         if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before tomorrow", "feed_gap_after")
         val allEmpty = gaps.sum()
-        if (allEmpty > com.example.flock.domain.FeedSplit.dayEmptyH(d.maxGapH) + 0.25) GapText("⚠ pans empty " + Fmt.n(allEmpty, 1) + " h in the day", "feed_gap_day")
+        if (allEmpty > d.dayEmptyMostH + 0.25) GapText("⚠ pans empty " + Fmt.n(allEmpty, 1) + " h in the day", "feed_gap_day")
+        // v138: birds without feed make less heat: a house under its target now is the worst time for empty pans
+        if (nowH != null) d.houseDay?.getOrNull(nowH.toInt())?.let { h -> val under = (h.targetC ?: return@let) - h.houseC
+            if (h.measured && under >= com.example.flock.notify.FarmAlarms.COOL_EMPTY_C && d.emptySince(nowH) != null)
+                GapText("⚠ pans empty · house " + Fmt.n(under, 1) + " °C low", "feed_cold_empty") }
         if (turns.feedH != null && turns.needH != null && turns.feedH + 0.25 < turns.needH)
             GapText("⚠ feed in pans " + Fmt.n(turns.feedH, 1) + " h · turns " + Fmt.n(turns.needH, 1) + " h", "feed_turns_day")
         // one more than planned
@@ -683,8 +687,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
         }
         // v128: every stretch of the day with its time range and how long: feed in the pans, empty, no feed
         val ends = feeds + (feeds.first() + 24)
-        val tomorrow = remember(d, feeds) { d.tomorrowFirst(o.feedings, feeds, gaps.last()).first }
-        val gs = gaps.mapIndexed { k, g -> if (k == gaps.size - 1 && tomorrow < feeds.first()) max(0.0, g - (feeds.first() - tomorrow)) else g }
+        val gs = remember(d, feeds) { d.gapsToTomorrow(o.feedings, feeds) }
         // v129: how long the pans may stand empty there: the heat's window in the hot hours, the cool hours' limit otherwise (research 17 Dec)
         fun hot(a: Double, b: Double) = d.noFeed?.let { z -> val m = ((a + b) / 2) % 24; m >= z.from - 0.5 && m < z.to + 0.5 } == true ||
             ((a.toInt())..(b.toInt())).count { (it % 24) in d.hotHours } * 2 > (b - a + 1).toInt()

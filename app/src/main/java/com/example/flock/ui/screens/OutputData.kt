@@ -710,7 +710,10 @@ class OutputData(
     /** the first feeding's hour the day after one at [h]: towards the farm's usual hour, an hour at most: the birds learn the clock */
     private fun steady(h: Double): Double = h + (usualFirstH - h).coerceIn(-1.0, 1.0)
     /** the longest the pans may stand empty in one gap today (6 h only in heat measured in the house) */
-    val maxGapH: Double by lazy { com.example.flock.domain.FeedSplit.maxGapH(day, houseDay != null && hotHours.isNotEmpty()) }
+    val maxGapH: Double by lazy { com.example.flock.domain.FeedSplit.maxGapH(day, heatToday) }
+    private val heatToday: Boolean get() = houseDay != null && hotHours.isNotEmpty()
+    /** v138: the most hours the pans may stand empty in the whole day: 5 h without heat measured in the house, 8 h (12 h) with it */
+    val dayEmptyMostH: Double get() = com.example.flock.domain.FeedSplit.dayEmptyH(maxGapH, heatToday)
     /**
      * v111: the hours the house runs warm today: the last 3 days' at each hour from the sensors; today's own (measured, and for the hours to
      * come expected from today's readings and the forecast) changes an hour only when it is clearly the other way ([CLEAR_C]), so the
@@ -1278,9 +1281,28 @@ class OutputData(
         return if (open <= 0) 0.0 else max(0.0, dayBags - poured.sumOf { it.second ?: each }) / open
     }
     private fun pourShares(n: Int): List<Double>? = if (poured.isEmpty() || dayBags <= 0) null else List(n) { bagsOf(it, n) / dayBags }
-    /** the first feeding never waits longer than this after the pans ran empty ([clampFirst]); not planned before 04:00 */
+    /**
+     * the day's first feeding waits at most 2 h after the night's pans ran empty, whatever the hour (v138: before, the day's gap limit,
+     * 4 h, and never before 04:00); not before the day's own midnight
+     */
     private fun clampFirst(usual: Double, emptyH: Double): Double =
-        min(usual, max(4.0, Math.floor((emptyH + maxGapH) * 4) / 4))
+        min(usual, max(0.0, Math.floor((emptyH + min(maxGapH, com.example.flock.domain.FeedSplit.NIGHT_WAIT_H)) * 4) / 4))
+    /** v138: [emptyHours] with the last gap ending at tomorrow's own first feeding ([tomorrowFirst]) when that is the earlier one */
+    fun gapsToTomorrow(n: Int, feeds: List<Double>): List<Double> {
+        val g = emptyHours(feeds); if (g.isEmpty() || feeds.isEmpty()) return g
+        val t = tomorrowFirst(n, feeds, g.last()).first
+        return if (t < feeds.first()) g.dropLast(1) + max(0.0, g.last() - (feeds.first() - t)) else g
+    }
+    /** v138: the pans empty at [nowH] (hours from this day's midnight): since when, and whether it was seen or only expected; null: not empty, or not known */
+    fun emptySince(nowH: Double): Pair<Double, Boolean>? {
+        val seen: Double?; val out: Double?
+        if (poured.isNotEmpty()) { seen = seenEmptyOf(e).lastOrNull(); out = seen ?: pansOutH }
+        else { val y = byDay[day - 1] ?: return null; seen = seenEmptyOf(y).lastOrNull(); out = (seen ?: pansOutNightH)?.minus(24) }
+        if (out == null || out > nowH) return null
+        // long past an expected hour the next loading was most likely just not entered
+        return if (seen == null && nowH - out > EXPECTED_FOR_H) null else out to (seen != null)
+    }
+    private val EXPECTED_FOR_H get() = 4.0
     /** v102: tomorrow's first feeding after [feeds] with the hours empty [lastGap] before today's hour of it: the hour, and the hours empty left */
     fun tomorrowFirst(n: Int, feeds: List<Double>, lastGap: Double): Pair<Double, Double> {
         // v110: the farm's usual hour again, earlier when tonight's pans run out long before it

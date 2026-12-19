@@ -615,7 +615,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v129: how long the day's bags keep feed in the pans on the ★ day: birds eat faster than bags ÷ 24 while there is feed, so
         // the bags run out before 24 h; the rest is the empty time, in the heat when split night first
         d.idealDay(d.daySchedule(o.feedings).feeds)?.let { (_, ig) -> val empty = ig.sum()
-            ParamLine(PLine("Bags last", vt(durText(24 - empty), PR), "", null, refs = listOf("empty " + durText(empty) to kindColor(if (empty > d.maxGapH + 0.25) MX else I)),
+            ParamLine(PLine("Bags last", vt(durText(24 - empty), PR), "", null, refs = listOf("empty " + durText(empty) to kindColor(if (empty > d.dayEmptyMostH + 0.25) MX else I)),
                 tag = "bags_last")) }
         CardRule()
         GroupTitle("How")

@@ -103,6 +103,24 @@ object FarmAlarms {
             lr.gpsRh!!.toInt().toString() + " → " + h.toInt() + " % · " + hm(lr.epoch) + "–" + hm(last.epoch))
         return out
     }
+
+    /** v138: the house this far under the controller's target, with the pans empty, is told */
+    const val COOL_EMPTY_C = 1.0
+    private const val COOL_WINDOW_S = 15 * 60L
+    /** how far the house ran under its target over the last 15 minutes (the middle reading, so one dip is not told); null: not enough readings */
+    fun underTarget(readings: List<SensorReadingEntity>, nowS: Long): Double? {
+        val l = readings.filter { it.isReading && it.epoch in (nowS - COOL_WINDOW_S)..nowS }
+            .mapNotNull { r -> r.targetTemp?.let { t -> r.avgTemp?.let { t - it } } }.sorted()
+        return if (l.size < 3) null else l[l.size / 2]
+    }
+    /** v138: a quiet alert: the pans empty while the house is under its target. [since]: the hour they ran empty, seen or only expected */
+    fun coolEmpty(readings: List<SensorReadingEntity>, nowS: Long, since: Pair<Double, Boolean>?): Alarm? {
+        val u = underTarget(readings, nowS) ?: return null
+        if (u < COOL_EMPTY_C - 1e-9 || since == null) return null
+        val m = ((Math.round(since.first * 60) % 1440 + 1440) % 1440).toInt()
+        return Alarm("cool_empty", "Pans empty, house cool", "House " + f(u) + " °C under target · " +
+            (if (since.second) "empty since " else "expected empty ") + String.format("%02d:%02d", m / 60, m % 60))
+    }
     fun outDue(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()): Boolean =
         nowMs - prefs(ctx).getLong("outAt|$id", 0L) >= OUT_REPEAT_MS
     fun outTold(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()) = prefs(ctx).edit().putLong("outAt|$id", nowMs).apply()
@@ -390,6 +408,16 @@ class FarmWatchService : Service() {
                 if (rules.on && tellHere) runCatching { FarmAlarms.outsideRise(db.sensorDao().recentReadings(sid, 60), nowS) }.getOrDefault(emptyList()).forEach { a ->
                     val id = FarmAlarmNotify.idOf(sid, a.key)
                     if (FarmAlarms.outDue(this, id)) { FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
+                }
+                // v138: the pans empty while the house runs under its target (the flock's numbers are worked out only when it does)
+                if (rules.on && tellHere) runCatching {
+                    val rs = db.sensorDao().recentReadings(sid, 60)
+                    val id = FarmAlarmNotify.idOf(sid, "cool_empty")
+                    if ((FarmAlarms.underTarget(rs, nowS) ?: 0.0) >= FarmAlarms.COOL_EMPTY_C && FarmAlarms.outDue(this, id)) {
+                        val since = CheckNotify.dataFor(db, sid)?.let { d -> CheckNotify.hoursInto(d.e.date)?.let { d.emptySince(it) } }
+                        FarmAlarms.coolEmpty(rs, nowS, since)?.let { a ->
+                            FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
+                    }
                 }
                 for (key in FarmAlarms.KEYS) {
                     val id = FarmAlarmNotify.idOf(sid, key)
