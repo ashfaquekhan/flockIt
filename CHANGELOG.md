@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v137 — 2026-12-19 · Sliders follow the finger at once, the card moves with them, no squeezed words · no DB change
+- **Split slider:** the edge is drawn at the finger, not at the last half bag. While it moves, the pans, hours, entry box and the feed
+  plot follow it (before: only its own bar until it was let go). The page working itself out no longer ends a drag.
+- **Bags slider and barricades:** the knob stays at the finger; the card's numbers are worked out off the screen's thread, newest only.
+- **Bags slider locked once the last feeding is loaded:** the day's bags are what was loaded; no knob, taps set nothing.
+- **A pick is quick:** bags, split, times, 2 × / 3 × / 4 × work out only what they change (`OutputData.withChoice`), with no wait first.
+- **Drawings:** the house air, feeder, walking birds, fans, litter, nipple and alert drawings stand still while scrolled out of sight, and each
+  card, slider and moving drawing has its own layer: before, one turning fan drew every chart of the page again, each frame.
+- **Build:** the APK is no longer marked debuggable (Android runs such apps much slower). Same key, installs over v136, keeps all data.
+- **Time rail and day bar:** the page follows 70 ms after the finger rests (was 140).
+- **Words:** chart keys go to the next line whole ("empty too long" stood one or two letters a line). The plot says the split's own numbers
+  (10.8 | 19.2, not 11.0 | 19.0).
+
 ## v136 — 2026-12-19 · Days to come open with their projections, one soft blue on the day bar, time rail on the left · no DB change
 - **Days to come:** a running batch opens to day 50, or 30 days past today once that is later (day 70 at most). v135 moved only the
   bar: the app still stopped at tomorrow on a batch with no harvest day set. One rule now (`PhysiologicalEngine.lastOpenDay`).

@@ -22,7 +22,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -116,13 +115,14 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
             probes.map { p -> Post("T${p.k} " + (now[p.k]?.let { Fmt.n(it, 1) } ?: "—"), p.lengthFt, p.heightM, now[p.k]?.let { heatColor(it, lo, hi) } ?: Color.White, 22f) } +
                 listOfNotNull(hum?.let { h -> Post("H1 " + (r.humidity?.let { num(it, 0) + " %" } ?: "—"), h.lengthFt, h.heightM, r.humidity?.let { humidColor(it, rhLo, rhHi) } ?: Color.White, 40f) }))
     }
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
+    val clock = rememberSceneClock()
 
     SectionCard(GIcon.TEMP, "House air", null) {
         PickChips(AirLayer.values().map { it.name to it.label }, layer.name, { layer = AirLayer.valueOf(it) }, "air_layer")
-        HouseIso(scene) { t }
-        FanRow(farm.fanCount.coerceIn(0, 24), fans) { t }
+        Column(clock.mod.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HouseIso(scene) { clock.t }
+        FanRow(farm.fanCount.coerceIn(0, 24), fans) { clock.t }
+        }
         // the day on a line: coloured where it has readings, by the house's temperature then
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (playing) "❚❚" else "▶", style = MaterialTheme.typography.titleLarge, color = Color.White,
@@ -130,7 +130,7 @@ fun HouseHeatMap(d: OutputData, readings: List<SensorReadingEntity>, atS: Long) 
             val tm = java.time.Instant.ofEpochSecond(r.epoch).atZone(zone)
             Text(String.format(java.util.Locale.US, "%02d:%02d", tm.hour, tm.minute), style = MaterialTheme.typography.titleMedium.copy(fontFamily = numF),
                 color = Color.White, modifier = Modifier.testTag("heat_time"))
-            Canvas(Modifier.weight(1f).padding(start = 10.dp).height(44.dp).testTag("heat_slider")
+            Canvas(Modifier.weight(1f).ownLayer().padding(start = 10.dp).height(44.dp).testTag("heat_slider")
                 .pointerInput(day0, firstS, lastS) {
                     val pad = 10.dp.toPx()
                     fun at(x: Float) = (((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * 86400).toLong().coerceIn(firstS, lastS)

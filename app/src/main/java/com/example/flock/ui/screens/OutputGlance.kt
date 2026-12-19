@@ -198,7 +198,7 @@ fun SectionTabs(items: List<Pair<String, String>>, current: String?, onJump: (St
 /** A drag on the rail let go this close to now (minutes) goes back to the clock. */
 const val NOW_SNAP_MIN = 15
 /** How long the finger rests on the rail (or the day slider) before the page follows it (v73). */
-const val RAIL_REST_MS = 140L
+const val RAIL_REST_MS = 70L
 
 /**
  * Back to the time now, from anywhere on the page: a button at the bottom of the rail, shown only while another time
@@ -266,7 +266,7 @@ fun TimeRail(minutes: Int, nowMinutes: Int?, entryMinutes: Int?, light: LightPro
                 drag = null
             }
         }) {
-        Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
+        Canvas(Modifier.ownLayer().fillMaxWidth().fillMaxHeight()) {
             val px = density
             val h = size.height
             val x = 8f * px

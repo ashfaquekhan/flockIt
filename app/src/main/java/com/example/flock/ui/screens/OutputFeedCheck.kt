@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -336,8 +337,11 @@ private fun SplitLoaded(d: OutputData, n: Int) {
     }
 }
 
+/** v137: the split bar's measures as they are now, for a drag under way */
+private class SplitAt(val left: Double, val done: Double, val total: Double, val lo: Double, val hi: Double, val shares: List<Double>)
+
 @Composable
-fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
+fun SplitSlider(d: OutputData, n: Int, /** v137: the shares while the finger moves (half-bag steps) */ onMove: (List<Double>) -> Unit = {}, onSplit: (List<Double>?) -> Unit) {
     val m = d.poured.size.coerceAtMost(n)
     val k = n - m
     // v134: all loaded: the split stays in view, as loaded, with the ★ split marked on it
@@ -350,7 +354,12 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
     val lines = kotlin.math.max(1, d.feederLines)
     val least = d.leastFeedingBags
     val most = d.lineMostBags * lines
-    var live by remember(d.day, n, m, planned) { mutableStateOf<List<Double>?>(null) }
+    // v137: the finger's split leads until the page says the same (it may still be at an earlier step)
+    var live by remember(d.day, n, m) { mutableStateOf<List<Double>?>(null) }
+    var held by remember { mutableStateOf(-1) }   // v121: the handle under the finger: its two sides' bags shown over it
+    var under by remember { mutableStateOf<Double?>(null) }   // where it is, bags to come before it
+    LaunchedEffect(planned, live, held) { if (held < 0) live?.let { l ->
+        if (l.zip(planned).any { (a, b) -> kotlin.math.abs(a - b) > 1e-6 }) kotlinx.coroutines.delay(SETTLE_MS); live = null } }
     val bags = live ?: planned
     val even = bags.all { kotlin.math.abs(it - left / k) < 0.26 }
     // v128: the plan's split (★): what each feeding needs until the next, the hot hours allowed for
@@ -358,8 +367,7 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
     val onSug = sug != null && bags.zip(sug).all { (a, b) -> kotlin.math.abs(a - b) < 0.26 }
     val bagsNow by rememberUpdatedState(bags)
     val splitNow by rememberUpdatedState(onSplit)
-    // v121: the handle under the finger: its two sides' bags shown over it
-    var held by remember { mutableStateOf(-1) }
+    val moveNow by rememberUpdatedState(onMove)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_split"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (m > 0) "Split of the rest" else "Split", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
@@ -386,11 +394,14 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
             // line waits in the hopper and runs on as the pans empty (before: held at a full line, so 27 bags in 2 moved only 13–14)
             val lo = kotlin.math.max(0.5, kotlin.math.min(least ?: 0.5, left / k))
             val hi = left
-            Canvas(Modifier.fillMaxWidth().height(if (k >= 2) 62.dp else 36.dp).testTag("feed_split_bar").pointerInput(left, k, m, doneSum) {
+            val at by rememberUpdatedState(SplitAt(left, doneSum, total, lo, hi, shares0))
+            Canvas(Modifier.ownLayer().fillMaxWidth().height(if (k >= 2) 62.dp else 36.dp).testTag("feed_split_bar").pointerInput(k, m) {
                 if (k < 2) return@pointerInput
                 val pad = 12.dp.toPx()
-                fun xOf(b: Double) = pad + ((doneSum + b) / total).toFloat() * (size.width - 2 * pad)
-                fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * total - doneSum
+                // (read when a finger moves: the page works itself out again meanwhile, the drag goes on)
+                fun shares(b: List<Double>): List<Double> { val rem = 1.0 - at.shares.take(m).sum(); return at.shares.take(m) + b.map { rem * it / at.left } }
+                fun xOf(b: Double) = pad + ((at.done + b) / at.total).toFloat() * (size.width - 2 * pad)
+                fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * at.total - at.done
                 var idx = -1
                 // v124: the parts under the finger kept here, so the end of a drag saves what was dragged (not the last drawn)
                 var cur = bagsNow
@@ -400,23 +411,24 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     idx = cum.indices.minByOrNull { kotlin.math.abs(xOf(cum[it]) - o.x) }?.takeIf { kotlin.math.abs(xOf(cum[it]) - o.x) < 36.dp.toPx() } ?: -1
                     held = idx
                 }, onDragEnd = {
-                    held = -1
-                    if (idx >= 0) {
-                        val rem = 1.0 - shares0.take(m).sum()
-                        splitNow(shares0.take(m) + cur.map { rem * it / left })
-                    }
+                    held = -1; under = null
+                    if (idx >= 0) splitNow(shares(cur))
                     idx = -1
-                }, onDragCancel = { idx = -1; held = -1 }) { ch, _ ->
+                }, onDragCancel = { if (idx >= 0) splitNow(shares(cur)); idx = -1; held = -1; under = null }) { ch, _ ->
                     if (idx < 0) return@detectHorizontalDragGestures
                     ch.consume()
                     val b = cur
                     val cum = b.runningReduce { a, c -> a + c }
                     val prev = if (idx == 0) 0.0 else cum[idx - 1]
                     val next = cum[idx + 1]
-                    val c = (Math.round(bOf(ch.position.x) * 2) / 2.0)
-                        .coerceIn(kotlin.math.max(prev + lo, next - hi), kotlin.math.min(next - lo, prev + hi).coerceAtLeast(kotlin.math.max(prev + lo, next - hi)))
-                    cur = b.toMutableList().also { it[idx] = c - prev; it[idx + 1] = next - c }
-                    live = cur
+                    val min = kotlin.math.max(prev + at.lo, next - at.hi); val max = kotlin.math.min(next - at.lo, prev + at.hi).coerceAtLeast(min)
+                    val raw = bOf(ch.position.x)
+                    under = raw.coerceIn(min, max)
+                    val c = (Math.round(raw * 2) / 2.0).coerceIn(min, max)
+                    if (kotlin.math.abs(c - cum[idx]) > 1e-9) {
+                        cur = b.toMutableList().also { it[idx] = c - prev; it[idx + 1] = next - c }
+                        live = cur; moveNow(shares(cur))
+                    }
                 }
             }) {
                 val pad = 12.dp.toPx()
@@ -428,7 +440,11 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                 val tp = android.graphics.Paint().apply { isAntiAlias = true; textSize = 14.dp.toPx(); typeface = com.example.ui.theme.AppFonts.mono }
                 val nc = drawContext.canvas.nativeCanvas
                 // every part as its own soft pill: loaded sage, to come soft blue, too few soft rose
-                val parts = done.map { it to SplitDone } + bags.map { b -> b to (if (least != null && b < least - 1e-6) SplitFew else SplitCalm) }
+                // v137: the edge is drawn at the finger, the bags beside it in half bags
+                val drawn = under?.takeIf { held in 0 until k - 1 }?.let { u -> val b4 = bags.take(held).sum()
+                    bags.toMutableList().also { it[held] = u - b4; it[held + 1] = bags[held] + bags[held + 1] - (u - b4) } } ?: bags
+                val said = done + bags
+                val parts = done.map { it to SplitDone } + drawn.map { b -> b to (if (least != null && b < least - 1e-6) SplitFew else SplitCalm) }
                 var c0 = 0.0
                 parts.forEachIndexed { j, (b, col) ->
                     val xa = xAt(c0) + (if (j == 0) 0f else gap / 2); val xb = xAt(c0 + b) - (if (j == parts.size - 1) 0f else gap / 2)
@@ -440,7 +456,7 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                         val st = 6.dp.toPx(); var sx = ox - h
                         clipRect(ox, y0, ox + ow, y0 + h) { while (sx < ox + ow) { drawLine(Color.Black.copy(alpha = 0.18f), Offset(sx, y0 + h), Offset(sx + h, y0), 1.5.dp.toPx()); sx += st } }
                     }
-                    val t = Fmt.n(b, 1); val tw = tp.measureText(t)
+                    val t = Fmt.n(said[j], 1); val tw = tp.measureText(t)
                     if (tw + 10.dp.toPx() < bw) {
                         tp.color = Color.Black.copy(alpha = 0.8f).toArgb()
                         nc.drawText(t, xa + (bw - tw) / 2, cy + tp.textSize / 3, tp)
@@ -454,7 +470,7 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                     drawCircle(SplitCalm, 3.5.dp.toPx(), Offset(xAt(cs), y0 - 10.dp.toPx())) } }
                 // the handles: thin white pills; the one held shows its two sides over it
                 var c = doneSum
-                for (i in 0 until k - 1) { c += bags[i]; val hx = xAt(c)
+                for (i in 0 until k - 1) { c += drawn[i]; val hx = xAt(c)
                     drawRoundRect(Color.Black.copy(alpha = 0.6f), Offset(hx - 4.dp.toPx(), y0 - 4.dp.toPx()), Size(8.dp.toPx(), h + 8.dp.toPx()), CornerRadius(4.dp.toPx()))
                     drawRoundRect(Color.White, Offset(hx - 2.dp.toPx(), y0 - 3.dp.toPx()), Size(4.dp.toPx(), h + 6.dp.toPx()), CornerRadius(2.dp.toPx()))
                     if (i == held) {
@@ -662,7 +678,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
             fun bags(l: List<Double>) = l.joinToString(" | ") { Fmt.n(Math.round(it * 2) / 2.0, 1) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("split_ideal_yours"), verticalAlignment = Alignment.CenterVertically) {
                 Text("★ " + bags(ib), style = num, color = Calm, maxLines = 1, softWrap = false)
-                Text("   yours " + bags(yourBags), style = num, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Text("   yours " + yourBags.joinToString(" | ") { Fmt.n(it, 1) }, style = num, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             }
         }
         // v128: every stretch of the day with its time range and how long: feed in the pans, empty, no feed
@@ -713,7 +729,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
         val yTop = remember(myCurve, starCurve) { val m = (myCurve + (starCurve ?: emptyList())).flatten().maxOfOrNull { it.second } ?: 1.0
             max(2.0, kotlin.math.ceil(m / 2) * 2) }
         // v131 (asked 18 Dec): the bags left in the pans as a line over the day, the pins only show and follow the entries; a finger reads the hour
-        Canvas(Modifier.fillMaxWidth().height(196.dp).testTag("feed_pins").pointerInput(d.day, ax) {
+        Canvas(Modifier.ownLayer().fillMaxWidth().height(196.dp).testTag("feed_pins").pointerInput(d.day, ax) {
             val pad = 14f * density; val w = size.width - 2 * pad
             fun at(x: Float) = (((x - pad) / w).coerceIn(0f, 1f) * 24.0 * 12).roundToInt() / 12.0
             detectHorizontalDragGestures(onDragStart = { p -> cursor = at(p.x) }, onDragEnd = { }, onDragCancel = { }) { ch, _ -> ch.consume(); cursor = at(ch.position.x) }
@@ -777,7 +793,7 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 drawLine(col.copy(alpha = 0.6f), Offset(xx, cy), Offset(xx, bot), 1.2f * px)
                 drawCircle(col, 4.5f * px, Offset(xx, cy))
                 p.color = col.toArgb(); p.textSize = 12f * px
-                c.drawText(hhmm(f) + " · " + Fmt.n(Math.round(yourBags.getOrElse(k) { 0.0 } * 2) / 2.0, 1), xx.coerceIn(pad + 36f * px, pad + w - 36f * px), cy - 7f * px, p)
+                c.drawText(hhmm(f) + " · " + Fmt.n(yourBags.getOrElse(k) { 0.0 }, 1), xx.coerceIn(pad + 36f * px, pad + w - 36f * px), cy - 7f * px, p)
             }
             cursor?.let { cu -> val xx = pad + (cu / 24).toFloat() * w
                 drawLine(Color.White.copy(alpha = 0.9f), Offset(xx, top - 2f * px), Offset(xx, bot + 10f * px), 1.5f * px, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f * px, 3f * px)))

@@ -92,16 +92,16 @@ class V114Test {
             FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBags = {}, onTimes = {}, nowH = h, onFeedCheck = { a, b, c -> check = Triple(a, b, c) },
                 onLaterFeeding = { a, b, c -> later = Triple(a, b, c) }, onFeedEmpty = { a, b, c -> empty = Triple(a, b, c) })
         } } }
-        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300) }
+        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.step(300) }
         fun roots() = rule.onAllNodes(isRoot()).fetchSemanticsNodes().size
         // v125: a time is set on the round clock that pops up: sun/moon, the hour, the minutes, Save
         fun setTime(hh: Int, mm: Int) {
             tap("feedcheck_time_open"); tap(if (hh >= 12) "feedcheck_time_pm" else "feedcheck_time_am")
             fun at(i: Int) = rule.onNodeWithTag("feedcheck_time_dial").performTouchInput { val r = width * 0.4f; val a = i * Math.PI / 6
                 click(androidx.compose.ui.geometry.Offset(centerX + r * kotlin.math.sin(a).toFloat(), centerY - r * kotlin.math.cos(a).toFloat())) }
-            at(hh % 12); rule.mainClock.advanceTimeBy(300); at(mm / 5); rule.mainClock.advanceTimeBy(300); tap("feedcheck_time_save")
+            at(hh % 12); rule.step(300); at(mm / 5); rule.step(300); tap("feedcheck_time_save")
         }
-        rule.mainClock.advanceTimeBy(500)
+        rule.step(500)
         assertEquals(1, roots()); rule.onRoot().captureRoboImage("src/test/screenshots/v115_morning.png")
         // the entry is out without a tap, at yesterday's last pans; then the first feeding: a tap on its cell
         rule.onNodeWithText("Last night, empty", useUnmergedTree = true).assertExists(); tap("feedcheck_save"); assertEquals(12, empty!!.first); assertEquals("18:30", empty!!.second)
@@ -110,18 +110,18 @@ class V114Test {
         val b = Math.round(d.bagsOf(0, 2) * 2) / 2.0; tap("feedcheck_bags_n_more"); tap("feedcheck_save")
         assertEquals("05:50", check!!.first); assertEquals(b + 0.5, check!!.third!!, 0.0); assertEquals(1, roots())
         // loaded: the entry goes on to its pans, then to the second feeding; a time after now can't be saved
-        d = at(13, mapOf(d12, 13 to Triple("05:50", "", "05:50=10")), set18); h = 15.2; rule.mainClock.advanceTimeBy(500)
+        d = at(13, mapOf(d12, 13 to Triple("05:50", "", "05:50=10")), set18); h = 15.2; rule.step(500)
         rule.onNodeWithText("Feeding 1 empty", useUnmergedTree = true).assertExists()
-        d = fed("05:50=10"); h = 18.0; rule.mainClock.advanceTimeBy(500)
+        d = fed("05:50=10"); h = 18.0; rule.step(500)
         rule.onNodeWithText("Feeding 2 loaded", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_second.png")
         setTime(18, 5); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("after now"); tap("feedcheck_save"); assertNull(later)
         setTime(18, 0); tap("feedcheck_save"); assertEquals("18:00", later!!.second); assertNull(later!!.first)
         // held, + goes on
-        rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { down(center) }; rule.mainClock.advanceTimeBy(1500)
-        rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { up() }; rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { down(center) }; rule.step(1500)
+        rule.onNodeWithTag("feedcheck_bags_n_more", useUnmergedTree = true).performTouchInput { up() }; rule.step(300)
         tap("feedcheck_save"); assertTrue("${later!!.third}", later!!.third!! > d.bagsOf(1, 2) + 3)
         // all in, the last pans still to come: the entry stands at them
-        d = fed("05:50=10;18:00=11"); h = 23.3; rule.mainClock.advanceTimeBy(500); assertEquals(1, roots())
+        d = fed("05:50=10;18:00=11"); h = 23.3; rule.step(500); assertEquals(1, roots())
         rule.onNodeWithText("Feeding 2 empty", useUnmergedTree = true).assertExists(); rule.onRoot().captureRoboImage("src/test/screenshots/v115_evening.png")
     }
 
@@ -136,7 +136,7 @@ class V114Test {
         rule.setContent { com.example.ui.theme.MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBags = { set += it }, nowH = 23.3)
         } } }
-        rule.mainClock.advanceTimeBy(500)
+        rule.step(500)
         rule.onRoot().captureRoboImage("src/test/screenshots/v114_loaded.png")
         rule.onNodeWithText("Bags loaded", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("planned 18.0 · 1,260 kg", substring = true, useUnmergedTree = true).assertExists()
@@ -146,17 +146,18 @@ class V114Test {
         rule.onNodeWithText("yours", useUnmergedTree = true).assertDoesNotExist()
         // a tap on the line, or a swipe that starts away from the knob, sets nothing
         val s = rule.onNodeWithTag("bags_slider", useUnmergedTree = true)
-        s.performTouchInput { click(centerRight.copy(x = right - 40f)) }; rule.mainClock.advanceTimeBy(600)
-        s.performTouchInput { swipe(centerRight.copy(x = right - 30f), center, 300) }; rule.mainClock.advanceTimeBy(600)
+        s.performTouchInput { click(centerRight.copy(x = right - 40f)) }; rule.step(600)
+        s.performTouchInput { swipe(centerRight.copy(x = right - 30f), center, 300) }; rule.step(600)
         assertTrue("$set", set.isEmpty())
-        // from the knob it does
+        // v137: nor from where the knob was: the feed is loaded
         // v134: once loaded the knob stands on the loaded total (its own white mark)
         val k0 = d.totalBags
         val m = bagMarksOf(d).map { it.bags } + k0; val lo = m.minOf { it }; val hi = m.maxOf { it }
         rule.onNodeWithTag("bags_loaded", useUnmergedTree = true).assertExists()
         s.performTouchInput { val pad = 14.dp.toPx(); val x = pad + ((k0 - lo) / (hi - lo)).toFloat() * (width - 2 * pad)
             swipe(center.copy(x = x), center.copy(x = if (k0 - lo > hi - k0) pad else width - pad), 400) }
-        rule.mainClock.advanceTimeBy(500)
-        assertEquals(1, set.size); assertTrue("$set", kotlin.math.abs(set.last()!! - k0) > 1.0)
+        rule.step(500)
+        rule.onNodeWithTag("bags_ideal", useUnmergedTree = true).performTouchInput { click() }; rule.step(500)
+        assertTrue("$set", set.isEmpty())
     }
 }

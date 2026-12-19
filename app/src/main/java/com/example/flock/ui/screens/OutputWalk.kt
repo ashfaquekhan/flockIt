@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -97,9 +96,9 @@ private fun WalkCaption(lay: Layout, points: String, l: Travel.Limits) {
 @Composable
 private fun WalkFloor(lay: Layout, walkM: Double, l: Travel.Limits, tag: String) {
     // v79: the birds walk: each from its spot to the nearest open point and back, coloured by how far it is
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 600_000L) / 1000f } }
-    Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(160.dp).testTag(tag)) {
+    val clock = rememberSceneClock()
+    Canvas(clock.mod.fillMaxWidth().padding(top = 10.dp).height(160.dp).testTag(tag)) {
+        val t = clock.t
         val px = density
         // two gaps tall: lines at a quarter and three quarters, the furthest bird halfway between them
         val hM = lay.gapM * 2

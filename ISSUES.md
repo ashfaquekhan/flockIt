@@ -201,6 +201,10 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Fixed
 | Version | Issue | Cause | Fix |
 |---|---|---|---|
+| v137 | Split and bags sliders lagged | Every moving drawing ran off screen and shared the page's one layer, so the whole page was drawn again each frame; a step of the bags slider or a barricade worked the day out on the screen's thread; a pick rebuilt everything after a wait; the APK was debuggable | `SceneClock` (stops out of sight) and `ownLayer`; `followed` off the thread, newest only; `withChoice`; `isDebuggable = false` |
+| v137 | "empty too long" one or two letters a line | `KeyLine` was one row; the last name got what was left | Flow row, names never broken |
+| v137 | Bags slider moved nothing after the last feeding was loaded | Its knob stood on the loaded bags while a drag set the plan behind it | Locked once all is loaded |
+| v137 | Four tests (V99, V101, V102, V114) missed a change made while their clock was held | With drawings out of sight standing still, nothing sent the test's state changes on | Tests send them (`step` in TestClock.kt); a phone does it itself |
 | v136 | Day bar still stopped at tomorrow after v135 | v135 changed the bar's limit only; `lastDayFor` (view model, day rows) kept harvest age or tomorrow, and the farm's batch has harvest age 0; the test checked a constant, not the opening of a day | One rule `lastOpenDay` for bar, view model and rows; tests go through the repository with harvest age 0 |
 | v136 | Day bar mostly pink | Harvest age 0 (none set) read as day 1, so every later day was "Past harvest" | 0 = none set: no past period; shades of one blue |
 | v136 | FCR 0.76 on day 42 seen from day 19, mortality too low | `nowView` added only yesterday's projected feed and today's deaths | Feed and deaths of the days in between from `Projection` (`cumFeedKg`, `lostBefore`) |

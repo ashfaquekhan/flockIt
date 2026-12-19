@@ -90,14 +90,13 @@ fun AlertList(alerts: List<TopicAlert>) {
 @Composable
 fun AlertTile(a: TopicAlert, index: Int = 0) {
     val col = alertColor(a.level)
-    var t by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { t = (it / 1_000_000L % 600_000L) / 1000f } }
+    val clock = rememberSceneClock()
     fun f(x: Double) = if (a.dec == 0) Fmt.i(x.roundToInt()) else Fmt.n(x, a.dec)
-    Column(Modifier.fillMaxWidth().testTag("alert_tile")) {
+    Column(clock.mod.fillMaxWidth().testTag("alert_tile")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                 androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
-                    val ph = ((t / 1.6f) + index * 0.25f) % 1f
+                    val ph = ((clock.t / 1.6f) + index * 0.25f) % 1f
                     drawCircle(col.copy(alpha = 0.18f), size.minDimension * 0.36f)
                     drawCircle(col.copy(alpha = (1f - ph) * 0.8f), size.minDimension * (0.34f + 0.16f * ph),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * density))
@@ -125,7 +124,7 @@ fun AlertTile(a: TopicAlert, index: Int = 0) {
                 drawRoundRect(Color.White.copy(alpha = 0.12f), androidx.compose.ui.geometry.Offset(0f, y - 3f * px),
                     androidx.compose.ui.geometry.Size(size.width, 6f * px), androidx.compose.ui.geometry.CornerRadius(3f * px))
                 // the gap from the reference to the number, swept in
-                val k = ((t / 2.2f + index * 0.3f) % 1f).let { if (it < 0.7f) it / 0.7f else 1f }
+                val k = ((clock.t / 2.2f + index * 0.3f) % 1f).let { if (it < 0.7f) it / 0.7f else 1f }
                 val e = k * k * (3 - 2 * k)
                 val xr = X(r); val xv = xr + (X(v) - xr) * e
                 drawLine(col, androidx.compose.ui.geometry.Offset(xr, y), androidx.compose.ui.geometry.Offset(xv, y), 6f * px)

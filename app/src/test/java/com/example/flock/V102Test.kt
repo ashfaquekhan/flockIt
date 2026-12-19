@@ -152,25 +152,25 @@ class V102Test {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(16.33, d.plannedFeedings), onBags = {}, onTimes = { times = it }, onFeedCheck = { l, e, b -> check = Triple(l, e, b) },
                 onLaterFeeding = { o, n, b -> later = Triple(o, n, b) }, nowH = 16.5)
         } } }
-        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600) }
-        rule.mainClock.advanceTimeBy(500)
+        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.step(600) }
+        rule.step(500)
         rule.onNodeWithText("⚠ 03:50", useUnmergedTree = true).assertExists()
         // it opens on 15:50, one Save puts it right
         tap("feedcheck_empty"); rule.onNodeWithTag("feedcheck_time", useUnmergedTree = true).assertTextEquals("15:50"); rule.onNodeWithTag("feedcheck_note", useUnmergedTree = true).assertTextEquals("7 h 20 m")
         rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("src/test/screenshots/v102_empty_dialog.png")
         tap("feedcheck_save"); assertEquals("15:50", check!!.second)
-        d = today("08:30", "15:50", saved = "16:20", h = house); rule.mainClock.advanceTimeBy(600)
+        d = today("08:30", "15:50", saved = "16:20", h = house); rule.step(600)
         rule.onNodeWithTag("next_feeding_at", useUnmergedTree = true).assertTextEquals("Now")
         rule.onRoot().captureRoboImage("src/test/screenshots/v102_card.png")
         // the next one loaded: now, with the plan's bags standing there
         tap("feed_load_1"); tap("feedcheck_save"); assertNull(later!!.first); assertEquals("16:30", later!!.second); assertEquals(d.bagsOf(1, 2), later!!.third!!, 0.26)
         // three times a day: the last one slides, and is kept
-        d = today("08:30", "15:50", "16:30=6", FeedChoice(times = 3), "16:40", house); rule.mainClock.advanceTimeBy(600)
+        d = today("08:30", "15:50", "16:30=6", FeedChoice(times = 3), "16:40", house); rule.step(600)
         rule.onRoot().captureRoboImage("src/test/screenshots/v102_card_3.png")
         // v129: the pins don't move by hand any more (they follow the entries); the finger reads the hour instead
         val before = times
         rule.onNodeWithTag("feed_pins", useUnmergedTree = true).performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.75f, centerY), androidx.compose.ui.geometry.Offset(width * 0.62f, centerY), 300) }
-        rule.mainClock.advanceTimeBy(600); assertEquals(before, times)
+        rule.step(600); assertEquals(before, times)
         rule.onNodeWithTag("feed_scrub_at", useUnmergedTree = true).assertExists()
     }
 }

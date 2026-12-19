@@ -18,8 +18,8 @@ android {
     applicationId = "com.ashfaque.flockit"
     minSdk = 24
     targetSdk = 36
-    versionCode = 136
-    versionName = "136"
+    versionCode = 137
+    versionName = "137"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -49,7 +49,11 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      // v137: the phone runs a debuggable app without compiling it ahead, so every drag was slow; same key, same data
+      isDebuggable = false
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

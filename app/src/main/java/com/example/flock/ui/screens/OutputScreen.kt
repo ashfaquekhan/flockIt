@@ -200,9 +200,11 @@ fun OutputScreen(
     val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, feedPast) {
         val past = feedPast ?: return@produceState
         // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
-        if (value != null) kotlinx.coroutines.delay(OutputThreads.settleMs)
+        // v137: the farm's own pick (bags, split, times) is shown at once, and only what it changes is worked out
+        val same = value?.takeIf { it.sameDayAs(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, houseHeat, houseDay, past) }
+        if (value != null && same == null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
-            OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, past).warm()
+            (same?.withChoice(feedChoice) ?: OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, past)).warm()
         }
     }
     val wantDay = entry.dayNumber
@@ -588,7 +590,7 @@ fun OutputCard(
     content: @Composable () -> Unit
 ) {
     val anchors = LocalScrollAnchors.current
-    GlassBox(Modifier.fillMaxWidth().onGloballyPositioned { anchors?.report("card:$title", it.positionInRoot().y) }) {
+    GlassBox(Modifier.ownLayer().fillMaxWidth().onGloballyPositioned { anchors?.report("card:$title", it.positionInRoot().y) }) {
         Column(modifier = Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(text = title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface),

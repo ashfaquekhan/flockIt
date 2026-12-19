@@ -46,6 +46,7 @@ import com.example.flock.domain.SpacePlan
 import com.example.flock.engine.PhysiologicalEngine
 import com.example.flock.ui.Fmt
 import com.example.flock.ui.U
+import kotlinx.coroutines.flow.conflate
 import kotlin.math.abs
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
@@ -159,7 +160,7 @@ fun LineList(lines: List<PLine>) {
 fun SectionCard(icon: GIcon, title: String, info: String?, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null,
                 content: @Composable ColumnScope.() -> Unit) {
     val anchors = LocalScrollAnchors.current
-    Column(modifier.fillMaxWidth().padding(top = 10.dp).onGloballyPositioned { anchors?.report("card:$title", it.positionInRoot().y) },
+    Column(modifier.ownLayer().fillMaxWidth().padding(top = 10.dp).onGloballyPositioned { anchors?.report("card:$title", it.positionInRoot().y) },
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -439,8 +440,38 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
 }
 
 /** v96: the day with [bags] given instead of the plan's: the feedings, the lines and the pans for them. */
-fun withBags(d: OutputData, bags: Double): OutputData = OutputData(d.flock, d.farm, d.e, d.rows, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn,
-    d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day), d.houseHeatC, d.houseDay, d.feedPast)
+fun withBags(d: OutputData, bags: Double): OutputData =
+    d.withChoice(d.feedChoice.copy(bags = bags.takeIf { abs(it - d.needBags) > 1e-6 }, bagsDay = d.day))
+
+/** v137: what a finger is moving on the Feed card: the day's bags, the feedings' shares, the barricades (null: as they are) */
+data class FeedWant(val bags: Double? = null, val split: List<Double>? = null, val bars: List<Double>? = null) {
+    val none get() = bags == null && split == null && bars == null
+    fun of(d0: OutputData): OutputData {
+        var d = bags?.takeIf { abs(it - d0.dayBags) > 1e-6 }?.let { withBags(d0, it) } ?: d0
+        split?.let { if (it != d.feedChoice.split || d.feedChoice.splitDay != d.day) d = d.withChoice(d.feedChoice.copy(split = it, splitDay = d.day)) }
+        bars?.let { d = withBarricades(d, it[0], it[1], it[2], it[3]) }
+        return if (d === d0) d0 else d.warmFeed()
+    }
+}
+
+/**
+ * v137: the day as [want] makes it, worked out off the screen's thread; only the newest is worked out, so the slider never waits for it
+ * (before, every step of a drag worked the whole day out on the thread that draws the handle).
+ */
+@Composable
+private fun followed(d0: OutputData, want: FeedWant): OutputData {
+    val now = androidx.compose.runtime.rememberUpdatedState(want)
+    val shown = remember(d0) { mutableStateOf(if (want.none) d0 else want.of(d0)) }
+    androidx.compose.runtime.LaunchedEffect(d0) {
+        var done = now.value
+        androidx.compose.runtime.snapshotFlow { now.value }.conflate().collect { w ->
+            if (w == done) return@collect
+            shown.value = if (w.none) d0 else kotlinx.coroutines.withContext(OutputThreads.dispatcher) { w.of(d0) }
+            done = w
+        }
+    }
+    return if (want.none) d0 else shown.value
+}
 
 /**
  * Feed and floor: the first and last barricade (set here, from this day on), how many feedings, the whole house with
@@ -468,11 +499,12 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
     // [first, last, near side, far side], ft
     var pending by remember(d0.day, curFrom, curTo, curSideFrom, curSideTo) { mutableStateOf<List<Double>?>(null) }
     // v96: the bags under the finger: shown at once, until the page has them
-    var bagsNow by remember(d0.day, d0.bagsPicked) { mutableStateOf<Double?>(null) }
-    val dBags = remember(d0, bagsNow) { bagsNow?.takeIf { abs(it - d0.dayBags) > 1e-6 }?.let { withBags(d0, it) } ?: d0 }
-    val d = remember(dBags, pending) { pending?.let { withBarricades(dBags, it[0], it[1], it[2], it[3]) } ?: dBags }
+    var bagsNow by remember(d0.day, d0.feedChoice) { mutableStateOf<Double?>(null) }
+    // v137: the split under the finger: the pans, the hours and the plot follow it too (before, only its own bar did)
+    var splitNow by remember(d0.day, d0.feedChoice) { mutableStateOf<List<Double>?>(null) }
+    val d = followed(d0, FeedWant(bagsNow, splitNow, pending))
     // the plan's own pick moves with the bags; the farm's stays
-    val pick = if (dBags === d0) pick0 else d.pickedOption
+    val pick = if (bagsNow == null) pick0 else d.pickedOption
     val o = d.feedOptions[pick.coerceIn(0, d.feedOptions.size - 1)]
     // v116: the pans are those of the next feeding, for its own bags (before: one setting for the day's smallest feeding)
     val nextBags = d.poured.size.takeIf { it < o.feedings }?.let { d.bagsOf(it, o.feedings) }
@@ -576,7 +608,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             subKind = bagsKind, tag = "feed_conclusion"))
         // v134: what was loaded (all feedings in) or set stands on the slider as its own white mark, the one in use
         val own = when { d.allLoaded && d.totalBags > 0 -> "loaded" to d.totalBags; picked -> "set" to d.dayBags; else -> null }
-        if (onBags != null && d.dayBags > 0) BagsSlider(own?.second ?: d.dayBags, bagMarksOf(d), picked || own != null, own = own, onMove = { bagsNow = it },
+        if (onBags != null && d.dayBags > 0) BagsSlider(own?.second ?: d.dayBags, bagMarksOf(d), picked || own != null, own = own,
+            // v137: the last feeding is in: the day's bags are what was loaded, the slider only shows them
+            locked = d.allLoaded || d.poured.size >= o.feedings, onMove = { bagsNow = it },
             onSet = { b -> bagsNow = b ?: d0.needBags; onBags(b) })
         // v129: how long the day's bags keep feed in the pans on the ★ day: birds eat faster than bags ÷ 24 while there is feed, so
         // the bags run out before 24 h; the rest is the empty time, in the heat when split night first
@@ -602,7 +636,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v95: the lines can't feed these birds without crowding the pans — by hand
         if (d.handBetter(o)) FeedMode(true)
         // v124: 3 each feeding's bags (the split) right under how many, then 4 when (the feedings and their times), then the ladder
-        if (onSplit != null) SplitSlider(d, o.feedings, onSplit)
+        if (onSplit != null) SplitSlider(d, o.feedings, onMove = { splitNow = it }, onSplit = { splitNow = it; onSplit(it) })
         // v129: each feeding's pans on its own line, under the split (asked 18 Dec): its hour, bags, the pattern and the pans open
         if (!o.manual) FeedingPans(d, o.feedings)
         CardRule()
@@ -1006,11 +1040,10 @@ private fun FanBank(f: IsoFarm) {
     if (f.fans <= 0) return
     val lit = f.fanOrder.take(f.fansRunning.roundToInt().coerceIn(if (f.fansRunning > 0.05) 1 else 0, f.fans)).toSet()
     // time for the blades: a running fan turns; on a timer it turns for its on-share of each cycle (shown 20 × faster)
-    var t by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
+    val clock = rememberSceneClock()
     val cycle = (f.fanOnS + f.fanOffS).takeIf { it > 0 }
-    val onNow = cycle == null || ((t * 20f) % cycle) < f.fanOnS
-    Row(Modifier.fillMaxWidth().testTag("fan_bank"), horizontalArrangement = Arrangement.SpaceEvenly) {
+    val onNow by remember(cycle, f.fanOnS) { androidx.compose.runtime.derivedStateOf { cycle == null || ((clock.t * 20f) % cycle) < f.fanOnS } }
+    Row(clock.mod.fillMaxWidth().testTag("fan_bank"), horizontalArrangement = Arrangement.SpaceEvenly) {
         (1..f.fans).forEach { k ->
             val on = k in lit
             val spinning = on && onNow
@@ -1019,7 +1052,7 @@ private fun FanBank(f: IsoFarm) {
                     val r = size.minDimension / 2 - 1.5f
                     if (on) drawCircle(Color.White.copy(alpha = if (spinning) 0.25f else 0.12f), r, center)
                     drawCircle(if (on) Color.White else Color.White.copy(alpha = 0.35f), r, center, style = Stroke(1.5f))
-                    val turn = if (spinning) t * 12.0 + k else 0.3 * k
+                    val turn = if (spinning) clock.t * 12.0 + k else 0.3 * k
                     for (b in 0 until 3) { val a = b * 2 * Math.PI / 3 + turn
                         drawLine(if (on) Color.White else Color.White.copy(alpha = 0.3f), center, Offset(center.x + (r * 0.8f * kotlin.math.cos(a)).toFloat(), center.y + (r * 0.8f * kotlin.math.sin(a)).toFloat()), 1.5f) }
                 }
@@ -1124,7 +1157,7 @@ fun BarricadeSlider(from: Float, to: Float, max: Float, moving: Boolean, ideal: 
         return if (abs(x - (padPx + cur.first / max * w)) <= abs(x - (padPx + cur.second / max * w))) 0 else 1
     }
     val accent = kindColor(if (moving) PR else P)
-    Canvas(modifier.fillMaxWidth().height(66.dp)
+    Canvas(modifier.ownLayer().fillMaxWidth().height(66.dp)
         .pointerInput(max) {
             var which = 0
             detectHorizontalDragGestures(onDragStart = { o -> which = nearer(o.x, size.width.toFloat(), padL.toPx()) }) { ch, _ ->
@@ -1228,6 +1261,9 @@ fun FeedPourTable(d: OutputData, o: OutputData.FeedOption, pat: OutputData.PanPa
     }
 }
 
+/** v137: how long a handle let go waits for the page to say the same */
+const val SETTLE_MS = 700L
+
 /** v96: one point on the bags slider: min, ideal, com, predicted or max, and its bags. */
 data class BagMark(val name: String, val bags: Double, val color: Color, val plan: Boolean = false)
 
@@ -1244,7 +1280,7 @@ fun bagMarksOf(d: OutputData): List<BagMark> {
  */
 @Composable
 fun BagsSlider(bags: Double, marks0: List<BagMark>, picked: Boolean, onMove: (Double) -> Unit, onSet: (Double?) -> Unit,
-               own: Pair<String, Double>? = null) {
+               own: Pair<String, Double>? = null, /** v137: shown only, no knob, nothing to set */ locked: Boolean = false) {
     // v134: the farm's number as its own white mark, unless it is one of the marks already (a tapped ideal stays "ideal")
     val ownMark = own?.takeIf { (n, b) -> n == "loaded" || marks0.none { abs(it.bags - b) < 0.05 } }?.let { BagMark(it.first, it.second, Color.White) }
     val marks = (marks0 + listOfNotNull(ownMark)).sortedBy { it.bags }
@@ -1252,33 +1288,40 @@ fun BagsSlider(bags: Double, marks0: List<BagMark>, picked: Boolean, onMove: (Do
     if (hi - lo < 0.1) return
     val moveNow by androidx.compose.runtime.rememberUpdatedState(onMove)
     val setNow by androidx.compose.runtime.rememberUpdatedState(onSet)
-    val bagsNow by androidx.compose.runtime.rememberUpdatedState(bags)
+    // v137: the knob is under the finger, not at the last half bag worked out; let go, it waits at its half bag for the page
+    var under by remember { mutableStateOf<Double?>(null) }
+    var rest by remember { mutableStateOf<Double?>(null) }
+    androidx.compose.runtime.LaunchedEffect(bags, rest) { rest?.let { if (abs(it - bags) > 1e-6) kotlinx.coroutines.delay(SETTLE_MS); rest = null } }
+    val at = under ?: rest ?: bags
+    val bagsNow by androidx.compose.runtime.rememberUpdatedState(rest ?: bags)
     val accent = if (ownMark != null) Color.White else kindColor(if (picked) P else PR)
     Column(Modifier.fillMaxWidth().testTag("bags_slider_box")) {
-        Canvas(Modifier.fillMaxWidth().height(48.dp).testTag("bags_slider")
-            .pointerInput(lo, hi) {
+        Canvas(Modifier.ownLayer().fillMaxWidth().height(48.dp).testTag("bags_slider")
+            .pointerInput(lo, hi, locked) {
+                if (locked) return@pointerInput
                 val pad = 14.dp.toPx()
-                fun at(x: Float): Double = (Math.round((lo + ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)) * 2) / 2.0).coerceIn(lo, hi)
+                fun raw(x: Float): Double = lo + ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * (hi - lo)
+                fun at(x: Float): Double = (Math.round(raw(x) * 2) / 2.0).coerceIn(lo, hi)
                 var last = lo; var from = lo; var held = false
                 detectHorizontalDragGestures(onDragStart = { o ->
                     from = bagsNow; last = from
                     val knob = pad + ((from - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * (size.width - 2 * pad)
                     held = abs(o.x - knob) <= 36.dp.toPx()
-                }, onDragEnd = { if (held && abs(last - from) > 1e-6) setNow(last) }, onDragCancel = { if (held) moveNow(from) }) { ch, _ ->
-                    if (held) { ch.consume(); last = at(ch.position.x); moveNow(last) } }
+                }, onDragEnd = { if (held) { rest = last; under = null; if (abs(last - from) > 1e-6) setNow(last) } }, onDragCancel = { if (held) { under = null; moveNow(from) } }) { ch, _ ->
+                    if (held) { ch.consume(); under = raw(ch.position.x); val b = at(ch.position.x); if (b != last) { last = b; moveNow(b) } } }
             }) {
             val pad = 14.dp.toPx(); val w = size.width - 2 * pad; val y = size.height / 2
             fun x(v: Double) = pad + ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * w
             drawLine(Color.White.copy(alpha = 0.3f), Offset(pad, y), Offset(pad + w, y), 3.dp.toPx())
-            drawLine(accent, Offset(pad, y), Offset(x(bags), y), 3.dp.toPx())
+            drawLine(accent, Offset(pad, y), Offset(x(at), y), 3.dp.toPx())
             marks.forEach { m -> drawLine(m.color, Offset(x(m.bags), y - 11.dp.toPx()), Offset(x(m.bags), y + 11.dp.toPx()), 3.dp.toPx()) }
-            drawCircle(Color.White, 11.dp.toPx(), Offset(x(bags), y)); drawCircle(accent, 6.dp.toPx(), Offset(x(bags), y))
+            if (!locked) { drawCircle(Color.White, 11.dp.toPx(), Offset(x(at), y)); drawCircle(accent, 6.dp.toPx(), Offset(x(at), y)) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             marks.forEach { m ->
                 val on = if (ownMark != null) m === ownMark else if (m.plan) !picked else picked && abs(m.bags - bags) < 0.005
                 Column(Modifier.weight(if (m.plan) 1.35f else if (m === ownMark) 1.2f else 1f).border(1.dp, m.color.copy(alpha = if (on) 1f else 0f), RoundedCornerShape(8.dp))
-                    .clickable { onSet(if (m.plan) null else m.bags) }.padding(vertical = 4.dp).testTag("bags_" + m.name), horizontalAlignment = Alignment.CenterHorizontally) {
+                    .clickable(enabled = !locked) { rest = m.bags; onSet(if (m.plan) null else m.bags) }.padding(vertical = 4.dp).testTag("bags_" + m.name), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(m.name, style = MaterialTheme.typography.labelMedium, color = m.color, maxLines = 1, softWrap = false)
                     Text(Fmt.n(m.bags, 1), style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.example.ui.theme.NumberFont), color = m.color, maxLines = 1, softWrap = false)
                 }

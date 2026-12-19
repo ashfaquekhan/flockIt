@@ -797,7 +797,7 @@ fun Coop3D(inp: CoopInput, modifier: Modifier = Modifier) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val h = (maxWidth * (if (mode == 0) 0.72f else 0.9f)).coerceIn(250.dp, 460.dp)
             Canvas(
-                Modifier.fillMaxWidth().height(h).clipToBounds().testTag("coop")
+                Modifier.ownLayer().fillMaxWidth().height(h).clipToBounds().testTag("coop")
                     .onGloballyPositioned { onScreen = it.boundsInWindow().height > 1f }
                     // two fingers: tilt (up/down), zoom (pinch) and turn; one finger up/down still scrolls the page
                     .pointerInput(Unit) {

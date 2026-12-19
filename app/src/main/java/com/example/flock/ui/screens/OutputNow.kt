@@ -111,9 +111,9 @@ fun houseCOf(d: OutputData, hour: Int, ctl: com.example.flock.data.SensorReading
  */
 @Composable
 fun LitterSideView(l: Litter.Out, idealC: Double) {
-    val t = rememberInfiniteTransition(label = "litter")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "gas")
-    Canvas(Modifier.fillMaxWidth().height(190.dp).testTag("litter_view")) {
+    val clock = rememberSceneClock()
+    Canvas(clock.mod.fillMaxWidth().height(190.dp).testTag("litter_view")) {
+        val phase = (clock.t / 3.2f) % 1f
         val px = density
         val padL = 34f * px; val padR = 10f * px
         val w = size.width - padL - padR
@@ -199,9 +199,9 @@ fun LitterSideView(l: Litter.Out, idealC: Double) {
  */
 @Composable
 fun NippleLineView(heightIn: Double, pressureIn: Double?) {
-    val t = rememberInfiniteTransition(label = "nipple")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "drop")
-    Canvas(Modifier.fillMaxWidth().height(200.dp).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).testTag("nipple_view")) {
+    val clock = rememberSceneClock()
+    Canvas(clock.mod.fillMaxWidth().height(200.dp).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp)).testTag("nipple_view")) {
+        val phase = (clock.t / 1.6f) % 1f
         val px = density
         val litterTop = size.height - 16f * px
         val scaleIn = (litterTop - 34f * px) / 24f          // px per inch, 24 in from the litter to the top

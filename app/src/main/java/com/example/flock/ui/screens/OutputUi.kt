@@ -608,14 +608,16 @@ fun FillBar(frac: Double, color: Color, modifier: Modifier = Modifier, marker: D
 }
 
 /** Small legend line under a picture. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun KeyLine(vararg items: Pair<Color, String>) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // v137: what does not fit goes to the next line whole (before: one row, the last name squeezed to a letter a line)
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEach { (c, t) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(c, CircleShape))
                 Spacer(Modifier.width(4.dp))
-                Text(t, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                Text(t, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
             }
         }
     }

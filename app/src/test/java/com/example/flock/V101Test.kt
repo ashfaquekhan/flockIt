@@ -132,8 +132,8 @@ class V101Test {
         rule.setContent { MyApplicationTheme { Column(Modifier.fillMaxSize().background(Color.Black).padding(14.dp)) {
             com.example.flock.ui.screens.FeedSection(d, d.pickedOption, {}, d.needsAt(12.0, d.plannedFeedings), onBags = {}, onTimes = {}, onFeedCheck = { l, e, b -> saved = Triple(l, e, b) })
         } } }
-        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(600) }
-        rule.mainClock.advanceTimeBy(500)
+        fun tap(tag: String) { rule.onNodeWithTag(tag, useUnmergedTree = true).performClick(); rule.step(600) }
+        rule.step(500)
         // v115: what stands there is what is saved: the plan's number, in half bags
         val half = Math.round(d.bagsOf(0, 2) * 2) / 2.0
         tap("feedcheck_loaded"); tap("feedcheck_save"); assertEquals(half, saved!!.third!!, 0.0); assertTrue(saved!!.first!!.contains(":"))
@@ -144,7 +144,7 @@ class V101Test {
         rule.onNodeWithTag("feedcheck_empty", useUnmergedTree = true).assertDoesNotExist()
         // entered: on the buttons and on the day plan
         d = OutputData(d.flock, d.farm, d.e.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5"), d.rows.map { if (it.dayNumber == 11) it.copy(feedLoadedAt = "05:40", pansEmptyAt = "10:10", feedings = "05:40=8.5") else it }, emptyList(), null, emptyList(), false, false, FeedChoice())
-        rule.mainClock.advanceTimeBy(600)
+        rule.step(600)
         rule.onNodeWithTag("feedcheck_bags", useUnmergedTree = true).assertTextEquals("8.5")
         // v118: the next feeding stays at its golden hour (before: it moved to when the pans were seen empty)
         assertEquals("05:40", d.modelFeedTimes(2)[0]); assertEquals(d.modelFeedTimes(2)[1], OutputData(d.flock, d.farm, d.e.copy(pansEmptyAt = "05:40"), d.rows, emptyList(), null, emptyList(), false, false, FeedChoice()).modelFeedTimes(2)[1])

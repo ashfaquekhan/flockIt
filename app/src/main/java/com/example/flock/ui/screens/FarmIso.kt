@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -129,8 +128,7 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
     var panY by remember { mutableFloatStateOf(0f) }
     // the fans turn and the air moves in the air views; the feed and water views stand still
     val moving = view == IsoView.AIR || view == IsoView.FANS || view == IsoView.PADS || (view == IsoView.FEED && f.fillReach >= 0)
-    var t by remember { mutableFloatStateOf(0f) }
-    if (moving) LaunchedEffect(Unit) { while (true) withFrameNanos { t = (it / 1_000_000L % 3_600_000L) / 1000f } }
+    val clock = rememberSceneClock(moving)
     val grid = remember(f.map, layer) { if (f.map != null && layer != null) f.map.grid(layer) else null }
     val lim = remember(f.map, layer) { if (f.map != null && layer != null) f.map.limits(layer) to f.map.range(layer).first else null }
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -143,7 +141,7 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
             val maxY = max(0f, (geo.hPx * zoom - geo.hPx) / 2 + 12f)
             panX = panX.coerceIn(-maxX, maxX); panY = panY.coerceIn(-maxY, maxY)
         }
-        var gesture = Modifier.fillMaxWidth().height(hDp).clipToBounds().testTag("farm_iso_${view.name.lowercase()}")
+        var gesture = clock.mod.fillMaxWidth().height(hDp).clipToBounds().testTag("farm_iso_${view.name.lowercase()}")
         if (zoomable) gesture = gesture
             // two fingers: zoom about the fingers and move the view
             .pointerInput(Unit) {
@@ -170,8 +168,8 @@ fun FarmIso(f: IsoFarm, view: IsoView, modifier: Modifier = Modifier, zoomable: 
             }
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; panX = 0f; panY = 0f }) }
         Canvas(gesture) {
-            @Suppress("UNUSED_VARIABLE") val frame = t
-            drawIso(f, view, geo, zoom, panX, panY, t, grid, lim)
+            @Suppress("UNUSED_VARIABLE") val frame = clock.t
+            drawIso(f, view, geo, zoom, panX, panY, clock.t, grid, lim)
         }
         if (zoomable && zoom > 1.05f) Text("× " + Fmt.n(zoom.toDouble(), 1), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont),
             color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
