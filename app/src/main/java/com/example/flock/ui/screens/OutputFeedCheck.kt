@@ -50,16 +50,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val Red = Color(0xFFEF5350)
-private val Amber = Color(0xFFFFB74D)
+private val Red = Color(0xFFE8A0A0)   // v135: soft rose (was EF5350)
+private val Amber = Color(0xFFE9C48A)   // v135: soft sand
 private val Sweet = Color(0xFF4FC3F7)
 /** v111: the hours no feed is given in */
 private val NoFeed = Color(0xFFFF8A65)
 private val Sky = Color(0xFF8EC6CA)
-private val Ok = Color(0xFF5BD38A)
+private val Ok = Color(0xFF8FD4B0)
 /** v128: the calm palette of the feed bar: blue the feed expected, green seen, grey empty, amber only for what needs a look */
 private val Calm = Color(0xFF7CB4F0)
-private val Attn = Color(0xFFF2A93B)
+private val Attn = Color(0xFFE9C48A)
 private val Idle = Color(0xFF6B7178)
 private fun hhmm(h: Double): String { val m = ((h * 60).roundToInt() % 1440 + 1440) % 1440; return String.format("%02d:%02d", m / 60, m % 60) }
 /** v103: how long, in words ("7 h 20 m"): as "7:20 h" it read as a time of day */
@@ -299,6 +299,10 @@ fun panDots(p: OutputData.PanPattern): String = "●".repeat(p.on.coerceIn(1, 6)
  * the start (the marks), dragged in half bags. Under each part: its bags and its pans (●●●○ = 3 on · 1 off), red when the lines can't feed
  * the birds with so few. Then what a line, a feeding and the day take, least to most. A feeding loaded keeps its bags; the rest is split.
  */
+private val SplitDone = Color(0xFF8FD4B0)   // v135: split bar — loaded (sage)
+private val SplitCalm = Color(0xFF9EC3EA)   // to come (soft blue)
+private val SplitFew = Color(0xFFE8A0A0)    // too few for the lines (soft rose)
+
 /** v134: the day's split once every feeding is loaded: one bar in the loaded parts, ★ ticks where the ideal split would cut it */
 @Composable
 private fun SplitLoaded(d: OutputData, n: Int) {
@@ -306,7 +310,7 @@ private fun SplitLoaded(d: OutputData, n: Int) {
     val total = yours.sum(); if (total <= 0) return
     val star = remember(d, n) { d.idealDay(d.poured.take(n).map { it.first })?.first?.takeIf { it.size == n } }
     val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
-    val green = Color(0xFF5BD38A); val calm = Color(0xFF7CB4F0)
+    val green = Color(0xFF8FD4B0); val calm = Color(0xFF9EC3EA)
     fun bags(l: List<Double>) = l.joinToString(" | ") { Fmt.n(Math.round(it * 2) / 2.0, 1) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("feed_split_loaded"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -372,15 +376,21 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
                         // v129: the day starts at ★, so Even is saved as a split of its own
                         live = List(k) { left / k }; val rem = 1.0 - shares0.take(m).sum(); splitNow(shares0.take(m) + List(k) { rem / k }) }.padding(horizontal = 12.dp, vertical = 4.dp).testTag("feed_split_even"))
         }
-        if (k >= 2 && left > 0) {
+        if (left > 0) {
+            // v135: one calm bar for the whole day, always shown: the feedings loaded first (sage, fixed), then the ones to come (soft blue),
+            // a handle between each two to come (none when one is left). Before, one feeding left drew no bar at all.
+            val done = (0 until m).map { d.bagsOf(it, n) }
+            val doneSum = done.sum()
+            val total = doneSum + left
             // v124: the least one part may take (when the bags are too few for that, as even as they go). No most: a pour over a full
             // line waits in the hopper and runs on as the pans empty (before: held at a full line, so 27 bags in 2 moved only 13–14)
             val lo = kotlin.math.max(0.5, kotlin.math.min(least ?: 0.5, left / k))
             val hi = left
-            Canvas(Modifier.fillMaxWidth().height(62.dp).testTag("feed_split_bar").pointerInput(left, k, m) {
+            Canvas(Modifier.fillMaxWidth().height(if (k >= 2) 62.dp else 36.dp).testTag("feed_split_bar").pointerInput(left, k, m, doneSum) {
+                if (k < 2) return@pointerInput
                 val pad = 12.dp.toPx()
-                fun xOf(b: Double) = pad + (b / left).toFloat() * (size.width - 2 * pad)
-                fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * left
+                fun xOf(b: Double) = pad + ((doneSum + b) / total).toFloat() * (size.width - 2 * pad)
+                fun bOf(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f) * total - doneSum
                 var idx = -1
                 // v124: the parts under the finger kept here, so the end of a drag saves what was dragged (not the last drawn)
                 var cur = bagsNow
@@ -411,46 +421,47 @@ fun SplitSlider(d: OutputData, n: Int, onSplit: (List<Double>?) -> Unit) {
             }) {
                 val pad = 12.dp.toPx()
                 val w = size.width - 2 * pad
-                // v121: a thicker bar with each part's bags written in it, next to the handle on each side (2 feedings: "10.0 | 14.0")
-                val h = 28.dp.toPx(); val y0 = size.height - h - 4.dp.toPx(); val cy = y0 + h / 2
-                drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(pad, y0), Size(w, h), CornerRadius(h / 2))
-                val tp = android.graphics.Paint().apply { isAntiAlias = true; textSize = 15.dp.toPx(); typeface = com.example.ui.theme.AppFonts.mono }
+                val h = 24.dp.toPx(); val y0 = size.height - h - 6.dp.toPx(); val cy = y0 + h / 2
+                val gap = 2.dp.toPx()
+                fun xAt(b: Double) = pad + (b / total).toFloat() * w
+                drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(pad, y0), Size(w, h), CornerRadius(h / 2))
+                val tp = android.graphics.Paint().apply { isAntiAlias = true; textSize = 14.dp.toPx(); typeface = com.example.ui.theme.AppFonts.mono }
                 val nc = drawContext.canvas.nativeCanvas
-                var x = pad
-                bags.forEachIndexed { j, b ->
-                    val bw = (b / left).toFloat() * w
-                    val bad = least != null && b < least - 1e-6
-                    drawRect((if (bad) Red else pr).copy(alpha = if (j % 2 == 0) 0.85f else 0.55f), Offset(x, y0), Size(bw, h))
-                    // v124: the part over a full line (what waits in the hopper) striped
-                    if (!bad && b > most + 1e-6) {
-                        val ow = ((b - most) / left).toFloat() * w; val ox = if (j == 0) x else x + bw - ow
+                // every part as its own soft pill: loaded sage, to come soft blue, too few soft rose
+                val parts = done.map { it to SplitDone } + bags.map { b -> b to (if (least != null && b < least - 1e-6) SplitFew else SplitCalm) }
+                var c0 = 0.0
+                parts.forEachIndexed { j, (b, col) ->
+                    val xa = xAt(c0) + (if (j == 0) 0f else gap / 2); val xb = xAt(c0 + b) - (if (j == parts.size - 1) 0f else gap / 2)
+                    val bw = xb - xa
+                    if (bw > 0) drawRoundRect(col.copy(alpha = if (j < m) 0.55f else 0.80f), Offset(xa, y0), Size(bw, h), CornerRadius(h / 2))
+                    // v124: the part over a full line (what waits in the hopper) lightly striped
+                    if (j >= m && col == SplitCalm && b > most + 1e-6 && bw > 0) {
+                        val ow = ((b - most) / total).toFloat() * w; val ox = if (j == m) xa else xb - ow
                         val st = 6.dp.toPx(); var sx = ox - h
-                        clipRect(ox, y0, ox + ow, y0 + h) { while (sx < ox + ow) { drawLine(Color.Black.copy(alpha = 0.45f), Offset(sx, y0 + h), Offset(sx + h, y0), 2.dp.toPx()); sx += st } }
+                        clipRect(ox, y0, ox + ow, y0 + h) { while (sx < ox + ow) { drawLine(Color.Black.copy(alpha = 0.18f), Offset(sx, y0 + h), Offset(sx + h, y0), 1.5.dp.toPx()); sx += st } }
                     }
                     val t = Fmt.n(b, 1); val tw = tp.measureText(t)
-                    if (tw + 8.dp.toPx() < bw) {
-                        tp.color = (if (bad) Color.White else Color.Black).toArgb()
-                        val gap = 14.dp.toPx()
-                        val tx = when { k == 1 -> x + (bw - tw) / 2; j == 0 -> x + bw - tw - gap; j == k - 1 -> x + gap; else -> x + (bw - tw) / 2 }
-                        nc.drawText(t, tx.coerceIn(x + 4.dp.toPx(), x + bw - tw - 4.dp.toPx()), cy + tp.textSize / 3, tp)
+                    if (tw + 10.dp.toPx() < bw) {
+                        tp.color = Color.Black.copy(alpha = 0.8f).toArgb()
+                        nc.drawText(t, xa + (bw - tw) / 2, cy + tp.textSize / 3, tp)
                     }
-                    x += bw
+                    c0 += b
                 }
-                // the even marks; the plan's (★) as yellow ones
-                for (i in 1 until k) { val ex = pad + w * i / k
-                    drawLine(Color.White.copy(alpha = 0.55f), Offset(ex, y0 - 6.dp.toPx()), Offset(ex, y0 - 1.dp.toPx()), 2.dp.toPx()) }
-                sug?.let { s -> var cs = 0.0; for (i in 0 until k - 1) { cs += s[i]; val sx = pad + (cs / left).toFloat() * w
-                    drawCircle(pr, 4.dp.toPx(), Offset(sx, y0 - 9.dp.toPx())) } }
-                // the handles; the one held shows its two sides over it
-                var c = 0.0
-                for (i in 0 until k - 1) { c += bags[i]; val hx = pad + (c / left).toFloat() * w
-                    drawRoundRect(Color.Black, Offset(hx - 5.dp.toPx(), y0 - 5.dp.toPx()), Size(10.dp.toPx(), h + 10.dp.toPx()), CornerRadius(5.dp.toPx()))
-                    drawRoundRect(Color.White, Offset(hx - 3.dp.toPx(), y0 - 3.dp.toPx()), Size(6.dp.toPx(), h + 6.dp.toPx()), CornerRadius(3.dp.toPx()))
+                // the even marks over the feedings to come; the plan's (★) as soft dots over the whole day
+                if (k >= 2) for (i in 1 until k) { val ex = xAt(doneSum + left * i / k)
+                    drawLine(Color.White.copy(alpha = 0.35f), Offset(ex, y0 - 6.dp.toPx()), Offset(ex, y0 - 2.dp.toPx()), 1.5.dp.toPx()) }
+                sug?.let { s -> var cs = doneSum; for (i in 0 until k - 1) { cs += s[i]
+                    drawCircle(SplitCalm, 3.5.dp.toPx(), Offset(xAt(cs), y0 - 10.dp.toPx())) } }
+                // the handles: thin white pills; the one held shows its two sides over it
+                var c = doneSum
+                for (i in 0 until k - 1) { c += bags[i]; val hx = xAt(c)
+                    drawRoundRect(Color.Black.copy(alpha = 0.6f), Offset(hx - 4.dp.toPx(), y0 - 4.dp.toPx()), Size(8.dp.toPx(), h + 8.dp.toPx()), CornerRadius(4.dp.toPx()))
+                    drawRoundRect(Color.White, Offset(hx - 2.dp.toPx(), y0 - 3.dp.toPx()), Size(4.dp.toPx(), h + 6.dp.toPx()), CornerRadius(2.dp.toPx()))
                     if (i == held) {
                         val t = Fmt.n(bags[i], 1) + " | " + Fmt.n(bags[i + 1], 1); tp.textSize = 13.dp.toPx(); val tw = tp.measureText(t)
                         val bx = (hx - tw / 2 - 6.dp.toPx()).coerceIn(0f, size.width - tw - 12.dp.toPx())
                         drawRoundRect(Color.White, Offset(bx, 0f), Size(tw + 12.dp.toPx(), 18.dp.toPx()), CornerRadius(6.dp.toPx()))
-                        tp.color = Color.Black.toArgb(); nc.drawText(t, bx + 6.dp.toPx(), 13.5f.dp.toPx(), tp); tp.textSize = 15.dp.toPx()
+                        tp.color = Color.Black.toArgb(); nc.drawText(t, bx + 6.dp.toPx(), 13.5f.dp.toPx(), tp); tp.textSize = 14.dp.toPx()
                     }
                 }
             }

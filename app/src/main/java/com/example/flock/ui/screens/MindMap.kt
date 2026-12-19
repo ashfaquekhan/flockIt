@@ -108,7 +108,7 @@ fun MindMapSection(d: OutputData, events: List<FlockEventEntity>, initial: Strin
 }
 
 private val EVENT_COLOR = Color(0xFFB58BE0)
-private val RAISES = Color(0xFF46B98C)
+private val RAISES = Color(0xFF8FD4B0)
 private val LOWERS = Color(0xFFE5737A)
 
 /** A point's value now, as text, with the kind of value it is (null kind: a setting or a part of the house). */

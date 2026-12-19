@@ -60,7 +60,7 @@ class V132Test {
     }
 
     @Test fun dayBarAndTabs() {
-        assertEquals(1, com.example.flock.ui.DAYS_AHEAD)
+        assertEquals(7, com.example.flock.ui.DAYS_AHEAD)
         assertTrue(com.example.flock.ui.FlockNavTab.values().none { it.name == "TASKS" })
         assertTrue(com.example.flock.ui.LOAD_GRACE_MS in 1..15 * 60_000L)
     }

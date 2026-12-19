@@ -102,7 +102,7 @@ fun FeedLadder(d: OutputData, o: OutputData.FeedOption, nowH: Double?) {
             }
             tLine({ it.targetC }, ideal.copy(alpha = 0.35f), true, 1.2f)
             tLine({ it.weatherC }, Sky.copy(alpha = 0.45f), false, 1.2f)
-            tLine({ it.sensorC }, Color(0xFFF2A93B).copy(alpha = 0.45f), false, 1.6f)
+            tLine({ it.sensorC }, Color(0xFFE9C48A).copy(alpha = 0.45f), false, 1.6f)
             p.color = dim.toArgb(); p.textAlign = android.graphics.Paint.Align.LEFT
             nc.drawText((tHi - 1).roundToInt().toString() + "°", padL + w + 4f * px, yt(tHi - 1) + 4f * px, p)
             nc.drawText((tLo + 1).roundToInt().toString() + "°", padL + w + 4f * px, yt(tLo + 1) + 4f * px, p)
@@ -141,7 +141,7 @@ fun FeedLadder(d: OutputData, o: OutputData.FeedOption, nowH: Double?) {
             for (q in 0 until 24 step 3) nc.drawText(((ax.toInt() + q) % 24).toString().padStart(2, '0'), x((ax + q) % 24), size.height - 6f * px, p)
         }
         KeyLine(seen to "measured", pr to "projected", Color.White to "÷ 24", ideal to "ideal")
-        KeyLine(Color(0xFFF2A93B) to "sensor", Sky to "weather", ideal.copy(alpha = 0.5f) to "target °")
+        KeyLine(Color(0xFFE9C48A) to "sensor", Sky to "weather", ideal.copy(alpha = 0.5f) to "target °")
         // the formula: the factor by how far the birds feel over or under the target, the day's hours on it
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(f(base) + " ÷ 24 × factor", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = Color.White, maxLines = 1, softWrap = false,

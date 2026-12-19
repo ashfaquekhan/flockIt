@@ -92,7 +92,10 @@ fun TopFlockBar(
     /** the newest row of the farm's Sensors tab (v68): the marker beside the weather says how old it is */
     sensor: com.example.flock.data.SensorReadingEntity? = null
 ) {
-    val harvestAge = lastDay ?: flock?.harvestAge ?: 42
+    // v135: the bar is drawn over the whole cycle (to the planned harvest), but can be moved only as far as lastDay
+    val plannedHarvest = (flock?.harvestAge ?: 42).coerceAtLeast(1)
+    val reach = lastDay ?: plannedHarvest
+    val harvestAge = maxOf(reach, plannedHarvest)
     // no outline round the bar (v58): a square frame is cut by a phone's round corners; the chips inside keep theirs
     Surface(
         modifier = Modifier
@@ -259,7 +262,7 @@ fun TopFlockBar(
                     ) {
                         // the dot carries the colour of the period the day is in (the same colours as the slider)
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val period = dayPeriods(harvestAge, harvestAge).firstOrNull { selectedDay in it.from..it.to }
+                            val period = dayPeriods(harvestAge, plannedHarvest).firstOrNull { selectedDay in it.from..it.to }
                             if (period != null) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(period.color))
                                 Spacer(Modifier.width(6.dp))
@@ -328,8 +331,8 @@ fun TopFlockBar(
                     Icon(Icons.Default.ChevronLeft, contentDescription = "Previous day")
                 }
                 // the slider and the flock's periods in one: the track is coloured by period
-                DaySlider(selectedDay, harvestAge, harvestAge, currentFlockDay, onSelectDay, Modifier.weight(1f))
-                IconButton(onClick = onNextDay, enabled = selectedDay < harvestAge, modifier = Modifier.size(36.dp).testTag("next_day")) {
+                DaySlider(selectedDay, harvestAge, plannedHarvest, currentFlockDay, onSelectDay, Modifier.weight(1f), reach = reach)
+                IconButton(onClick = onNextDay, enabled = selectedDay < reach, modifier = Modifier.size(36.dp).testTag("next_day")) {
                     Icon(Icons.Default.ChevronRight, contentDescription = "Next day")
                 }
             }
@@ -345,10 +348,10 @@ data class DayPeriod(val name: String, val from: Int, val to: Int, val color: Co
 fun dayPeriods(lastDay: Int, plannedHarvest: Int): List<DayPeriod> = buildList {
     val end = lastDay.coerceAtLeast(1)
     val harvest = plannedHarvest.coerceIn(1, end)
-    add(DayPeriod("Brooding", 0, minOf(10, harvest), Color(0xFFF0A23A)))
-    if (harvest > 10) add(DayPeriod("Growing", 11, minOf(27, harvest), Color(0xFF46B98C)))
-    if (harvest > 27) add(DayPeriod("Finishing", 28, harvest, Color(0xFF7FB2F0)))
-    if (end > harvest) add(DayPeriod("Past harvest", harvest + 1, end, Color(0xFFE5534B)))
+    add(DayPeriod("Brooding", 0, minOf(10, harvest), Color(0xFFEBC48E)))   // v135: calm sand
+    if (harvest > 10) add(DayPeriod("Growing", 11, minOf(27, harvest), Color(0xFF94D3B4)))   // calm sage
+    if (harvest > 27) add(DayPeriod("Finishing", 28, harvest, Color(0xFFA6C8EE)))
+    if (end > harvest) add(DayPeriod("Past harvest", harvest + 1, end, Color(0xFFE3A9B4)))   // soft rose
 }
 
 private val TRACK_PAD = 6.dp
@@ -360,8 +363,9 @@ private val TRACK_PAD = 6.dp
  * its colour. Drag or tap to choose a day.
  */
 @Composable
-private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, reach: Int = lastDay) {
     val span = lastDay.coerceAtLeast(1)
+    val far = reach.coerceIn(0, span)   // v135: the last day that can be chosen; the days after it are drawn faint
     val periods = remember(span, plannedHarvest) { dayPeriods(span, plannedHarvest) }
     val cut = Color.Black
     val commit by androidx.compose.runtime.rememberUpdatedState(onSelect)
@@ -379,16 +383,16 @@ private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, o
             .semantics {
                 contentDescription = "Day $day of $span" + (periods.firstOrNull { day in it.from..it.to }?.let { ", " + it.name } ?: "")
                 progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(day.toFloat(), 0f..span.toFloat(), (span - 1).coerceAtLeast(0))
-                setProgress { v -> commit(v.roundToInt().coerceIn(0, span)); true }
+                setProgress { v -> commit(v.roundToInt().coerceIn(0, far)); true }
             }
-            .pointerInput(span) {
+            .pointerInput(span, far) {
                 detectTapGestures { o ->
                     val pad = TRACK_PAD.toPx()
-                    commit(((o.x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, span))
+                    commit(((o.x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, far))
                 }
             }
-            .pointerInput(span) {
-                fun dayAt(x: Float): Int { val pad = TRACK_PAD.toPx(); return ((x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, span) }
+            .pointerInput(span, far) {
+                fun dayAt(x: Float): Int { val pad = TRACK_PAD.toPx(); return ((x - pad) / (size.width - 2 * pad) * span).roundToInt().coerceIn(0, far) }
                 detectHorizontalDragGestures(onDragStart = { o -> select(dayAt(o.x)) },
                     onDragEnd = { drag?.let { commit(it) }; drag = null }, onDragCancel = { drag?.let { commit(it) }; drag = null }) { change, _ ->
                     change.consume(); select(dayAt(change.position.x)) }
@@ -404,7 +408,8 @@ private fun DaySlider(day: Int, lastDay: Int, plannedHarvest: Int, today: Int, o
             if (b > a) drawRoundRect(p.color.copy(alpha = alpha), androidx.compose.ui.geometry.Offset(a, cy - th / 2), androidx.compose.ui.geometry.Size(b - a, th),
                 androidx.compose.ui.geometry.CornerRadius(th / 2, th / 2))
         }
-        segments(0.26f)                                   // the days ahead: dim
+        clipRect(left = x(far + 0.5f).coerceAtMost(x(span.toFloat()))) { segments(0.10f) }   // v135: days that can't be chosen yet: faint
+        clipRect(right = x(far + 0.5f)) { segments(0.30f) }   // the days ahead: dim
         clipRect(right = sel) { segments(1f) }            // up to the chosen day: bright
         // today: a small dot on the track
         if (today in 0..span && today != day) drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x(today.toFloat()), cy))

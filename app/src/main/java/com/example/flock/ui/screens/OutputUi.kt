@@ -260,7 +260,7 @@ data class Kpi(
     val own: Double? = null
 )
 
-private val OkGreen = Color(0xFF46B98C)
+private val OkGreen = Color(0xFF8FD4B0)
 
 private fun status(k: Kpi): Pair<String, Color> {
     val grey = Color(0xFF9AA0A6)
@@ -380,10 +380,10 @@ enum class Grade { GOOD, BAD }
 /** [dir] 1 above the reference, −1 below, 0 on par — only a marker; [grade] (its colour) says whether that is good. */
 data class TrendMark(val dir: Int, val grade: Grade)
 
-val TrendGood = Color(0xFF46B98C)
+val TrendGood = Color(0xFF8FD4B0)
 /** the house map's "past the ideal" step between green and red (a map scale, not a grade) */
 val TrendAverage = Color(0xFFF0A23A)
-val TrendBad = Color(0xFFE5534B)
+val TrendBad = Color(0xFFE8A0A0)
 fun gradeColor(g: Grade) = when (g) { Grade.GOOD -> TrendGood; Grade.BAD -> TrendBad }
 
 /**

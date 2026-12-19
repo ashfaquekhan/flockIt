@@ -8,6 +8,15 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v135 — 2026-12-19 · Day bar a week ahead over the whole cycle, calm colours, the split bar always shown · no DB change
+- **Day bar:** reaches 7 days past today (v132 stopped at tomorrow). The bar is drawn over the whole cycle to the planned harvest:
+  days that can't be chosen yet are faint, so brooding / growing / finishing show their full length.
+- **Calm colours:** the periods on the day bar are soft sand, sage, sky and rose (were strong orange, green, blue, red). The app's
+  status, trend and alert colours (good / warn / bad, feed card greens and ambers, FCR line, water low) moved to the same soft
+  sage / sand / rose / sky; dark greens, browns and reds are gone. The logo keeps its own colours.
+- **Split:** the split bar is always shown for the whole day. Feedings loaded are sage parts (fixed), feedings to come soft blue,
+  too few soft rose, thin white handles between the ones to come. Before, with one feeding loaded and one left, there was no bar.
+
 ## v134 — 2026-12-18 · The split stays once all is loaded; the loaded/set bags are a white mark on the slider · no DB change
 - **Split:** once every feeding of the day is loaded the split no longer disappears: "Split 13.0 | 14.0" with a bar in the loaded
   parts and ★ ticks where the ideal split would cut it (and "★ 16.0 | 12.0" beside it).

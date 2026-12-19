@@ -657,7 +657,7 @@ fun EntriesScreen(
                     val off = typed > 0 && kotlin.math.abs(typed - b) > 0.25
                     Row(Modifier.fillMaxWidth().testTag("feed_loaded_yesterday"), verticalAlignment = Alignment.CenterVertically) {
                         Text("Loaded on the Feed card · $n× · " + com.example.flock.ui.Fmt.n(b, 1) + " bags", style = MaterialTheme.typography.labelLarge,
-                            color = if (off) Color(0xFFF2A93B) else Color.White.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+                            color = if (off) Color(0xFFE9C48A) else Color.White.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
                         if (feedEnabled && feedUse.size == 1 && (typed == 0.0 || off)) OutlinedButton(onClick = { feedUse[0].bags = com.example.flock.ui.Fmt.n(b, 1) },
                             shape = RoundedCornerShape(10.dp), modifier = Modifier.testTag("feed_use_loaded")) { Text("Use") }
                     }

@@ -189,7 +189,7 @@ fun PickChips(items: List<Pair<String, String>>, current: String, onPick: (Strin
                     icons[key]?.let { GameIcon(it, 18.dp); Spacer(Modifier.width(4.dp)) }
                     Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Color.White, maxLines = 1, softWrap = false)
                 }
-                subs[key]?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (key in bad) (if (on) Color(0xFFC62828) else kindColor(MX)) else if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false) }
+                subs[key]?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (key in bad) (if (on) Color(0xFFB0545E) else kindColor(MX)) else if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.6f), maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -534,15 +534,15 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 d.pansSeen.lastOrNull()?.let { "last seen " + Fmt.n(it.bagsPerH, 2) to kindColor(E) }), sub = s.n.toString() + " seen empty", subKind = E, tag = "line_eat_speed"))
         }
         d.feedForWeight?.let { r ->
-            val col = when { r <= 1.05 -> Color(0xFF66BB6A); r <= 1.10 -> Color(0xFFFFB74D); else -> Color(0xFFEF5350) }
+            val col = when { r <= 1.05 -> Color(0xFF8FD4B0); r <= 1.10 -> Color(0xFFE9C48A); else -> Color(0xFFE8A0A0) }
             val fwk = if (d.vk == P) P else E
             add(PLine("Feed for weight", vt("×" + Fmt.n(r, 2), fwk), "", null, refs = listOf((when { r <= 1.05 -> "ok"; r <= 1.10 -> "check pans"; else -> "waste?" }) to col,
-                "≤ 1.05" to Color(0xFF66BB6A), "1.10" to Color(0xFFEF5350)),
+                "≤ 1.05" to Color(0xFF8FD4B0), "1.10" to Color(0xFFE8A0A0)),
                 sub = Fmt.i(d.bw.roundToInt()) + " g", subKind = fwk, tag = "line_feed_for_weight"))
         }
         d.waterRatioY?.let { w ->
             add(PLine("Water : feed", v(w, 2, E), "L/kg", null, refs = listOfNotNull("1.6–2.2" to kindColor(I),
-                if (d.waterLowY) "low" to Color(0xFFEF5350) else null), sub = "yesterday", subKind = E, tag = "line_water_feed"))
+                if (d.waterLowY) "low" to Color(0xFFE8A0A0) else null), sub = "yesterday", subKind = E, tag = "line_water_feed"))
         }
         // follows the time on the rail (v59): what the birds have likely eaten of the day's feed by then
         if (view != null) add(PLine("Eaten so far", v(view.eatenBags, 1, PR), "bags", null, refs = listOf(pct(view.eatShare) + " % of the day" to kindColor(PR)),

@@ -96,4 +96,17 @@ class FeedWordsTest {
         rule.onNodeWithTag("feed_split_loaded", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("bags_loaded", useUnmergedTree = true).assertExists()
     }
+
+    /** v135: one feeding loaded, one to come: the split bar is still drawn (before: no bar with one feeding left) */
+    @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun oneLeftStillHasTheBar() {
+        shoot(12, "02:40", "one_left", "02:40=13")
+        rule.onNodeWithTag("feed_split_bar", useUnmergedTree = true).assertExists()
+    }
+
+    /** v135: the day bar reaches a week ahead and its periods use the calm colours */
+    @Test fun dayBarReachAndCalmPeriods() {
+        assertEquals(7, com.example.flock.ui.DAYS_AHEAD)
+        val p = com.example.flock.ui.components.dayPeriods(42, 42)
+        p.forEach { val c = it.color; assertTrue("${it.name} too dark", (c.red + c.green + c.blue) / 3 > 0.6f) }
+    }
 }

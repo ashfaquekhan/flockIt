@@ -46,7 +46,7 @@ fun PatternGlance(d: OutputData, picked: OutputData.FeedOption) {
     // v114: at the bags loaded once they all are
     var bags by remember(d.day, d.totalBags) { mutableStateOf(d.totalBags) }
     val num = com.example.ui.theme.NumberFont
-    val red = kindColor(ValueKind.MAX); val pr = kindColor(ValueKind.PREDICTED); val ok = Color(0xFF66BB6A); val dim = Color.White.copy(alpha = 0.6f)
+    val red = kindColor(ValueKind.MAX); val pr = kindColor(ValueKind.PREDICTED); val ok = Color(0xFF8FD4B0); val dim = Color.White.copy(alpha = 0.6f)
     val leasts = remember(d, picked.manual) { d.feedOptions.filter { it.manual == picked.manual }.associate { it.feedings to d.leastGoodBags(it.feedings, it.manual) } }
     val least = leasts[picked.feedings]
     val most = d.feedMaxBags
