@@ -47,6 +47,9 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 
 class MainActivity : ComponentActivity() {
+    /** v141: left for the home screen: the widget there shows what was just entered */
+    override fun onStop() { super.onStop(); com.example.flock.widget.FarmWidget.refreshShown(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // always the app's own black look (v59): dark system bars with light marks whatever the phone's mode

@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">FlockIt</string>
+    <string name="widget_farm">Farm</string>
+    <string name="widget_farm_about">House air, fans, next feeding, weight and mortality</string>
 </resources>

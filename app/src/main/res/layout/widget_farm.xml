@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v141: the farm on the home screen. Every part is a picture drawn by widget/FarmWidgetDraw.kt for its own box; the farm and the
+     fans are 10 pictures each, turned over by a ViewFlipper (the only movement a home screen widget can run by itself). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/widget_back" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="7dp" android:paddingBottom="7dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="128" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="58">
+            <ImageView android:id="@+id/wg_farm" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+            <ViewFlipper android:id="@+id/wg_farm_flip" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="120" android:animateFirstView="false">
+                <ImageView android:id="@+id/wg_farm_0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_2" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_3" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_4" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_5" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_6" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_7" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_8" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_farm_9" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+            </ViewFlipper>
+            <LinearLayout android:id="@+id/wg_none" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:visibility="gone">
+                <TextView android:id="@+id/wg_none_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/wg_none_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:textColor="#C4C9D0" android:textSize="12sp" />
+                <TextView android:id="@+id/wg_refresh" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:minHeight="40dp" android:gravity="center" android:paddingLeft="20dp" android:paddingRight="20dp" android:background="@drawable/widget_button" android:text="Refresh" android:textColor="#101317" android:textSize="14sp" android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </FrameLayout>
+        <ImageView android:id="@+id/wg_side" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="42" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="9dp">
+        <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_gravity="center" android:src="@drawable/widget_rule" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="19" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="52">
+            <ImageView android:id="@+id/wg_fans" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+            <ViewFlipper android:id="@+id/wg_fans_flip" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="120" android:animateFirstView="false">
+                <ImageView android:id="@+id/wg_fans_0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_2" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_3" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_4" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_5" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_6" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_7" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_8" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/wg_fans_9" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+            </ViewFlipper>
+        </FrameLayout>
+        <ImageView android:id="@+id/wg_fan_text" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="48" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="19" android:orientation="horizontal">
+        <ImageView android:id="@+id/wg_pans" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="55" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/wg_heat" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="45" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+</LinearLayout>

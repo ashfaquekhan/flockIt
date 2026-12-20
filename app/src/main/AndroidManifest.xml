@@ -60,6 +60,18 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- v141: the farm on the home screen -->
+        <receiver
+            android:name="com.example.flock.widget.FarmWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_farm">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_farm_info" />
+        </receiver>
         <service
             android:name="com.example.flock.notify.FarmWatchService"
             android:exported="false"

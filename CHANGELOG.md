@@ -8,6 +8,17 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v141 — 2026-12-20 · The farm on the home screen (widget) · no DB change
+Design approved by the farm the same day. Phone's home screen → hold → Widgets → FlockIt → Farm (4 × 2, can be made bigger).
+- **Shown:** the house from a corner as on the Air card, coloured by its sensors, with the wind and the running fans moving; T and H sensors that
+  are on, house / set / outside °C; fans on of all and their timer, heater, pads; next feeding (hour, bags, pans of that feeding); weight, dead today
+  and in all, FCR, cFCR (company). A number from an earlier day is named: "Weight d19". A feeding past its hour says "due", never "now".
+- **No readings:** house, fans, heater and pads out of focus, "No readings since 11:42" and a Refresh button; "Sheet not read since" when it is this phone that
+  could not read it. What the farm entered stays sharp. Same limit as the alarm's (farm settings, 5 minutes at least).
+- **Kept up** by the farm watch with what it already reads, drawn again only when something on it changed; at once when the screen comes on or the app is left;
+  every half hour by Android, then it reads the sheet itself. Shows the farm last opened in the app. A tap opens FlockIt.
+- **Movement** is 10 pictures turned over, the only way a widget can move by itself; still while no fan runs.
+
 ## v140 — 2026-12-20 · Time to load, hotter/colder than usual, runs with the phone locked, the house's effect on the feed, "why did it last longer" · no DB change
 Asked for by the farm. Checked on its own days 12–19 (readings and feedings replayed minute by minute).
 - **Time to load (notice, with sound):** the pans are empty and the house is back at a good temperature with no heat still ahead, or the

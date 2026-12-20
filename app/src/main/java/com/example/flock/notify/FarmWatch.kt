@@ -345,6 +345,8 @@ object FarmWatch {
         if (was > 0 && nowMs - was >= GAP_MS) e.putLong("gapFrom", was).putLong("gapTo", nowMs)
         e.apply()
     }
+    /** when the sheet was last read by the watch (ms), 0: not while it runs */
+    fun lastRead(ctx: Context): Long = p(ctx).getLong("read", 0L)
     /** the last such stretch, when it ended in the last 2 days */
     fun lastGap(ctx: Context, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long>? =
         (p(ctx).getLong("gapFrom", 0L) to p(ctx).getLong("gapTo", 0L)).takeIf { it.first > 0 && nowMs - it.second < 48 * 3_600_000L }
@@ -367,6 +369,7 @@ class FarmWatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var wake: android.os.PowerManager.WakeLock? = null
+    private var screenOn: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -392,6 +395,9 @@ class FarmWatchService : Service() {
         // the CPU kept awake (a little) so a minute is a minute with the screen off: these are livestock alarms
         wake = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "flockit:farmwatch").apply { setReferenceCounted(false); acquire() }
+        // v141: the widget at once when the screen comes on (with it off it is drawn every 10 minutes)
+        runCatching { val r = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = com.example.flock.widget.FarmWidget.refreshShown(c) }
+            registerReceiver(r, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)); screenOn = r }
         val db = FlockDatabase.getDatabase(applicationContext, scope)
         val auth = GoogleAuthManager(applicationContext)
         val sync = SheetsSyncManager(auth, db)
@@ -488,6 +494,7 @@ class FarmWatchService : Service() {
                 cant.isNotEmpty() -> "Cannot reach the sheet"
                 notes.isNotEmpty() -> notes.joinToString("\n")
                 else -> "Watching" }, if (ringing > 0) "$ringing alarm(s) ringing" else null)) }
+            runCatching { com.example.flock.widget.FarmWidget.update(this, db, quiet = true) }        // v141: the home screen widget, when something on it changed
             delay(60_000)
         }
     }
@@ -500,6 +507,7 @@ class FarmWatchService : Service() {
     override fun onDestroy() {
         job?.cancel(); scope.coroutineContext[Job]?.cancel()
         runCatching { wake?.release() }
+        screenOn?.let { r -> runCatching { unregisterReceiver(r) } }
         super.onDestroy()
     }
 

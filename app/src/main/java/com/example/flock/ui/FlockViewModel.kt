@@ -383,6 +383,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     fun selectFarm(spreadsheetId: String) {
         val changed = _selectedSpreadsheetId.value != spreadsheetId
         _selectedSpreadsheetId.value = spreadsheetId
+        com.example.flock.widget.FarmWidget.farmOpened(getApplication(), spreadsheetId)
         if (changed) _loadedAt.value = repository.lastLoadedAt[spreadsheetId] ?: 0L
         loadFarmData(spreadsheetId)
         // the latest workspace from the sheet (another phone's changes), with the loading bar showing
