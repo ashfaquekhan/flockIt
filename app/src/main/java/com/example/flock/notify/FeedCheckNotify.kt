@@ -38,9 +38,20 @@ object FeedCheckNotify {
 
     /** v110: the reminder for feeding [n] of [day] at [at], the hour its pans should run out; nothing when that has passed */
     fun scheduleAt(ctx: Context, day: Int, n: Int, at: Long, now: Long = System.currentTimeMillis()) {
-        if (at <= now) return
+        if (at <= now || now - prefs(ctx).getLong("asked|$day|$n", 0L) < ASKED_MS) return   // v140: asked already (the hour moves a little with each reading)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx, CODE, intent(ctx, ACTION_FIRE, day, n))) } catch (e: Exception) { }
+    }
+
+    private const val ASKED_MS = 2 * 3_600_000L
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("flockit_feedcheck", Context.MODE_PRIVATE)
+
+    /** v140: from the farm watch, with the app closed: the last feeding loaded today, on any phone, while its Empty is not entered */
+    fun follow(ctx: Context, d: com.example.flock.ui.screens.OutputData, zone: java.time.ZoneId) {
+        val out = d.pansOutH ?: return; val n = d.poured.size
+        if (n == 0 || d.seenEmptyOf(d.e).lastOrNull() != null) return
+        val start = try { java.time.LocalDate.parse(d.e.date).atStartOfDay(zone).toInstant().toEpochMilli() } catch (e: Exception) { return }
+        scheduleAt(ctx, d.day, n, start + (out * 3_600_000).toLong())
     }
 
     fun cancel(ctx: Context) {
@@ -65,7 +76,7 @@ object FeedCheckNotify {
     internal fun onReceive(ctx: Context, i: Intent) {
         val day = i.getIntExtra("day", 0); val n = i.getIntExtra("n", 1)
         when (i.action) {
-            ACTION_FIRE -> post(ctx, day, n)
+            ACTION_FIRE -> { prefs(ctx).edit().clear().putLong("asked|$day|$n", System.currentTimeMillis()).apply(); post(ctx, day, n) }
             ACTION_SNOOZE -> {
                 (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(CODE)
                 val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager

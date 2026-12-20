@@ -349,6 +349,7 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                 val last = repository.lastLoadedAt[id] ?: 0L
                 // a load the app starts by itself: a failure only shows on the sync chip, never as a message
                 if (id != "local_default" && System.currentTimeMillis() - last > maxAgeMs) refreshCurrentFarm(quiet = true)
+                else if (last > _loadedAt.value) _loadedAt.value = last     // v140: loaded by the farm watch meanwhile
             }
         }
     }
@@ -839,6 +840,16 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { if (empty.isNotBlank()) com.example.flock.notify.FeedCheckNotify.cancel(getApplication<android.app.Application>()) }
                 .onFailure { _userMessage.value = it.message ?: "Could not save the feeding check" }
         }
+    }
+
+    /** v140: why a feeding lasted longer, kept in the event log (and the sheet's Events tab) */
+    fun answerSlowFeed(f: com.example.flock.domain.SlowFeed.Found, a: com.example.flock.domain.SlowFeed.Answer, seen: List<String>) {
+        val flock = _activeFlock.value ?: return
+        val sid = _selectedSpreadsheetId.value
+        val at = com.example.flock.domain.FeedDecision.Check.minutes(a.medicineAt)?.let { m ->
+            try { LocalDate.parse(flock.startDate).plusDays(f.day.toLong()).atStartOfDay(com.example.flock.data.FlockCalc.zoneOf(_farm.value)).plusMinutes(m.toLong()).toInstant().toEpochMilli() } catch (e: Exception) { null } }
+        viewModelScope.launch {
+            repository.logEvents(sid, com.example.flock.graph.FlockEvents.slowAnswer(f, a, seen, sid, flock.flockId, authState.value.email, System.currentTimeMillis(), at)) }
     }
 
     /** v93: the water meter's litres for the day shown (null clears) */

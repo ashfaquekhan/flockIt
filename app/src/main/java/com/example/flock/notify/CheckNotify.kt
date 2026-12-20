@@ -26,6 +26,29 @@ object CheckNotify {
         return OutputData(f, farm, row, rows, types, null, emptyList(), true, feedPast = past.filter { it.days.isNotEmpty() })
     }
 
+    /**
+     * v140: the running flock's day as the Output page works it out — the house from the controller, the farm's own pick of feedings, today's
+     * row made (not saved) when nothing is entered yet. Null: no running flock, or today is past its days.
+     */
+    suspend fun liveData(ctx: Context, db: FlockDatabase, sid: String, readings: List<com.example.flock.data.SensorReadingEntity>, events: List<com.example.flock.data.FlockEventEntity> = emptyList(),
+                         today: java.time.LocalDate? = null): OutputData? {
+        val farm = db.farmDao().getFarm(sid) ?: return null
+        val flocks = db.flockDao().getAllFlocksList(sid).filter { !it.deleted }
+        val f = flocks.filter { it.status != "closed" }.maxByOrNull { it.startDate } ?: return null
+        val zone = com.example.flock.data.FlockCalc.zoneOf(farm); val date = today ?: java.time.LocalDate.now(zone)
+        val day = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(f.startDate), date).toInt()
+        if (day < 0 || day > com.example.flock.engine.PhysiologicalEngine.MAX_FLOCK_DAY) return null
+        val kept = db.dailyDataDao().getDailyDataList(sid, f.flockId).sortedBy { it.dayNumber }
+        val types = db.feedTypeDao().getFeedTypes(sid); val kg = types.associate { it.code to it.bagKg }
+        val rows = if (kept.any { it.dayNumber == day }) kept else com.example.flock.data.FlockCalc.compute(f, farm, db.configDao().getConfig(sid) ?: com.example.flock.data.ConfigEntity(spreadsheetId = sid),
+            (kept + com.example.flock.data.DailyDataEntity(spreadsheetId = sid, flockId = f.flockId, dayNumber = day, date = date.toString())).sortedBy { it.dayNumber }, kg)
+        val house = com.example.flock.domain.HouseDay.of(com.example.flock.ui.screens.readingsOfBatch(readings, f.flockId).first.mapNotNull { r ->
+            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp, r.targetTemp) } }, date, zone)
+        val past = flocks.filter { it.flockId != f.flockId && it.startDate < f.startDate }.map { p -> com.example.flock.data.FlockCalc.feedPast(p, farm, db.dailyDataDao().getDailyDataList(sid, p.flockId), kg) }
+        return OutputData(f, farm, rows.first { it.dayNumber == day }, rows, types, null, emptyList(), true, feedChoice = com.example.flock.network.ViewPrefs.feedChoice(ctx, f.flockId),
+            houseDay = house, feedPast = past.filter { it.days.isNotEmpty() }, events = events)
+    }
+
     /** v138: the hours from the midnight of [date] to now; null: not today's or yesterday's row */
     fun hoursInto(date: String, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Double? =
         runCatching { java.time.Duration.between(java.time.LocalDate.parse(date).atStartOfDay(), now).toMinutes() / 60.0 }.getOrNull()?.takeIf { it >= 0 && it < 48 }

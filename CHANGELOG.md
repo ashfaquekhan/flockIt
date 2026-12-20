@@ -8,6 +8,24 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v140 — 2026-12-20 · Time to load, hotter/colder than usual, runs with the phone locked, the house's effect on the feed, "why did it last longer" · no DB change
+Asked for by the farm. Checked on its own days 12–19 (readings and feedings replayed minute by minute).
+- **Time to load (notice, with sound):** the pans are empty and the house is back at a good temperature with no heat still ahead, or the
+  planned hour has come. Never while the house is hot. Feeding no., bags, house °C, empty since. Again every 2 h until entered. Bags left
+  of the day count too when only part of it was poured. "Pans empty?" comes at the hour the feed should run out, also for a feeding
+  loaded on another phone.
+- **Hotter / colder than usual:** the house 1.5 °C, outside 4 °C off the same hour of the last 3 days (about twice their normal stray).
+- **With the phone locked:** the farm watch reads the whole sheet every 10 minutes (before: only the sensor rows; the day rows waited for the
+  app to be open), is started again by a timer when the phone stops it, and asks Android once to be left running. Alarm settings show
+  "With the phone locked" and when the sheet was last not read. Opening the app reads what is missing at once.
+- **With the house now (Feed card):** the bags needed as today's heat and humidity stand against the last 3 days, following each reading, and a
+  "now" mark on the bags slider from half a bag off: a tap takes it. The plan's bags and hours do not move by themselves. From day 21
+  (1.4 % a °C); cold, low water, medicine and routine are named without a number.
+- **Feed lasted longer:** 20 % and an hour over this flock's own speed: asks medicine, routine, water: yes or no, all three. Medicine's
+  time and name optional. What the app sees itself is shown with it. Kept in the Events tab.
+- **One list each:** feed factors `domain/FeedFactors.ALL`, notices `notify/FarmNotices.ALL`, events `EventKind`: a new one is one entry; the
+  factors' links in the property graph come from the list.
+
 ## v139 — 2026-12-19 · Pans on the options fit the smaller feeding, no midnight feeding on a missing evening loading · no DB change
 Found while testing v138; the changes were shown to the farm on its own days first.
 - **★ option, pans on 2 ×/3 ×/4 ×:** worked out from the ★ (night-first) split, so the pans are those the smallest feeding fills. Before

@@ -97,6 +97,8 @@ class OutputData(
     val houseDay: List<com.example.flock.domain.HouseDay.Hour>? = null,
     /** v106: the farm's earlier batches, for the feed ([com.example.flock.domain.FeedNeed]) */
     val feedPast: List<com.example.flock.domain.FeedNeed.Past> = emptyList(),
+    /** v140: the flock's event log, for what happened lately (medicine, a routine changed) */
+    val events: List<com.example.flock.data.FlockEventEntity> = emptyList(),
     /** v137: the same day with another [feedChoice] ([withChoice]): what does not rest on the choice is taken from it */
     private val base: OutputData? = null
 ) {
@@ -105,7 +107,7 @@ class OutputData(
     /** v137: the same, for what counts with the feedings a day picked */
     private fun <T> sharedFed(from: (OutputData) -> T, own: () -> T): Lazy<T> = lazy { val b = base?.takeIf { it.feedChoice.times == feedChoice.times }; if (b != null) from(b) else own() }
     /** v137: this day with the farm's pick [c]: only what the pick changes is worked out again */
-    fun withChoice(c: FeedChoice): OutputData = OutputData(flock, farm, e, rows, feedTypes, weather, hourly, isToday, envOn, c, houseHeatC, houseDay, feedPast, base ?: this)
+    fun withChoice(c: FeedChoice): OutputData = OutputData(flock, farm, e, rows, feedTypes, weather, hourly, isToday, envOn, c, houseHeatC, houseDay, feedPast, events, base ?: this)
 
     val day = e.dayNumber
     val breed = flock?.breed ?: "Ross308"
@@ -671,6 +673,27 @@ class OutputData(
             val to = if (k + 1 < p.size) p[k + 1].first else next; max(0.0, to - s) }
     }
     val needBags: Double by lazy { feedPlan.needKg / bagKg }
+    // ------------------------------- v140: what today's house and the last days' events do to the feed (domain/FeedFactors) -------------------------------
+    /** the numbers the factors read, by key; a new factor's number goes in here */
+    private val feedParams: com.example.flock.domain.FeedFactors.Params by lazy {
+        val F = com.example.flock.domain.FeedFactors
+        fun was(k: com.example.flock.graph.EventKind) = if (com.example.flock.graph.FlockEvents.lately(events, k, day, F.EVENT_DAYS)) 1.0 else 0.0
+        com.example.flock.domain.FeedFactors.Params(day, (houseDay?.let { F.houseParams(it) } ?: emptyMap()) + listOfNotNull(
+            waterAgainstUsual?.let { F.WATER to it }, F.MEDICINE to was(com.example.flock.graph.EventKind.MEDICINE), F.ROUTINE to was(com.example.flock.graph.EventKind.ROUTINE)))
+    }
+    /** null: no house readings. Follows every reading; the plan ([needBags], the hours, what is loaded) does not move with it */
+    val feedNow: com.example.flock.domain.FeedFactors.Now? by lazy { if (houseDay == null || !isToday || needBags <= 0) null else com.example.flock.domain.FeedFactors.now(feedParams) }
+    val needNowBags: Double? get() = feedNow?.let { needBags * (1 + it.share) }
+    /** v140: a feeding of today or yesterday that lasted longer than this flock's feedings do */
+    val slowFeed: com.example.flock.domain.SlowFeed.Found? by lazy {
+        val S = com.example.flock.domain.SlowFeed
+        // "not empty" when the next one was loaded: longer than the time between the two
+        val still = if (checkOf(e)?.stillFull == true && poured.size >= 2) poured[0].let { (h, b) ->
+            val v = pansSeen.filter { it.day < day }.takeIf { it.size >= S.SEEN }?.let { com.example.flock.domain.FeedSplit.speed(it) }; val to = poured[1].first
+            if (v == null || b == null || needBags <= 0) null else (b / (needBags / 24 * v.at((h + to) / 2))).takeIf { S.isSlow(to - h, it) }?.let { com.example.flock.domain.SlowFeed.Found(day, h, to - h, it, true) } } else null
+        still ?: S.find(pansSeen, day)
+    }
+    fun slowFindings(f: com.example.flock.domain.SlowFeed.Found): List<String> = com.example.flock.domain.SlowFeed.findings(if (f.day == day) houseDay else null, f.fromH, f.fromH + f.tookH, if (waterAgainstUsual == null) null else waterLowY)
     /** v112: the share of a pour that fills pans, the rest eaten while the line runs or waiting in the hopper ([com.example.flock.domain.LineReach]) */
     val reachShare: Double by lazy { com.example.flock.domain.LineReach.share(needBags, feederLines, bagsFullLine, farm.feederMoveMin) }
 
@@ -696,7 +719,7 @@ class OutputData(
             p.indices.mapNotNull { k ->
                 val b = p[k].second; val x = s[k]; val t = p[k].first
                 if (b == null || x == null || need <= 0 || x - t < 1 || (k < p.size - 1 && x > p[k + 1].first) || (k > 0 && (s[k - 1] ?: 99.0) > t)) null
-                else com.example.flock.domain.FeedSplit.Seen(r.dayNumber, (t + x) / 2, b / (x - t), b / (x - t) * 24 / need)
+                else com.example.flock.domain.FeedSplit.Seen(r.dayNumber, (t + x) / 2, b / (x - t), b / (x - t) * 24 / need, x - t)
             }
         }
     }
@@ -967,6 +990,9 @@ class OutputData(
     val week: WeekSum by lazy { weekSum(weekNo) }
     val weeks: List<WeekSum> by shared({ it.weeks }) { (1..weekNo).map { weekSum(it) } }
     val waterRatioY: Double? get() = com.example.flock.domain.FeedDecision.waterRatio(e.waterMeterL, usedKg(e))
+    /** v140: the same against the flock's last days (1: as usual); null: not enough water entered */
+    val waterAgainstUsual: Double? get() = waterRatioY?.let { w -> (day - 5 until day).mapNotNull { dd -> byDay[dd]?.let { r -> com.example.flock.domain.FeedDecision.waterRatio(r.waterMeterL, usedKg(r)) } }
+        .takeIf { it.size >= 3 }?.sorted()?.let { w / it[it.size / 2] } }
     val waterLowY: Boolean get() = com.example.flock.domain.FeedDecision.waterLow(waterRatioY,
         (day - 5 until day).mapNotNull { dd -> byDay[dd]?.let { r -> com.example.flock.domain.FeedDecision.waterRatio(r.waterMeterL, usedKg(r)) } })
     /** v76: the day's bags are the bags needed ([needBags]) — one number for the pour, the feedings, the lines and the pans. */
@@ -1774,7 +1800,7 @@ class OutputData(
         val rows2 = com.example.flock.data.FlockCalc.compute(f, farm, com.example.flock.data.ConfigEntity(),
             sortedRows.map { if (it.dayNumber == day) bare else it }, kgMap)
         val e2 = rows2.firstOrNull { it.dayNumber == day } ?: return@lazy null
-        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice, houseHeatC, houseDay, feedPast).warm()
+        OutputData(flock, farm, e2, rows2, feedTypes, weather, hourly, isToday, envOn, feedChoice, houseHeatC, houseDay, feedPast, events).warm()
     }
 
     /**
@@ -1795,9 +1821,9 @@ class OutputData(
     }
     /** v137: worked out from the very same entries and readings, so only the farm's pick can differ */
     fun sameDayAs(flock: FlockEntity?, farm: FarmEntity, e: DailyDataEntity, rows: List<DailyDataEntity>, feedTypes: List<FeedTypeEntity>, weather: WeatherResult?, hourly: List<HourPoint>,
-                  isToday: Boolean, envOn: Boolean, houseHeatC: Double?, houseDay: List<com.example.flock.domain.HouseDay.Hour>?, feedPast: List<com.example.flock.domain.FeedNeed.Past>): Boolean =
+                  isToday: Boolean, envOn: Boolean, houseHeatC: Double?, houseDay: List<com.example.flock.domain.HouseDay.Hour>?, feedPast: List<com.example.flock.domain.FeedNeed.Past>, events: List<com.example.flock.data.FlockEventEntity> = emptyList()): Boolean =
         this.flock === flock && this.farm === farm && this.e === e && this.rows === rows && this.feedTypes === feedTypes && this.weather === weather && this.hourly === hourly &&
-            this.isToday == isToday && this.envOn == envOn && this.houseHeatC == houseHeatC && this.houseDay === houseDay && this.feedPast === feedPast
+            this.isToday == isToday && this.envOn == envOn && this.houseHeatC == houseHeatC && this.houseDay === houseDay && this.feedPast === feedPast && this.events == events
 
     /**
      * v136: a day to come with days before it not entered: the flock as projected up to it ([proj]: the feed and the deaths of every day

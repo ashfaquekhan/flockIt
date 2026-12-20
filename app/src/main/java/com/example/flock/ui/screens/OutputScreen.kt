@@ -80,6 +80,8 @@ import kotlin.math.abs
 /** PRESENT (green): entered on the day shown, or the controller's reading at the time shown. EARLIER (white, v108): entered, but on a day before, or a fact of the batch. */
 enum class ValueKind { PRESENT, EARLIER, PREDICTED, IDEAL, COMMERCIAL, MIN, MAX, NEUTRAL }
 
+private val FEED_EVENTS = listOf(com.example.flock.graph.EventKind.SLOW_FEED, com.example.flock.graph.EventKind.MEDICINE, com.example.flock.graph.EventKind.ROUTINE).map { it.key }
+
 fun kindColor(k: ValueKind): Color = when (k) {
     ValueKind.PRESENT -> ValuePresent
     ValueKind.EARLIER -> Color(0xFFE8EAED)
@@ -138,6 +140,8 @@ fun OutputScreen(
     onLaterFeeding: ((String?, String?, Double?) -> Unit)? = null,
     /** v110: the pans of a feeding after the first, or of yesterday's last, seen empty (day, the feeding's time; null: the day's first, the time) */
     onFeedEmpty: ((Int, String?, String) -> Unit)? = null,
+    /** v140: why a feeding lasted longer; null: not asked */
+    onSlowFeed: ((com.example.flock.domain.SlowFeed.Found, com.example.flock.domain.SlowFeed.Answer, List<String>) -> Unit)? = null,
     onUndoFeeding: () -> Unit = {},
     /** the weather at the farm acts on the house and the birds */
     weatherOn: Boolean = false,
@@ -197,14 +201,16 @@ fun OutputScreen(
         com.example.flock.domain.FeedDecision.heatExcessC(readingsOfBatch(sensors, flock?.flockId).first
             .mapNotNull { r -> r.avgTemp?.let { t -> Triple(r.epoch, t, r.humidity) } }) { ep -> sensors.firstOrNull { it.epoch == ep }?.targetTemp }
     }
-    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, feedPast) {
+    // v140: the events the feed looks at (a save of anything else does not work the page out again)
+    val feedEvents = remember(flockEvents) { flockEvents.filter { it.kind in FEED_EVENTS } }
+    val built = androidx.compose.runtime.produceState<OutputData?>(null, flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, feedPast, feedEvents) {
         val past = feedPast ?: return@produceState
         // v68: a burst of changes (a sync, a save) is waited out briefly and worked out once, not once for each change
         // v137: the farm's own pick (bags, split, times) is shown at once, and only what it changes is worked out
-        val same = value?.takeIf { it.sameDayAs(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, houseHeat, houseDay, past) }
+        val same = value?.takeIf { it.sameDayAs(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, houseHeat, houseDay, past, feedEvents) }
         if (value != null && same == null) kotlinx.coroutines.delay(OutputThreads.settleMs)
         value = kotlinx.coroutines.withContext(OutputThreads.dispatcher) {
-            (same?.withChoice(feedChoice) ?: OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, past)).warm()
+            (same?.withChoice(feedChoice) ?: OutputData(flock, farm, entry, dailyRows, feedTypes, weather, hourly, isToday, weatherOn, feedChoice, houseHeat, houseDay, past, feedEvents)).warm()
         }
     }
     val wantDay = entry.dayNumber
@@ -384,7 +390,7 @@ fun OutputScreen(
             onPlanChoice = { t, s, b -> setFeedChoice(feedChoice.copy(
                 at = t ?: feedChoice.at, atDay = if (t != null) dv.day else feedChoice.atDay,
                 split = s ?: feedChoice.split, splitDay = if (s != null) dv.day else feedChoice.splitDay,
-                bags = b ?: feedChoice.bags, bagsDay = if (b != null) dv.day else feedChoice.bagsDay)) }) } }
+                bags = b ?: feedChoice.bags, bagsDay = if (b != null) dv.day else feedChoice.bagsDay)) }, onSlow = if (isToday) onSlowFeed else null) } }
         // 4. air and ventilation: the house in four views, no sensors yet
         Anchored("air") {
             // v66: the farm controller's own readings (from the sheet's Sensors tab) above the modelled house

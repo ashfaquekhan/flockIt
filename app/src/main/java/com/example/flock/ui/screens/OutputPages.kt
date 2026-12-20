@@ -436,7 +436,7 @@ fun withBarricades(d: OutputData, fromFt: Double, toFt: Double, sideFromFt: Doub
     val e2 = d.e.copy(penStartFt = fromFt, broodingLength = if (toFt >= L - 0.5) 0.0 else toFt,
         penSideStartFt = sideFromFt, penSideEndFt = if (sideToFt >= W - 0.5) 0.0 else sideToFt,
         occupiedFt2 = (toFt - fromFt).coerceAtLeast(10.0) * (sideToFt - sideFromFt).coerceAtLeast(4.0))
-    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC, d.houseDay, d.feedPast)
+    return OutputData(d.flock, d.farm, e2, d.rows.map { if (it.dayNumber == d.day) e2 else it }, d.feedTypes, d.weather, d.hourly, d.isToday, d.envOn, d.feedChoice, d.houseHeatC, d.houseDay, d.feedPast, d.events)
 }
 
 /** v96: the day with [bags] given instead of the plan's: the feedings, the lines and the pans for them. */
@@ -490,7 +490,9 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
                 /** v118: the feedings' shares set on the split slider (null: even) */
                 onSplit: ((List<Double>?) -> Unit)? = null,
                 /** v123: a feeding to come set ahead, all at once: the times, the shares, the day's bags (null: as they are) */
-                onPlanChoice: ((List<Double>?, List<Double>?, Double?) -> Unit)? = null) {
+                onPlanChoice: ((List<Double>?, List<Double>?, Double?) -> Unit)? = null,
+                /** v140: why a feeding lasted longer (null: not asked: another day, a closed batch) */
+                onSlow: ((com.example.flock.domain.SlowFeed.Found, com.example.flock.domain.SlowFeed.Answer, List<String>) -> Unit)? = null) {
     val L = d0.farm.usableLengthFt
     val curFrom = d0.penStartFt; val curTo = d0.barricadeFtNow
     // barricades moved but not set yet: the plan, the drawing and the numbers show them at once
@@ -533,7 +535,8 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v76: the bags (by hand, auto feeder, a feeding, a line) are in the pour table above the list
         add(PLine("Feed per bird", v(perBird, 1, fedKind), "g", trendOf(perBird, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER, actual = perBird, own = d.feedOwn))
         // v84: the feed for the day's heat, as the other numbers
-        d.heatFeedPerBird?.let { hf -> val f = d.heatFeedF ?: 1.0
+        if (d.feedNow == null) d.heatFeedPerBird?.let { hf ->   // v140: with house readings "With the house now" says it
+            val f = d.heatFeedF ?: 1.0
             add(PLine("Feed for the heat", v(hf, 1, PR), "g", trendOf(hf, d.comPerBird, Better.CLOSER), d.comPerBird, d.idealPerBird, 1, Better.CLOSER,
                 sub = Fmt.signed(((f - 1.0) * 1000).roundToInt() / 10.0, 1) + " %" + (d.heatFeedHouseC?.let { " · " + Fmt.n(it, 1) + " °C" } ?: ""),
                 subKind = PR, actual = hf, tag = "line_heat_feed"))
@@ -593,6 +596,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
     SectionCard(GIcon.BAGS, "Feed", "plan", Modifier.testTag("card_feed")) {
         // v121: the answer first (when, how much), then 1 the bags, 2 how many feedings, 3 the split (v124: before the times), 4 the times
         NextFeeding(d, o, nowH)
+        if (onSlow != null) SlowFeedAsk(d0, onSlow)
         CardRule()
         // v128: the card in groups — how much, how, when, where, the numbers — each said once
         GroupTitle("How much")
@@ -606,6 +610,11 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
             sub = (if (d.allLoaded) "planned " + Fmt.n(d.dayBags, 1) else if (loaded != null) "loaded " + Fmt.n(loaded, 1) else "pour " + Math.round(d.dayBags)) +
                 " · " + Fmt.i((d.totalBags * d.bagKg).roundToInt()) + " kg · " + Fmt.n(perBird, 1) + " g a bird",
             subKind = bagsKind, tag = "feed_conclusion"))
+        // v140: the need as today's house stands against the last 3 days, following each reading; beside the plan, which keeps still
+        d.feedNow?.let { f -> val n = d.needNowBags!!
+            ParamLine(PLine("With the house now", v(n, 1, PR), "bags", null,
+                refs = f.effects.map { x -> (listOf(x.label, x.share?.let { (if (it < 0) "−" else "+") + Fmt.n(abs(it * d.needBags), 1) } ?: x.text).filter { it.isNotEmpty() }.joinToString(" ")) to
+                    kindColor(if (x.share == null) MX else PR) }.ifEmpty { listOf("as usual" to kindColor(I)) }, tag = "need_now")) }
         // v134: what was loaded (all feedings in) or set stands on the slider as its own white mark, the one in use
         val own = when { d.allLoaded && d.totalBags > 0 -> "loaded" to d.totalBags; picked -> "set" to d.dayBags; else -> null }
         if (onBags != null && d.dayBags > 0) BagsSlider(own?.second ?: d.dayBags, bagMarksOf(d), picked || own != null, own = own,
@@ -1269,6 +1278,8 @@ data class BagMark(val name: String, val bags: Double, val color: Color, val pla
 
 fun bagMarksOf(d: OutputData): List<BagMark> {
     val mid = listOfNotNull(BagMark("ideal", d.idealBags, kindColor(I)), d.comBags?.let { BagMark("com", it, kindColor(C)) },
+        // v140: the need with the house now, when it is half a bag or more off the plan: a tap takes it
+        d.needNowBags?.takeIf { !d.allLoaded && abs(it - d.needBags) >= 0.5 }?.let { BagMark("now", Math.round(it * 2) / 2.0, Color(0xFF8FD4B0)) },
         BagMark("predicted", d.needBags, kindColor(PR), plan = true)).filter { it.bags > 0 }.sortedBy { it.bags }
     // v106: in the order of their bags: the company's chart may lie past the most birds of this weight take
     return (mid + BagMark("min", d.feedMinBags, kindColor(MN)) + BagMark("max", d.feedMaxBags, kindColor(MX))).sortedBy { it.bags }

@@ -194,6 +194,20 @@ private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange:
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
                     uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
         }
+        // v140: whether the phone lets the watch run while it is locked, and when it last did not
+        if (here) {
+            val W = com.example.flock.notify.FarmWatch
+            var free by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(W.runsFreely(ctx)) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { free = W.runsFreely(ctx) }
+            Row(Modifier.fillMaxWidth().then(if (free) Modifier else Modifier.clickable { W.askToRunFreely(ctx) }).padding(vertical = 4.dp).testTag("watch_free"), verticalAlignment = Alignment.CenterVertically) {
+                Text("With the phone locked", style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
+                Text(if (free) "allowed" else "Allow", style = MaterialTheme.typography.labelLarge, color = if (free) kindColor(I) else Color(0xFFE9C48A))
+            }
+            W.lastGap(ctx)?.let { (a, b) -> Row(Modifier.fillMaxWidth().testTag("watch_gap"), verticalAlignment = Alignment.CenterVertically) {
+                fun t(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).let { String.format("%02d:%02d", it.hour, it.minute) }
+                Text("Sheet not read", style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
+                Text(t(a) + "–" + t(b) + " · " + durText((b - a) / 3_600_000.0), style = mono, color = Color(0xFFE9C48A)) } }
+        }
         val canEdit = onFarmChange != null
         @Composable fun Step(name: String, value: String, tag: String, minus: () -> Unit, plus: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {

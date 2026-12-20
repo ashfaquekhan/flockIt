@@ -22,6 +22,11 @@ enum class EventKind(val key: String, val label: String, val changes: List<Strin
     WEATHER("weather", "Weather kept", listOf("outTemp", "outRh"), listOf("house")),
     READING("reading", "House reading", listOf("sensors"), listOf("house")),
     NOTES("notes", "Notes", emptyList(), listOf("flock")),
+    // v140: asked when a feeding lasted longer; any new kind needs only its line here (the log and the sheet take it as it is)
+    SLOW_FEED("slow_feed", "Feed lasted longer", listOf("feedLasts"), listOf("flock", "pans")),
+    MEDICINE("medicine", "Medicine given", listOf("medicine"), listOf("flock", "drinkerLines")),
+    ROUTINE("routine", "Routine changed", listOf("routine"), listOf("flock")),
+    WATER_CHECK("water_check", "Water checked", listOf("waterOk"), listOf("drinkerLines")),
     DIESEL("diesel", "Diesel used", emptyList(), listOf("house")),
     SETTINGS("settings", "Farm settings", listOf("house", "feederLines", "pans", "drinkerLines", "nipples", "fans", "pads", "tank"), listOf("house"));
 
@@ -92,6 +97,24 @@ object FlockEvents {
         id = java.util.UUID.randomUUID().toString(), spreadsheetId = sid, flockId = flockId, day = day, kind = kind.key,
         happenedAt = happenedAt, enteredAt = now, enteredBy = by, touches = kind.touches.joinToString(","),
         newValues = json(values), oldValues = json(before))
+
+    /** v140: the farm's answer on a feeding that lasted longer, as events: the question with all its answers, and each thing that was so */
+    fun slowAnswer(f: com.example.flock.domain.SlowFeed.Found, a: com.example.flock.domain.SlowFeed.Answer, seen: List<String>, sid: String, flockId: String, by: String, now: Long,
+                   medicineAtMs: Long? = null): List<FlockEventEntity> {
+        fun yn(b: Boolean) = if (b) "yes" else "no"
+        fun h(x: Double) = String.format(java.util.Locale.US, "%.1f", x)
+        val med = if (!a.medicine) emptyMap() else mapOf("medicineAt" to a.medicineAt, "medicineName" to a.medicineName.trim()).filterValues { it.isNotBlank() }
+        return listOfNotNull(
+            single(EventKind.SLOW_FEED, sid, flockId, f.day, by, now, mapOf("feeding" to f.time, "lastedH" to h(f.tookH), "expectedH" to h(f.expectedH),
+                "medicine" to yn(a.medicine), "routine" to yn(a.routine), "waterOk" to yn(a.waterOk)) + med + (if (seen.isEmpty()) emptyMap() else mapOf("appSaw" to seen.joinToString("; ")))),
+            if (a.medicine) single(EventKind.MEDICINE, sid, flockId, f.day, by, now, mapOf("given" to "yes") + med, happenedAt = medicineAtMs ?: now) else null,
+            if (a.routine) single(EventKind.ROUTINE, sid, flockId, f.day, by, now, mapOf("changed" to "yes")) else null,
+            if (!a.waterOk) single(EventKind.WATER_CHECK, sid, flockId, f.day, by, now, mapOf("ok" to "no")) else null)
+    }
+    fun slowAnswered(events: List<FlockEventEntity>, f: com.example.flock.domain.SlowFeed.Found): Boolean =
+        events.any { it.kind == EventKind.SLOW_FEED.key && it.day == f.day && map(it.newValues)["feeding"] == f.time }
+    /** v140: whether a kind happened on [day] or the [back] days before it */
+    fun lately(events: List<FlockEventEntity>, kind: EventKind, day: Int, back: Int): Boolean = events.any { it.kind == kind.key && it.day in (day - back)..day }
 
     /** v125: one weighing of a day as kept in the log: when, the birds weighed and their average (g) */
     data class Weighing(val at: Long, val birds: Int, val avgG: Double, val enteredAt: Long)

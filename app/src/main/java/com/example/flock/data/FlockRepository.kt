@@ -80,6 +80,9 @@ class FlockRepository(
         sendEvents(spreadsheetId)
     }
 
+    /** v140: events of their own (an answer the farm gave), kept and sent like those of a save */
+    suspend fun logEvents(spreadsheetId: String, events: List<FlockEventEntity>) = withContext(Dispatchers.IO) { ioLock.withLock { keepEvents(spreadsheetId, events) } }
+
     /** Sends the farm's unsent events (quietly: a failure waits for the next save or the background sender). */
     private suspend fun sendEvents(spreadsheetId: String): Boolean {
         val s = sync ?: return false
@@ -133,7 +136,7 @@ class FlockRepository(
     /** Called when a day row could not be sent (no network, Google refused): the app has it sent in the background. */
     var whenUnsent: (() -> Unit)? = null
     /** When each farm was last loaded from its sheet (epoch ms). */
-    val lastLoadedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    val lastLoadedAt get() = LOADED_AT   // v140: the farm watch's loads count too
 
     /** Runs a verified cloud write and records a user-visible note. No-op when offline. */
     private suspend fun cloudPush(label: String, resent: Boolean = false, block: suspend (SheetsSyncManager) -> Result<Unit>): Boolean {
@@ -903,4 +906,5 @@ class FlockRepository(
 }
 
 /** The one lock for every read from and write to the sheet in the app (screens and the background sender). */
+private val LOADED_AT = java.util.concurrent.ConcurrentHashMap<String, Long>()
 private val IO_LOCK = Mutex()

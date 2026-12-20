@@ -90,17 +90,17 @@ fun timeStepped(hhmm: String, steps: Int): String {
  */
 @Composable
 fun TimeStepper(valueHHmm: String, name: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), color: Color = Color.White,
-                dialOpen: Boolean = false, onPick: (String) -> Unit) {
+                dialOpen: Boolean = false, /** v140: where the clock opens when no time is set yet ("") */ start: String = valueHHmm, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp)
         .testTag(tag + "_open"), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Schedule, null, tint = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.size(22.dp).padding(end = 6.dp))
         Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-        Text(valueHHmm, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
+        Text(valueHHmm.ifEmpty { "--:--" }, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.example.ui.theme.NumberFont), color = color,
             maxLines = 1, softWrap = false, modifier = Modifier.testTag(tag))
     }
-    if (open) ClockPopup(valueHHmm, name, tag, onDismiss = { open = false }) { onPick(it); open = false }
+    if (open) ClockPopup(valueHHmm.ifEmpty { start }, name, tag, onDismiss = { open = false }) { onPick(it); open = false }
 }
 
 /** v125: the round clock in a popup: set the hour, then the minutes, then Save */

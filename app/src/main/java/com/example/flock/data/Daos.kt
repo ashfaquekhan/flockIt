@@ -221,6 +221,9 @@ interface SensorDao {
     @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND epoch BETWEEN :from AND :to ORDER BY epoch")
     fun between(spreadsheetId: String, from: Long, to: Long): Flow<List<SensorReadingEntity>>
 
+    @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId AND epoch BETWEEN :from AND :to ORDER BY epoch")
+    suspend fun betweenOnce(spreadsheetId: String, from: Long, to: Long): List<SensorReadingEntity>
+
     @Query("SELECT * FROM sensor_readings WHERE spreadsheetId = :spreadsheetId ORDER BY epoch DESC LIMIT 1")
     fun latest(spreadsheetId: String): Flow<SensorReadingEntity?>
 

@@ -32,7 +32,7 @@ object FeedSplit {
     const val NIGHT_WAIT_H = 2.0
 
     /** one pour seen to its end: [ratio] = how fast it went against the day's need spread over 24 h; [midH] the middle hour of it */
-    data class Seen(val day: Int, val midH: Double, val bagsPerH: Double, val ratio: Double)
+    data class Seen(val day: Int, val midH: Double, val bagsPerH: Double, val ratio: Double, /** v140: the hours it lasted */ val tookH: Double = 0.0)
 
     /** how many times faster than its need over 24 h the flock eats, by day (06–18) and by night */
     data class Speed(val day: Double, val night: Double, val nightSeen: Boolean, val n: Int) {

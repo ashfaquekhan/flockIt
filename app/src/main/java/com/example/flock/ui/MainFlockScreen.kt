@@ -97,7 +97,7 @@ fun MainFlockScreen(
     val latestSensor by viewModel.latestSensor.collectAsState()
     // v69: once a farm has controller readings, the farm watch (alarms) runs, also with the app closed
     val hasSensor = latestSensor != null
-    androidx.compose.runtime.LaunchedEffect(hasSensor) { if (hasSensor) com.example.flock.notify.FarmWatch.start(ctx) }
+    androidx.compose.runtime.LaunchedEffect(hasSensor) { if (hasSensor) { com.example.flock.notify.FarmWatch.start(ctx); if (com.example.flock.notify.FarmAlarms.ringsHere(ctx)) com.example.flock.notify.FarmWatch.askOnce(ctx) } }
     val farm by viewModel.farm.collectAsState()
     val feedTypes by viewModel.feedTypes.collectAsState()
 
@@ -285,6 +285,7 @@ fun MainFlockScreen(
                     onFeedCheck = if (closedBatch) null else { l, e, b -> viewModel.setFeedCheck(l, e, b) },
                     onLaterFeeding = if (closedBatch) null else { o, n, b -> viewModel.setLaterFeeding(o, n, b) },
                     onFeedEmpty = if (closedBatch) null else { day, t, e -> viewModel.setFeedEmpty(day, t, e) },
+                    onSlowFeed = if (closedBatch) null else { f, a, seen -> viewModel.answerSlowFeed(f, a, seen) },
                     onUndoFeeding = { if (!closedBatch) viewModel.undoLastFeeding() },
                     onBarricades = if (closedBatch) null else { s, e, ss, se -> viewModel.setBarricades(s, e, ss, se) },
                     flockEvents = flockEvents,

@@ -84,6 +84,9 @@ object FlockGraph {
         p("pansFilled", "Pans filled", Group.FEED, Source.ENTERED, "bags"),
         p("hungry", "Hungry now", Group.FEED, Source.MODEL, "%"),
         p("walkFeed", "Walk to feed", Group.FEED, Source.DERIVED, "ft"),
+        p("feedLasts", "A feeding lasts", Group.FEED, Source.DERIVED, "h"),
+        p("medicine", "Medicine given", Group.FEED, Source.ENTERED),
+        p("routine", "Routine changed", Group.FEED, Source.ENTERED),
         p("correction", "Feed correction", Group.FEED, Source.MODEL, "%"),
         // ---- lifting
         p("lifted", "Birds lifted", Group.LIFTING, Source.ENTERED),
@@ -113,6 +116,7 @@ object FlockGraph {
         p("birdsPerNipple", "Birds per nipple", Group.WATER, Source.DERIVED),
         p("walkWater", "Walk to water", Group.WATER, Source.DERIVED, "ft"),
         p("nippleHeight", "Nipple height", Group.WATER, Source.DERIVED, "in"),
+        p("waterOk", "Water checked", Group.WATER, Source.ENTERED),
         p("thirsty", "Thirsty now", Group.WATER, Source.MODEL, "%"),
         // ---- the house: its parts (things) and settings, the clock
         p("age", "Age", Group.HOUSE, Source.CLOCK, "days"),
@@ -156,7 +160,8 @@ object FlockGraph {
         d("feedUsed", "feedTD", +1, 3),
         d("received", "store", +1, 3), d("feedUsed", "store", -1, 3),
         d("feedUsed", "appetite", +1, 3), d("live", "appetite", -1, 2),
-        d("live", "bags", +1, 3), d("weightNow", "bags", +1, 2), d("appetite", "bags", +1, 2), d("heatLoad", "bags", -1, 1), d("correction", "bags", +1, 1),
+        d("live", "bags", +1, 3), d("weightNow", "bags", +1, 2), d("appetite", "bags", +1, 2), d("correction", "bags", +1, 1),
+        d("pansFilled", "feedLasts", +1, 3), d("appetite", "feedLasts", -1, 3), d("waterOk", "feedLasts", -1, 2),
         d("bags", "perBird", +1, 3), d("live", "perBird", -1, 3),
         d("feedUsed", "eatenY", +1, 3), d("live", "eatenY", -1, 2),
         d("weight", "gainToday", +1, 2), d("age", "gainToday", 0, 2), d("heatLoad", "gainToday", -1, 1),
@@ -191,7 +196,8 @@ object FlockGraph {
         d("heatLoad", "thirsty", +1, 2), d("clock", "thirsty", 0, 2), d("hungry", "thirsty", 0, 1),
         // the house
         d("house", "floor", +1, 3), d("barricades", "floor", -1, 3),
-    )
+        // v140: what moves the feed, from its own list: a factor added there is linked here by itself
+    ) + com.example.flock.domain.FeedFactors.ALL.map { d(it.from, it.to, it.sign, it.strength, it.lag) }
 
     /** How the things of the house hang together; [relationProps] fills in each relation's own properties. */
     val relations: List<Edge> = listOf(

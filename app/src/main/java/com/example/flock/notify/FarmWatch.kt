@@ -121,8 +121,8 @@ object FarmAlarms {
         return Alarm("cool_empty", "Pans empty, house cool", "House " + f(u) + " °C under target · " +
             (if (since.second) "empty since " else "expected empty ") + String.format("%02d:%02d", m / 60, m % 60))
     }
-    fun outDue(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()): Boolean =
-        nowMs - prefs(ctx).getLong("outAt|$id", 0L) >= OUT_REPEAT_MS
+    fun outDue(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis(), repeatMs: Long = OUT_REPEAT_MS): Boolean =
+        nowMs - prefs(ctx).getLong("outAt|$id", 0L) >= repeatMs
     fun outTold(ctx: Context, id: String, nowMs: Long = System.currentTimeMillis()) = prefs(ctx).edit().putLong("outAt|$id", nowMs).apply()
 
     /** v74: the flock on the watch card: "d12 · 0.418 kg · 15,890 birds · 0.94 % dead". */
@@ -205,6 +205,7 @@ object FarmAlarmNotify {
     const val WATCH_CHANNEL = "flockit_farm_watch"
     const val CHECK_CHANNEL = "flockit_farm_check"
     const val OUT_CHANNEL = "flockit_outside_rising"
+    const val FEED_CHANNEL = "flockit_feed_time"
     const val ACTION_ATTEND = "com.example.flock.notify.ALARM_ATTEND"
     const val ACTION_SNOOZE = "com.example.flock.notify.ALARM_SNOOZE"
     const val EX_ID = "id"; const val EX_MIN = "min"
@@ -224,6 +225,10 @@ object FarmAlarmNotify {
         if (mgr.getNotificationChannel(OUT_CHANNEL) == null) mgr.createNotificationChannel(
             NotificationChannel(OUT_CHANNEL, "Outside rising", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "The air outside the shed warming or getting more humid" })
+        if (mgr.getNotificationChannel(FEED_CHANNEL) == null) mgr.createNotificationChannel(
+            NotificationChannel(FEED_CHANNEL, "Time to load feed", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "The next feeding is due and the house is at a good temperature"; enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
         if (mgr.getNotificationChannel(WATCH_CHANNEL) == null) mgr.createNotificationChannel(
             NotificationChannel(WATCH_CHANNEL, "Farm watch", NotificationManager.IMPORTANCE_MIN).apply { description = "Shown while the controller is watched" })
         if (mgr.getNotificationChannel(CHECK_CHANNEL) == null) mgr.createNotificationChannel(
@@ -257,12 +262,12 @@ object FarmAlarmNotify {
     }
 
     /** v75: a quiet alert (the outside rising): the default sound once, cleared by a tap. */
-    fun alert(ctx: Context, id: String, a: FarmAlarms.Alarm) {
+    fun alert(ctx: Context, id: String, a: FarmAlarms.Alarm, channel: String = OUT_CHANNEL) {
         channels(ctx)
         val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, OUT_CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(ctx)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel) else @Suppress("DEPRECATION") Notification.Builder(ctx)
         b.setSmallIcon(R.drawable.ic_stat_flockit).setContentTitle(a.title).setContentText(a.text).setAutoCancel(true)
-            .setContentIntent(FlockItOpen.intent(ctx, code(id) + 9))
+            .setStyle(Notification.BigTextStyle().bigText(a.text)).setContentIntent(FlockItOpen.intent(ctx, code(id) + 9))
         try { mgr.notify(code(id), b.build()) } catch (e: SecurityException) { }
     }
 
@@ -293,7 +298,7 @@ class FarmAlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Restarts the watch after the phone starts or the app is updated. */
+/** Restarts the watch after the phone starts, the app is updated, or (v140) the phone stopped it. */
 class FarmWatchBootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) { FarmWatch.start(ctx) }
 }
@@ -307,7 +312,45 @@ object FarmWatch {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         } catch (e: Exception) { /* not allowed now (background start): the app starts it when opened */ }
     }
+    // ---- v140: kept running with the phone locked ---------------------------------------------------------------------------------
+    /** the watch is started again this long after its last round: the timer is put off every minute while it runs, so it only goes off when it stopped */
+    const val AGAIN_MS = 10 * 60_000L
+    private const val AGAIN_CODE = 7_303
+    private fun againIntent(ctx: Context) = PendingIntent.getBroadcast(ctx, AGAIN_CODE, Intent(ctx, FarmWatchBootReceiver::class.java).setAction("com.example.flock.notify.WATCH_AGAIN"),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun again(ctx: Context, inMs: Long = AGAIN_MS) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        try { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + inMs, againIntent(ctx)) } catch (e: Exception) { }
+    }
+    fun noAgain(ctx: Context) = try { (ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).cancel(againIntent(ctx)) } catch (e: Exception) { }
+
+    /** whether Android lets the watch run freely (no battery saving on FlockIt) */
+    fun runsFreely(ctx: Context): Boolean = try {
+        (ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName) } catch (e: Exception) { true }
+    /** Android's own question to let FlockIt run in the background; the farm answers it */
+    @android.annotation.SuppressLint("BatteryLife")
+    fun askToRunFreely(ctx: Context) {
+        val i = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(i) } catch (e: Exception) {
+            try { ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { } }
+    }
+    private fun p(ctx: Context) = ctx.getSharedPreferences("flockit_watch", Context.MODE_PRIVATE)
+    /** asked by itself once; after that from the alarm settings */
+    fun askOnce(ctx: Context) { if (runsFreely(ctx) || p(ctx).getBoolean("asked", false)) return; p(ctx).edit().putBoolean("asked", true).apply(); askToRunFreely(ctx) }
+
+    /** the sheet was read: a stretch of [GAP_MS] or more without one before it is kept, so it can be seen that (and when) the phone stopped the watch */
+    const val GAP_MS = 15 * 60_000L
+    fun read(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        val was = p(ctx).getLong("read", 0L); val e = p(ctx).edit().putLong("read", nowMs)
+        if (was > 0 && nowMs - was >= GAP_MS) e.putLong("gapFrom", was).putLong("gapTo", nowMs)
+        e.apply()
+    }
+    /** the last such stretch, when it ended in the last 2 days */
+    fun lastGap(ctx: Context, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long>? =
+        (p(ctx).getLong("gapFrom", 0L) to p(ctx).getLong("gapTo", 0L)).takeIf { it.first > 0 && nowMs - it.second < 48 * 3_600_000L }
+
     fun stop(ctx: Context) {
+        noAgain(ctx); p(ctx).edit().remove("read").apply()
         try { ctx.stopService(Intent(ctx, FarmWatchService::class.java)) } catch (e: Exception) { }
         FarmAlarmNotify.cantCheck(ctx, null)
     }
@@ -316,8 +359,9 @@ object FarmWatch {
 /**
  * Reads the newest rows of every farm's Sensors tab once a minute (only farms that have had controller readings), and
  * rings or clears the alarms; every 15 minutes it also reads the farm's alarm settings (another phone may have changed
- * them). Runs as a foreground service — Android keeps it alive and lets it reach the network with the screen off — with
- * a quiet notification saying it is watching. It never writes to the sheet.
+ * them), and every 10 minutes the whole farm (v140: feedings entered on another phone count here with this one locked; what waits
+ * on this phone is sent, as when the app is open). Runs as a foreground service — Android keeps it alive and lets it reach the network with the screen off — with
+ * a quiet notification saying it is watching.
  */
 class FarmWatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -354,8 +398,12 @@ class FarmWatchService : Service() {
         val started = System.currentTimeMillis() / 1000
         val lastOk = mutableMapOf<String, Long>()                           // when this phone last read each farm's sheet
         var rulesAt = 0L
+        val repo = com.example.flock.data.FlockRepository(db).also { it.sync = sync }
+        val lives = mutableMapOf<String, Live>()                            // each farm's flock as last worked out
+        val pulledAt = mutableMapOf<String, Long>()
         while (scope.isActive) {
-            if (!FarmAlarms.ringsHere(this)) { stopSelf(); return }
+            if (!FarmAlarms.ringsHere(this)) { FarmWatch.stop(this); stopSelf(); return }
+            FarmWatch.again(this)
             val nowS = System.currentTimeMillis() / 1000
             val refreshRules = nowS - rulesAt >= 15 * 60                    // other phones' changes to the farm's settings
             var watched = 0; var ringing = 0
@@ -379,6 +427,10 @@ class FarmWatchService : Service() {
                     continue
                 }
                 lastOk[sid] = nowS
+                FarmWatch.read(this)
+                // v140: the day rows and events too, from the other phones
+                if (nowS - (pulledAt[sid] ?: 0L) >= PULL_S) { pulledAt[sid] = nowS
+                    runCatching { kotlinx.coroutines.withTimeoutOrNull(60_000) { repo.refreshFromCloud(sid, quiet = true) } } }
                 if (refreshRules) runCatching { sync.pullAlarmRules(sid) }
                 val rules = db.farmDao().getFarm(sid)?.let { FarmAlarms.rulesOf(it) } ?: FarmAlarms.Rules()
                 val latest = db.sensorDao().latestOnce(sid)
@@ -404,20 +456,20 @@ class FarmWatchService : Service() {
                 val runId = runCatching { HerePrefs.runningFlockId(db.flockDao().getAllFlocksList(sid)) }.getOrNull()
                 val ringHere = HerePrefs.alarms(this, runId); val tellHere = HerePrefs.alerts(this, runId)
                 val active = if (ringHere) FarmAlarms.evaluate(farm.farmName, latest, recent, nowS, rules).associateBy { it.key } else emptyMap()
-                // v75: the air outside rising (alerts, quiet): the last hour and a bit of readings
-                if (rules.on && tellHere) runCatching { FarmAlarms.outsideRise(db.sensorDao().recentReadings(sid, 60), nowS) }.getOrDefault(emptyList()).forEach { a ->
-                    val id = FarmAlarmNotify.idOf(sid, a.key)
-                    if (FarmAlarms.outDue(this, id)) { FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
-                }
-                // v138: the pans empty while the house runs under its target (the flock's numbers are worked out only when it does)
+                // v140: the quiet notices, all from one list (FarmNotices)
                 if (rules.on && tellHere) runCatching {
-                    val rs = db.sensorDao().recentReadings(sid, 60)
-                    val id = FarmAlarmNotify.idOf(sid, "cool_empty")
-                    if ((FarmAlarms.underTarget(rs, nowS) ?: 0.0) >= FarmAlarms.COOL_EMPTY_C && FarmAlarms.outDue(this, id)) {
-                        val since = CheckNotify.dataFor(db, sid)?.let { d -> CheckNotify.hoursInto(d.e.date)?.let { d.emptySince(it) } }
-                        FarmAlarms.coolEmpty(rs, nowS, since)?.let { a ->
-                            FarmAlarmNotify.alert(this, id, a.copy(title = farm.farmName + " · " + a.title)); FarmAlarms.outTold(this, id) }
+                    val events = runId?.let { db.flockEventDao().events(sid, it) }.orEmpty()
+                    val past = db.sensorDao().betweenOnce(sid, nowS - 4 * 86_400L, nowS)
+                    val live = lives[sid]?.takeIf { nowS - it.atS < LIVE_S && it.same(db, sid) } ?: Live.of(this, db, sid, past, events, nowS)?.also { lives[sid] = it }
+                    val x = FarmNotices.Facts(nowS, past, { live?.let { l -> CheckNotify.hoursInto(l.d.e.date, java.time.LocalDateTime.now(l.zone))?.let { l.d to it } } }, events)
+                    FarmNotices.due(x).forEach { (r, n) ->
+                        val id = FarmAlarmNotify.idOf(sid, r.key + (if (n.about.isEmpty()) "" else "|" + n.about))
+                        if (FarmAlarms.outDue(this, id, repeatMs = r.repeatMs)) {
+                            FarmAlarmNotify.alert(this, id, FarmAlarms.Alarm(r.key, farm.farmName + " · " + n.title, n.text), if (r.urgent) FarmAlarmNotify.FEED_CHANNEL else FarmAlarmNotify.OUT_CHANNEL)
+                            FarmAlarms.outTold(this, id) }
                     }
+                    // "Pans empty?" at the hour the last feeding should run out, also for one loaded on another phone
+                    live?.let { FeedCheckNotify.follow(this, it.d, it.zone) }
                 }
                 for (key in FarmAlarms.KEYS) {
                     val id = FarmAlarmNotify.idOf(sid, key)
@@ -428,7 +480,7 @@ class FarmWatchService : Service() {
                 }
             }
             if (refreshRules) rulesAt = nowS
-            if (watched == 0) { FarmAlarmNotify.cantCheck(this, null); stopSelf(); return }
+            if (watched == 0) { FarmWatch.noAgain(this); FarmAlarmNotify.cantCheck(this, null); stopSelf(); return }
             FarmAlarmNotify.cantCheck(this, if (cant.isEmpty()) null else cantText(cant, farms.mapNotNull { lastOk[it.spreadsheetId] }.maxOrNull()))
             val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             // v73: the house as last read (temperature, humidity, the reading's time) on the watch's card
@@ -451,5 +503,20 @@ class FarmWatchService : Service() {
         super.onDestroy()
     }
 
-    companion object { const val WATCH_ID = 7_301 }
+    /** the app swiped away: some phones stop the watch with it, so it is asked for again in a minute (nothing happens when it still runs) */
+    override fun onTaskRemoved(rootIntent: Intent?) { if (FarmAlarms.ringsHere(this)) FarmWatch.again(this, 60_000L); super.onTaskRemoved(rootIntent) }
+
+    /** the running flock's day, worked out again when its entries change or after [LIVE_S] */
+    private class Live(val d: com.example.flock.ui.screens.OutputData, val zone: java.time.ZoneId, val atS: Long, val stamp: String) {
+        suspend fun same(db: FlockDatabase, sid: String) = stamp(db, sid, d.flock?.flockId ?: "") == stamp
+        companion object {
+            suspend fun stamp(db: FlockDatabase, sid: String, fid: String) = db.dailyDataDao().getDailyDataList(sid, fid).let { l -> "${l.size}|${l.maxOfOrNull { it.updatedAt }}|${java.time.LocalDate.now()}" }
+            suspend fun of(ctx: Context, db: FlockDatabase, sid: String, readings: List<SensorReadingEntity>, events: List<com.example.flock.data.FlockEventEntity>, nowS: Long): Live? {
+                val d = CheckNotify.liveData(ctx, db, sid, readings, events) ?: return null
+                return Live(d, com.example.flock.data.FlockCalc.zoneOf(d.farm), nowS, stamp(db, sid, d.flock?.flockId ?: ""))
+            }
+        }
+    }
+
+    companion object { const val WATCH_ID = 7_301; private const val PULL_S = 10 * 60L; private const val LIVE_S = 5 * 60L }
 }
