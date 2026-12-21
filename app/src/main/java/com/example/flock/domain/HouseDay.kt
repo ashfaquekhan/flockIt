@@ -8,18 +8,21 @@ package com.example.flock.domain
  * heat change from day to day. Checked on the running batch (6–11 Dec 2026): the day's peak within about 1 °C.
  */
 object HouseDay {
-    data class Reading(val epoch: Long, val houseC: Double, val rh: Double?, val outC: Double?, /** v102: the controller's target */ val targetC: Double? = null)
+    data class Reading(val epoch: Long, val houseC: Double, val rh: Double?, val outC: Double?, /** v102: the controller's target */ val targetC: Double? = null,
+        /** v146: the share of the house's fans running (0–1) */ val fanShare: Double? = null)
     data class Hour(val hour: Int, val houseC: Double, val rh: Double, val outC: Double?, val measured: Boolean, val targetC: Double? = null,
         /** v106: the last 3 days' house, humidity and target at this hour, nothing of today in it: the feeding times rest on it, so they stay put through the day */
-        val usualC: Double? = null, val usualRh: Double? = null, val usualTargetC: Double? = null)
+        val usualC: Double? = null, val usualRh: Double? = null, val usualTargetC: Double? = null,
+        /** v146: the share of fans running this hour (today's), and the last 3 days' at this hour */ val fanShare: Double? = null, val usualFanShare: Double? = null)
     const val DAYS_BACK = 3
     private const val LIVE_H = 3
     private const val FADE_H = 6.0
 
-    private class Mean(val houseC: Double, val rh: Double?, val outC: Double?)
+    private class Mean(val houseC: Double, val rh: Double?, val outC: Double?, val fans: Double? = null)
     private fun hourly(r: List<Reading>, zone: java.time.ZoneId): Map<Pair<java.time.LocalDate, Int>, Mean> =
         r.groupBy { java.time.Instant.ofEpochSecond(it.epoch).atZone(zone).let { z -> z.toLocalDate() to z.hour } }.mapValues { (_, l) ->
-            Mean(l.map { it.houseC }.average(), l.mapNotNull { it.rh }.takeIf { it.isNotEmpty() }?.average(), l.mapNotNull { it.outC }.takeIf { it.isNotEmpty() }?.average()) }
+            Mean(l.map { it.houseC }.average(), l.mapNotNull { it.rh }.takeIf { it.isNotEmpty() }?.average(), l.mapNotNull { it.outC }.takeIf { it.isNotEmpty() }?.average(),
+            l.mapNotNull { it.fanShare }.takeIf { it.isNotEmpty() }?.average()) }
 
     /** [forecast]: the outside °C by hour on [date]. Null when the days before do not cover the hours still to come. */
     fun of(readings: List<Reading>, date: java.time.LocalDate, zone: java.time.ZoneId, forecast: Map<Int, Double> = emptyMap()): List<Hour>? {
@@ -48,10 +51,11 @@ object HouseDay {
         val start = date.atStartOfDay(zone).toEpochSecond()
         val usualTarget = target.filter { it.epoch < start }.maxByOrNull { it.epoch }?.targetC
         fun usual(x: Hour) = past.filterKeys { it.second == x.hour }.values.let { p -> x.copy(usualC = p.takeIf { it.isNotEmpty() }?.map { it.houseC }?.average(),
-            usualRh = p.mapNotNull { it.rh }.takeIf { it.isNotEmpty() }?.average(), usualTargetC = usualTarget) }
+            usualRh = p.mapNotNull { it.rh }.takeIf { it.isNotEmpty() }?.average(), usualTargetC = usualTarget,
+            usualFanShare = p.mapNotNull { it.fans }.takeIf { it.isNotEmpty() }?.average()) }
         return (0 until 24).map { h ->
             val tg = targetAt(h)
-            (today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true, tg) }
+            (today[h]?.let { Hour(h, it.houseC, it.rh ?: 60.0, it.outC ?: forecast[h], true, tg, fanShare = it.fans) }
                 ?: expected(h)?.copy(targetC = tg)?.let { x -> if (last != null && h > last) x.copy(houseC = x.houseC + off * (1 - (h - last) / FADE_H).coerceAtLeast(0.0)) else x }
                 ?: return null).let { usual(it) }
         }
@@ -70,4 +74,22 @@ object HouseDay {
     }
     fun hotHours(day: Int, weightG: Double, air: List<Triple<Int, Double, Double>>): Set<Int> =
         if (day < HOT_FROM_DAY) emptySet() else air.filter { (_, t, rh) -> indexC(t, rh) >= pantIndexC(weightG) }.map { it.first }.toSet()
+
+    // ------------------------------- v146: the birds' heat, also when the controller holds the house at its set with fans -------------------------------
+    /** at least this share of the fans running for most of an hour: the house has no reserve left, the birds carry the heat (Aviagen; not trialled) */
+    const val FULL_FANS = 0.9
+    /** the cooling the tunnel's air gives birds of [day] when the fans run hard (°C off the house): feathered birds only (report 21 Dec, step 1) */
+    fun airCreditC(day: Int, fanShare: Double?): Double = if (day < HOT_FROM_DAY || (fanShare ?: 0.0) < 0.5) 0.0 else if (day < 28) 1.0 else 2.0
+    /**
+     * v146: the hours the birds would pant in, from the house hours: the index at the house's air less the tunnel's credit against the birds'
+     * line for their weight (De Baets 2026), or the fans all running (the controller holding the heat back). From day 21 only.
+     */
+    fun birdHotHours(day: Int, weightG: Double, hours: List<Hour>): Set<Int> = if (day < HOT_FROM_DAY) emptySet() else hours.filter { x ->
+        val t = x.usualC ?: x.houseC; val rh = x.usualRh ?: x.rh; val fans = x.usualFanShare ?: x.fanShare
+        indexC(t - airCreditC(day, fans), rh) >= pantIndexC(weightG) || (fans ?: 0.0) >= FULL_FANS
+    }.map { it.hour }.toSet()
+    /** v146: the hottest hour for the birds (the most over their line), and by how much (°C of index; below 0: under it) */
+    fun birdPeak(day: Int, weightG: Double, hours: List<Hour>): Pair<Int, Double>? = hours.maxByOrNull { x ->
+        indexC((x.usualC ?: x.houseC) - airCreditC(day, x.usualFanShare ?: x.fanShare), x.usualRh ?: x.rh) }?.let { x ->
+        x.hour to indexC((x.usualC ?: x.houseC) - airCreditC(day, x.usualFanShare ?: x.fanShare), x.usualRh ?: x.rh) - pantIndexC(weightG) }
 }

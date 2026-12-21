@@ -260,3 +260,9 @@ private fun DrawScope.drawHouse(h: HouseScene, s: Double, pxFt: Float, pt: (Doub
     pt(L, H, W / 2).let { text("fans", min(it.x, size.width - 2f * density), it.y - 8f * density, Color.White, Paint.Align.RIGHT) }
     if (padL > 1) pt(padL / 2, H, W).let { text("pads", it.x, it.y - 6f * density, Color.White, Paint.Align.CENTER) }
 }
+
+/** v146: the share of the house's [fanCount] fans a reading has running ("4 5" = 2 of 10 = 0.2); null when the controller sent none */
+fun fanShareOf(r: com.example.flock.data.SensorReadingEntity, fanCount: Int): Double? {
+    if (fanCount <= 0 || r.fans.isBlank() || r.fans.trim() == "-") return if (r.fans.trim() == "-") 0.0 else null
+    return r.fans.split(' ', ',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..fanCount }.toSet().size / fanCount.toDouble()
+}

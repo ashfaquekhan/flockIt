@@ -762,13 +762,28 @@ class OutputData(
         else outsideHours.sortedBy { it.first }.map { (_, t, rh) -> com.example.flock.domain.FeedDecision.feltC(t, rh) - e.tempIdeal }
     }
     /** v111: no feed is given in these hours (null: none): the peak of [warmHours], as long as the age allows; as planned in the morning */
-    private val noFeedAm: com.example.flock.domain.FeedSplit.Warm? by lazy { com.example.flock.domain.FeedSplit.noFeed(warmHours, maxGapH) }
+    private val noFeedAm: com.example.flock.domain.FeedSplit.Warm? by lazy { heatBreak ?: com.example.flock.domain.FeedSplit.noFeed(warmHours, maxGapH) }
+    /**
+     * v146 (report "Broiler heat feed break rules", 21 Dec): from day 21, on a day with 2 or more hours the birds would pant in, no feed through
+     * the heat: the pans empty by the peak less max(3 h, N − 2 h) and are filled again N hours later (N = the age's heat gap: 5, 6, 8 h). The
+     * day's bags are not cut, only kept out of those hours. Any other day: the warm hours' clean-out as before.
+     */
+    val heatBreak: com.example.flock.domain.FeedSplit.Warm? by lazy {
+        if (day < com.example.flock.domain.HouseDay.HOT_FROM_DAY || hotHours.size < 2) return@lazy null
+        val peak = birdPeak?.first?.takeIf { it in hotHours } ?: hotHours.sorted().let { it[it.size / 2] }
+        val n = maxGapH
+        val from = (peak + 0.5 - max(3.0, n - 2)).coerceAtLeast(0.0)
+        com.example.flock.domain.FeedSplit.Warm(from, kotlin.math.min(23.75, from + n), peak + 0.5)
+    }
     /**
      * the same through the day: pans that run out in the warm hours before it start it then, when the house is clearly cooler at its end;
      * while the heat is still rising they are filled at once and it stays
      */
     val noFeed: com.example.flock.domain.FeedSplit.Warm? by lazy {
-        val z = noFeedAm ?: return@lazy null; val w = warmHours!!; val over = houseNow!!
+        val z = noFeedAm ?: return@lazy null
+        // v146: the heat break stands as planned in the morning (its hours are the birds', the feedings' are golden)
+        if (heatBreak != null) return@lazy z
+        val w = warmHours ?: return@lazy z; val over = houseNow ?: return@lazy z
         val x = if (poured.size == 1) seenEmptyOf(e).last() ?: pansOutH else null
         if (x == null || x < w.from || x >= z.from) return@lazy z
         val from = Math.floor(x * 4 + 1e-6) / 4; val to = min(w.to, from + maxGapH)
@@ -922,8 +937,13 @@ class OutputData(
     private val coolHours: Set<Int> by shared({ it.coolHours }) { val band = max(0.5, (e.tempMax - e.tempMin) / 2)
         (0..23).filter { h -> usualFelt(h)?.let { it - usualTarget(h) <= band } == true }.toSet() - hotHours }
     /** v98: the hours the birds would pant in, in the farm's own house (no readings: the house worked out from the weather) */
-    val hotHours: Set<Int> by shared({ it.hotHours }) { com.example.flock.domain.HouseDay.hotHours(day, bw,
-        houseDay?.map { Triple(it.hour, it.usualC ?: it.houseC, it.usualRh ?: it.rh) } ?: env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
+    val hotHours: Set<Int> by shared({ it.hotHours }) { houseDay?.let { com.example.flock.domain.HouseDay.birdHotHours(day, bw, it) }
+        // v146: the house's hours also count when the fans all run (the controller holding the heat back) and less the tunnel's air on grown birds
+        ?: com.example.flock.domain.HouseDay.hotHours(day, bw, env?.hours?.map { Triple(it.hour, it.air.tempC, it.air.rhPct) } ?: emptyList()) }
+    /** v146: the birds' hottest hour today and how far over (+) or under (−) their panting line it is, °C of index (null: no house hours) */
+    val birdPeak: Pair<Int, Double>? by lazy { houseDay?.let { com.example.flock.domain.HouseDay.birdPeak(day, bw, it) } }
+    /** v146: the most fans running in any hour (share 0–1), the last 3 days' */
+    val fansMost: Double? by lazy { houseDay?.mapNotNull { it.usualFanShare ?: it.fanShare }?.maxOrNull() }
     private val CLEAR_C get() = 0.5
     private val bagsByTimes = HashMap<Int, List<Double>?>()
     /** v93: feed poured to date against what birds eat to reach today's weight (1.00 = as the breeds) */
@@ -1137,7 +1157,7 @@ class OutputData(
             val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
             // v145: safe when the smallest pour gets to the last open pan with 95 % in (LineReach.IN_MOST), as each feeding's pans are judged
-            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, perLine * feederLines >= bagsToReach(planPattern.openPerLine, com.example.flock.domain.LineReach.IN_MOST) - 1e-6, false)
+            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, perLine * feederLines >= bagsToReach(planPattern.openPerLine, com.example.flock.domain.LineReach.IN_MOST) - com.example.flock.domain.SpacePlan.HALF_BAG, false)
         }
     } else {
         // v78: by hand, the most pans a pour of [n] a day serves (no tube to fill), else one in every few — never all shut

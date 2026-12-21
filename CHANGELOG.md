@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v146 — 2026-12-21 · The birds' heat decides the break, fans count as heat, ★ allows half a bag · no DB change
+Asked for by the farm the same day, after the research report "Broiler heat feed break rules" (Downloads/reports).
+- **Heat break (no feed in the heat) from day 21 on days with 2 or more hours the birds would pant in:** N hours by age (5 h to day 27,
+  6 h to day 34, 8 h after), the pans empty by the peak less max(3 h, N − 2 h) and filled about 2 h after the peak. The day's bags are not cut,
+  only kept out of those hours. Shown as "No feed · heat" (dashed) and "Heat break 10:30–15:30 · 5 h". Under day 21 never; other days the
+  warm-hours clean-out as before.
+- **Hot hours are the birds':** the house against the °C these birds pant at by weight and humidity (De Baets 2026), less the tunnel's air
+  on feathered birds (1 °C day 21–27, 2 °C from day 28 when half the fans or more run), **or the fans all running** (the controller holding
+  the heat back while the house stays at its set). Fans running come from the controller's Fans column (HouseDay.Reading.fanShare).
+- **Why, on the chart:** "No heat break · peak 14:00 26.4° · birds pant 28.0° · fans 40 %" (or "under day 21").
+- **★ allows half a bag:** a feeding short of every open pan by less than half a bag counts as filling them (day 21: 16.0 against 16.01
+  put the ★ on one feeding of 32).
+
 ## v145 — 2026-12-21 · ★ back on 2 feedings, running / next marked, clearer titles, light hold buttons · no DB change
 Asked for by the farm the same day (day 21: ★ stood on 1 × with 32 bags).
 - **Why the ★ was on 1 ×:** a pour counted as reaching all 448 pans only with 90 % of it in when the sensor trips; 16 bags fell 0.1 short, so 2 ×

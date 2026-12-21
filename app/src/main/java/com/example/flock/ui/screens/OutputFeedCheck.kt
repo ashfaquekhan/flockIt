@@ -938,11 +938,35 @@ fun FeedTimeline(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onTimes
                 if (g >= 0.5) StretchRow(if (over > 0.25) Attn else Idle, if (over > 0.25) "Empty · " + hm(over) + " over " + hm(lim) else "Empty · ok to " + hm(lim), until, until + g, "empty_stretch_$k", strong = over > 0.25,
                     ideal = if (differs(iu, until) && ig!! >= 0.25) iu!! to ends[k + 1] else null)
             }
-            d.noFeed?.let { z -> StretchRow(Attn, "No feed", z.from, z.to, "no_feed", dashed = true) }
+            d.noFeed?.let { z -> StretchRow(Attn, if (d.heatBreak != null) "No feed · heat" else "No feed", z.from, z.to, "no_feed", dashed = true) }
         }
+        HeatWhy(d)
         KeyLine(*listOfNotNull(Ok to "loaded", Calm to "expected", if (ideal != null) Calm to "★ ideal (dashed)" else null, Idle to "empty", Attn to "empty too long").toTypedArray())
         KeyLine(*listOfNotNull(if (d.sweetHours.isNotEmpty()) Ok to "house at target" else null, if (d.hotHours.isNotEmpty()) Attn to "house hot" else null).toTypedArray())
         androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
         HeatStrip(d, ax)
+    }
+}
+
+/**
+ * v146 (asked 21 Dec: "why is there no heat zone?"): the birds' heat today in one line: the hottest hour's house against the house °C these
+ * birds pant at (De Baets 2026, by weight, at that hour's humidity), and the most fans the house ran. Under day 21 no heat break is planned.
+ */
+@Composable
+private fun HeatWhy(d: OutputData) {
+    val pk = d.birdPeak ?: return
+    val hour = d.houseDay?.getOrNull(pk.first) ?: return
+    val houseC = hour.usualC ?: hour.houseC; val rh = hour.usualRh ?: hour.rh
+    val pantC = com.example.flock.domain.HouseDay.hotC(d.bw, rh) + com.example.flock.domain.HouseDay.airCreditC(d.day, hour.usualFanShare ?: hour.fanShare)
+    val title = when {
+        d.heatBreak != null -> "Heat break " + hhmm(d.heatBreak!!.from) + "–" + hhmm(d.heatBreak!!.to) + " · " + hm(d.heatBreak!!.to - d.heatBreak!!.from)
+        d.day < com.example.flock.domain.HouseDay.HOT_FROM_DAY -> "No heat break · under day 21"
+        else -> "No heat break"
+    }
+    val nums = "peak " + hhmm(pk.first.toDouble()) + " " + Fmt.n(houseC, 1) + "° · birds pant " + Fmt.n(pantC, 1) + "°" +
+        (d.fansMost?.let { " · fans " + Math.round(it * 100) + " %" } ?: "")
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("heat_why")) {
+        Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = if (d.heatBreak != null) Attn else Color.White, maxLines = 1)
+        Text(nums, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), maxLines = 2)
     }
 }

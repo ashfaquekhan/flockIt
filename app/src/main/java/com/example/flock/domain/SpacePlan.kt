@@ -28,6 +28,8 @@ import kotlin.math.min
  */
 object SpacePlan {
     const val MAX_WALK_M = 2.0
+    /** v146: a pour this much short of reaching the last open pan still counts as reaching it */
+    const val HALF_BAG = 0.5
     const val FT2_PER_M2 = 10.7639
     /** fewer birds than this on a pan and the feed in it goes stale (half of Ross's 45) */
     const val FEW_BIRDS_PER_PAN = 25.0
@@ -148,7 +150,8 @@ object SpacePlan {
             // v145: a pour that gets there with 5 % of it still to come in is good (LineReach.IN_MOST, as the pans of each feeding are judged);
             // at 90 % 16 bags a feeding fell 0.1 short of 448 pans on day 21 and the ★ went to one feeding of 32
             val fillMost = (lines * tube + open / pansPerBag) / (i.reach + LineReach.IN_MOST - LineReach.IN).coerceIn(0.1, 1.0)
-            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fillMost - 1e-9 } ?: 1
+            // v146: short by less than half a bag is enough (the farm pours in half bags; 16.0 against 16.01 put the ★ on one feeding of 32)
+            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fillMost - HALF_BAG } ?: 1
             return Option(key, title, penFt, a, live * i.avgKg / (a / FT2_PER_M2), a / live, open, live.toDouble() / open,
                 walk(i.feederGapFt, PanSeries.gapPans(on, off) * i.panSpacingFt, i.drinkerGapFt), on, off, inPen, max(0, i.pansPerLine - inPen),
                 fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill - 1e-9, startFt)

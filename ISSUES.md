@@ -7,6 +7,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Open / to watch
 | # | Issue | Notes |
 |---|---|---|
+| O204 | Heat break in a tunnel house with pads not trialled; restart hour and the tunnel's air credit are judgements | v146: every trial with a benefit was in open or naturally hot houses; "fans all running = heat" (90 % of the fans) is Aviagen's sense, not measured. Check on the farm: panting, water per kg feed and gain the week after break days; shorten N first if gain falls. |
 | O203 | Night first on cool days: 2 feedings only | v142, not tried on the farm. With 3 or more the gaps are shared by length, as before (night first left the middle feeding 0.13 bags a line). The day gap is held at the age's limit (4 h on day 21). With the night first, the day pour is the small one: with 2 feedings its pans can be fewer than with 3 (day 12: 12 against 24 pans in the house). |
 | O202 | The home screen widget was not seen on a real phone | v141: drawn and checked in tests through Android's own widget views. Some home screens may show the moving part still, or give it less height than 2 rows need (then make it 3 rows). With the farm alarms off on a phone it is only read every half hour. |
 | O199 | The cause of "no data until I unlock the phone" was not seen on the phone itself | v140 reads everything in the background and restarts the watch; a phone maker's own battery saver can still stop it. "Sheet not read" in the alarm settings shows when. |
@@ -208,6 +209,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 |---|---|---|---|
 | v140 | The app showed no new data until the phone was unlocked | `FarmWatchService` read only the sensor rows; day rows only with the screen on, 3 min after it | `refreshFromCloud` every 10 min in the watch, a restart timer, `lastLoadedAt` shared; O197 closed by it |
 | v140 | No "time to load" with one feeding planned and 11 of 31 bags poured (found in test) | `allLoaded` counts feedings, not bags | `FarmNotices.load`: bags left of the day count as the next feeding |
+| v146 | No heat zone while the controller held the house at set; ★ on 1 × at 16.0 vs 16.01 | no-feed hours from the house over its set | heat break from the birds' panting line + fans at full, by age from day 21; ★ half-bag tolerance |
 | v145 | ★ on 1 × at 32 bags (day 21); running feeding not marked; titles faint; hold buttons dark | options at 90 % in, night first under the lines | 95 % in as the pan rows; split least = reach all pans; running/next chips; bright titles; light hold buttons |
 | v144 | Widget arrows and colours were not the app's, top line crowded | ↑ ↓ – text, sage/rose numbers (v142) | app's ▲ ▼ = and trendOf, number green today / white earlier; taller top line |
 | v143 | The feeding entry stood under the whole list, the heading "When" was faint | one entry box after the table (v115) | under its own feeding; dated heading and clock |

@@ -43,7 +43,7 @@ object CheckNotify {
         val rows = if (kept.any { it.dayNumber == day }) kept else com.example.flock.data.FlockCalc.compute(f, farm, db.configDao().getConfig(sid) ?: com.example.flock.data.ConfigEntity(spreadsheetId = sid),
             (kept + com.example.flock.data.DailyDataEntity(spreadsheetId = sid, flockId = f.flockId, dayNumber = day, date = date.toString())).sortedBy { it.dayNumber }, kg)
         val house = com.example.flock.domain.HouseDay.of(com.example.flock.ui.screens.readingsOfBatch(readings, f.flockId).first.mapNotNull { r ->
-            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp, r.targetTemp) } }, date, zone)
+            r.avgTemp?.takeIf { r.isReading }?.let { t -> com.example.flock.domain.HouseDay.Reading(r.epoch, t, r.humidity, r.gpsTemp, r.targetTemp, com.example.flock.ui.screens.fanShareOf(r, farm.fanCount)) } }, date, zone)
         val past = flocks.filter { it.flockId != f.flockId && it.startDate < f.startDate }.map { p -> com.example.flock.data.FlockCalc.feedPast(p, farm, db.dailyDataDao().getDailyDataList(sid, p.flockId), kg) }
         return OutputData(f, farm, rows.first { it.dayNumber == day }, rows, types, null, emptyList(), true, feedChoice = com.example.flock.network.ViewPrefs.feedChoice(ctx, f.flockId),
             houseDay = house, feedPast = past.filter { it.days.isNotEmpty() }, events = events)
