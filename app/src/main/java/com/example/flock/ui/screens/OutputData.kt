@@ -785,6 +785,17 @@ class OutputData(
      * v118: the share of the day's bags each of [n] feedings gets: as the farm set it on the split slider for this day, else even (the
      * slider's centre). Before, the plan split by the hours each feeding had to last (5 bags in the morning, 17 at night).
      */
+    /**
+     * v145 (asked 21 Dec: ★ went to 1 × on day 21 because night first left the day pour at 14 bags, short of the 448 pans): the least
+     * a pour of the split may be: what reaches every pan the floor plan opens (half bags, up), when the bags allow it evenly; else the least
+     * that feeds these birds by the line. Underfilling the lines is the fault, a pour over them only waits in the hopper.
+     */
+    fun splitLeast(bags: Double, n: Int): Double {
+        val low = leastFeedingBags ?: 0.0
+        if (n <= 0) return low
+        val all = floorPlan?.let { patternOf(it) }?.let { kotlin.math.ceil(bagsToReach(it.openPerLine, com.example.flock.domain.LineReach.IN_MOST) * 2) / 2.0 } ?: return low
+        return max(low, kotlin.math.min(all, kotlin.math.floor(bags / n * 2) / 2.0))
+    }
     fun sharesFor(n: Int, bags: Double = dayBags): List<Double> {
         if (n <= 0) return emptyList()
         val s = feedChoice.split?.takeIf { feedChoice.splitDay == day && it.size == n && it.all { x -> x >= 0 } && it.sum() > 1e-6 }
@@ -807,7 +818,7 @@ class OutputData(
             if (rate == null) null else {
                 val feeds = daySchedule(n).feeds.take(n)
                 if (feeds.size < n) null else {
-                    val raw = com.example.flock.domain.FeedSplit.pours(feeds, feeds[0] + 24, bags, rate, noFeedAm, maxGapH, leastFeedingBags ?: 0.0)
+                    val raw = com.example.flock.domain.FeedSplit.pours(feeds, feeds[0] + 24, bags, rate, noFeedAm, maxGapH, splitLeast(bags, feeds.size))
                     val half = raw.dropLast(1).map { max(0.5, Math.round(it * 2) / 2.0) }.let { it + max(0.5, bags - it.sum()) }
                     val t = half.sum(); half.map { it / t }
                 }
@@ -825,7 +836,7 @@ class OutputData(
         val feeds = daySchedule(n).feeds; val m = min(poured.size, n); if (n - m < 2 || dayBags <= 0) return null
         val sh = sharesFor(n); val left = (m until n).sumOf { bagsOf(it, n) }; if (left <= 0) return null
         val rate = eatRate ?: eatRateAm ?: { _: Double -> needBags / 24 }
-        val raw = com.example.flock.domain.FeedSplit.pours(feeds.drop(m), feeds[0] + 24, left, rate, noFeed, maxGapH, leastFeedingBags ?: 0.0)
+        val raw = com.example.flock.domain.FeedSplit.pours(feeds.drop(m), feeds[0] + 24, left, rate, noFeed, maxGapH, splitLeast(left, feeds.size - m))
         // half bags, the last takes what is left
         val half = raw.dropLast(1).map { max(0.5, Math.round(it * 2) / 2.0) }.let { it + max(0.5, left - it.sum()) }
         val rem = 1.0 - sh.take(m).sum()
@@ -1121,10 +1132,12 @@ class OutputData(
         val planPattern = floorPlan?.let { patternOf(it) }
         return if (floorPlan != null && planPattern != null) {
         // grown or lifted: the floor plan's pans; a number of feedings is safe when each pour reaches the last open pan
-        (if (floorPlan.feedings == 1) 1..4 else 2..4).map { n ->
+        // v145: one a day stays offered while the farm has it picked (the plan may now want 2 at the same bags)
+        (if (floorPlan.feedings == 1 || feedChoice.times == 1) 1..4 else 2..4).map { n ->
             val perLine = smallestPour(bags, n) / feederLines
             val can = pansFilledBy(perLine)
-            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, can >= planPattern.openPerLine - 1e-6, false)
+            // v145: safe when the smallest pour gets to the last open pan with 95 % in (LineReach.IN_MOST), as each feeding's pans are judged
+            FeedOption(n, bags / n, perLine, perLine * bagKg, can, planPattern, perLine * feederLines >= bagsToReach(planPattern.openPerLine, com.example.flock.domain.LineReach.IN_MOST) - 1e-6, false)
         }
     } else {
         // v78: by hand, the most pans a pour of [n] a day serves (no tube to fill), else one in every few — never all shut
@@ -1390,7 +1403,7 @@ class OutputData(
         val r = eatRateAm ?: eatRate ?: return null
         if (dayBags <= 0 || times.size < 2) return null
         val t = onwards(times)
-        val b = com.example.flock.domain.FeedSplit.pours(t, t[0] + 24, dayBags, r, noFeedAm, maxGapH, leastFeedingBags ?: 0.0)
+        val b = com.example.flock.domain.FeedSplit.pours(t, t[0] + 24, dayBags, r, noFeedAm, maxGapH, splitLeast(dayBags, t.size))
         return b to com.example.flock.domain.FeedSplit.emptyHours(t, t[0] + 24, b, r)
     }
     /** v137: worked out once for each number of feedings (asked for dozens of times a page); not kept while the page's numbers are being set up */

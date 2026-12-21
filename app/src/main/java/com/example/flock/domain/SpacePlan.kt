@@ -145,7 +145,10 @@ object SpacePlan {
             val fill = (lines * tube + open / pansPerBag) / i.reach.coerceIn(0.1, 1.0)
             // the farm's feedings while each pour still reaches the last open pan, else fewer
             val wanted = max(1, i.feedingsWanted)
-            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fill - 1e-9 } ?: 1
+            // v145: a pour that gets there with 5 % of it still to come in is good (LineReach.IN_MOST, as the pans of each feeding are judged);
+            // at 90 % 16 bags a feeding fell 0.1 short of 448 pans on day 21 and the ★ went to one feeding of 32
+            val fillMost = (lines * tube + open / pansPerBag) / (i.reach + LineReach.IN_MOST - LineReach.IN).coerceIn(0.1, 1.0)
+            val feedings = (wanted downTo 1).firstOrNull { i.dayBags / it >= fillMost - 1e-9 } ?: 1
             return Option(key, title, penFt, a, live * i.avgKg / (a / FT2_PER_M2), a / live, open, live.toDouble() / open,
                 walk(i.feederGapFt, PanSeries.gapPans(on, off) * i.panSpacingFt, i.drinkerGapFt), on, off, inPen, max(0, i.pansPerLine - inPen),
                 fill, feedings, i.dayBags / feedings, i.dayBags / feedings / lines, i.dayBags <= 0 || i.dayBags / feedings >= fill - 1e-9, startFt)

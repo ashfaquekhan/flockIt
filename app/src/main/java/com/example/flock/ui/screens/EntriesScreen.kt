@@ -1059,8 +1059,13 @@ fun HoldButton(
     height: Int = 56,
     tag: String = "hold_button"
 ) {
-    // the edge and icon carry the button's colour when it is a risky one (clear); the save button stays white on black
-    val accent = if (container == BrandEmerald) Color.White else container
+    // v145 (asked 21 Dec): a very light green (save) or very light red (clear, risky) button, dark text on it; held, a stronger bar
+    // of the same colour loads across it from the left
+    val risky = container != BrandEmerald
+    val light = if (risky) Color(0xFFF8DADA) else Color(0xFFD9F5E5)
+    val bar = if (risky) Color(0xFFE8A0A0) else Color(0xFF8FD4B0)
+    val ink = if (risky) Color(0xFF4A1717) else Color(0xFF0F2E1E)
+    val accent = ink
     val busy = com.example.flock.ui.components.LocalBusy.current
     val active = enabled && busy == null
     val holdMs = holdSeconds * 1000f
@@ -1082,16 +1087,17 @@ fun HoldButton(
             .heightIn(min = height.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (active || doneFlash) 1f else 0.45f }
             .clip(RoundedCornerShape(12.dp))
+            .background(light)
             // drawn behind the text (a child box can't fill the height inside a scrolling page)
             .drawBehind {
                 val f = if (doneFlash) 1f else shownProgress
                 if (f > 0f) {
-                    drawRect(accent.copy(alpha = if (doneFlash) 0.30f else 0.24f), size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
-                    if (!doneFlash) drawRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(size.width * f - 3.dp.toPx(), 0f),
+                    drawRect(bar, size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
+                    if (!doneFlash) drawRect(ink.copy(alpha = 0.55f), topLeft = androidx.compose.ui.geometry.Offset(size.width * f - 3.dp.toPx(), 0f),
                         size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
                 }
             }
-            .border(if (pressed || doneFlash) 2.dp else 1.5.dp, if (!active) com.example.ui.theme.GlassLine.copy(alpha = 0.3f) else if (pressed || doneFlash) Color.White else accent.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+            .border(if (pressed || doneFlash) 2.dp else 1.dp, if (pressed || doneFlash) bar else light, RoundedCornerShape(12.dp))
             .then(
                 if (!active) Modifier
                 else Modifier.pointerInput(Unit) {
@@ -1130,7 +1136,7 @@ fun HoldButton(
             // the icon in a ring that closes as the hold goes on
             Box(Modifier.size(30.dp).drawBehind {
                 val stroke = 2.5.dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.18f), radius = size.minDimension / 2 - stroke / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                drawCircle(ink.copy(alpha = 0.18f), radius = size.minDimension / 2 - stroke / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
                 val f = if (doneFlash) 1f else shownProgress
                 if (f > 0f) drawArc(accent, -90f, 360f * f, false, topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
                     size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
@@ -1146,8 +1152,8 @@ fun HoldButton(
                     progress in 0.001f..0.999f -> "Keep holding… ${(progress * 100).toInt()} %"
                     else -> label
                 },
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                color = ink,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 3
             )

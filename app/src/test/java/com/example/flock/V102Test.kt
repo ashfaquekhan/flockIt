@@ -41,6 +41,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.performScrollTo
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -81,7 +82,6 @@ class V102Test {
         val ok = today("08:30", "15:50", saved = "16:20")
         assertFalse(ok.emptyTooLate(ok.e)); assertEquals(7.33, ok.checkOf(ok.e)!!.tookH!!, 0.01)
         assertEquals("due the moment they were empty", listOf("08:30", "15:50"), ok.modelFeedTimes(2))
-        println("PROBE " + ok.dayBags + " " + ok.bagsOf(1, 2) + ok.modelFeedTimes(3) + ok.modelFeedTimes(4) + ok.emptyHours(ok.daySchedule(2).feeds) + ok.emptyHours(ok.daySchedule(3).feeds))
         // a real time after midnight, saved later, stands
         val n = today("20:30", "03:50", saved = "16:12").let { x -> x.e.copy(updatedAt = x.e.updatedAt + 86_400_000) }
         assertFalse(ok.emptyTooLate(n))
@@ -111,7 +111,6 @@ class V102Test {
             assertTrue(at(t, peak, max, false) in t - 1e-9..t + max + 1e-9) }
         // the running batch: times move to the target, the bags do not
         val a = today(h = house); val b = today()
-        println("PROBE sweet " + (2..4).map { a.modelFeedTimes(it) } + a.sweetHours + " empty at 15:50: " + today("08:30", "15:50", saved = "16:20", h = house).modelFeedTimes(2))
         assertEquals(b.dayBags, a.dayBags, 0.0); assertEquals(27.5, a.targetAt(5), 0.0); assertFalse(14 in a.sweetHours); assertTrue(7 in a.sweetHours)
         for (n in 2..4) assertTrue(a.emptyHours(a.daySchedule(n).feeds).dropLast(1).all { it <= 2.25 })
     }
@@ -144,7 +143,7 @@ class V102Test {
         assertEquals(own, ViewPrefs.decodeFeedChoice("-|2|0|-|8.0,19.0").at)
     }
 
-    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun theCardInOrder() {
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi") @Test fun theCardInOrder() {
         var d by androidx.compose.runtime.mutableStateOf(today("08:30", "03:50", saved = "16:12"))
         var check: Triple<String?, String?, Double?>? = null; var later: Triple<String?, String?, Double?>? = null; var times: List<Double>? = null
         rule.mainClock.autoAdvance = false

@@ -8,6 +8,19 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v145 — 2026-12-21 · ★ back on 2 feedings, running / next marked, clearer titles, light hold buttons · no DB change
+Asked for by the farm the same day (day 21: ★ stood on 1 × with 32 bags).
+- **Why the ★ was on 1 ×:** a pour counted as reaching all 448 pans only with 90 % of it in when the sensor trips; 16 bags fell 0.1 short, so 2 ×
+  showed red and the plan took 1 ×. The feedings, their chips and the plan now judge a pour at 95 % in (LineReach.IN_MOST), as each feeding's
+  pans already were (they showed All on for 16). The split's least pour is the one that reaches every open pan (half bags, up) when the bags
+  allow it evenly, so night first can no longer leave the day pour short of the lines (14 | 18 became e.g. 15.5 | 16.5).
+- **Running / next:** each feeding's pans (under the split) and the Feedings line show "Feeding N" as a title with its hour; the one being
+  eaten is tinted green with a beating "running" chip (its dot on the line rings), the next tinted blue with a "next" chip, done ones
+  marked done. Its bags are no longer repeated in the pan rows, the lone number and dots under the split bar are gone.
+- **Titles and small words brighter:** section titles white and bold, "empty", "bags", lasts/wait and the line/feeding/day ranges brighter;
+  the lasts · wait line wraps instead of being cut.
+- **Hold buttons (Entry):** very light green (save) and very light red (clear) with dark text; held, a stronger bar loads across.
+
 ## v144 — 2026-12-21 · Widget marks as in the app, roomier top line · no DB change
 Asked for by the farm the same day.
 - **The app's own marks on the widget:** ▲ ▼ filled triangles and = (drawn like the app's TrendIcon), the app's rule (trendOf, within 3 % on par),

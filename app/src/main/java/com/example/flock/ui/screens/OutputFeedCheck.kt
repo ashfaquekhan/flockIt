@@ -21,6 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -230,7 +234,8 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH ?: outs.getOrNull(k) else outs.getOrNull(k), if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
                     if (canEmpty(k)) { { picked = Edit(k, true) } } else null)
                   else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) },
-                done = done, foot = footOf(k), footColor = if ((gaps.getOrNull(k + 1) ?: 0.0) > limit) Red else Color.White.copy(alpha = 0.6f))
+                done = done, foot = footOf(k), footColor = if ((gaps.getOrNull(k + 1) ?: 0.0) > limit) Red else Color.White.copy(alpha = 0.8f),
+                state = feedState(d, k, nowH), stateTag = "feed_state_$k")
             // only what is wrong is said: the bar under the table shows every hour the pans stand empty
             val g = gaps.getOrElse(k) { 0.0 }
             if (at != null && !at.night && at.k == k) entry()
@@ -268,29 +273,38 @@ private fun GapText(t: String, tag: String) =
  */
 @Composable
 private fun FeedRow(name: String, loaded: @Composable () -> Unit, bags: @Composable () -> Unit, empty: @Composable () -> Unit, modifier: Modifier = Modifier,
-                    done: Boolean = false, foot: String? = null, footColor: Color = Color.White.copy(alpha = 0.6f)) {
+                    done: Boolean = false, foot: String? = null, footColor: Color = Color.White.copy(alpha = 0.8f),
+                    /** v145: running / next / done, marked and tinted */ state: FeedState? = null, stateTag: String = "") {
     val rail = kindColor(ValueKind.PREDICTED)
-    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 2.dp)) {
+    val running = state == FeedState.RUNNING
+    val ring = if (!running) 0f else androidx.compose.animation.core.rememberInfiniteTransition(label = "ring").animateFloat(initialValue = 0f, targetValue = 1f, animationSpec =
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400)), label = "ringR").value
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).background(state?.let { stateTint(it) } ?: Color.Transparent, RoundedCornerShape(10.dp)).padding(vertical = 2.dp)) {
         androidx.compose.foundation.Canvas(Modifier.width(22.dp).fillMaxHeight()) {
-            val x = size.width / 2; val y = 22.dp.toPx(); val r = 6.dp.toPx(); val w = 2.5.dp.toPx()
+            val x = size.width / 2; val y = (if (state == FeedState.RUNNING || state == FeedState.NEXT) 52 else 22).dp.toPx(); val r = 6.dp.toPx(); val w = 2.5.dp.toPx()
             if (done) drawLine(rail, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, size.height), w)
             else drawLine(Color.White.copy(alpha = 0.35f), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, size.height), w,
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-            if (done) drawCircle(rail, r, androidx.compose.ui.geometry.Offset(x, y))
+            if (running) drawCircle(RunGreen.copy(alpha = 0.6f * (1f - ring)), r * (1f + 1.4f * ring), androidx.compose.ui.geometry.Offset(x, y))
+            if (done) drawCircle(if (running) RunGreen else rail, r, androidx.compose.ui.geometry.Offset(x, y))
             else { drawCircle(Color.Black, r, androidx.compose.ui.geometry.Offset(x, y)); drawCircle(rail, r, androidx.compose.ui.geometry.Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
         }
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
+            // v145: running / next on its own line over the feeding, so it is never cut on a narrow phone
+            if (state == FeedState.RUNNING || state == FeedState.NEXT) Box(Modifier.padding(top = 6.dp, bottom = 2.dp)) { StateChip(state, stateTag) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(82.dp)) { loaded() }
-                Text(if (name.toIntOrNull() != null) "Feeding $name" else name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = Color.White,
-                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                Row(Modifier.weight(1f).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (name.toIntOrNull() != null) "Feeding $name" else name.replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, softWrap = false)
+                }
                 Box(Modifier.width(70.dp)) { bags() }
-                Text("bags", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                Text("bags", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("empty", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.width(52.dp).padding(start = 4.dp))
+                Text("empty", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, modifier = Modifier.width(52.dp).padding(start = 4.dp))
                 Box(Modifier.width(96.dp)) { empty() }
-                if (foot != null) Text(foot, style = MaterialTheme.typography.labelMedium, color = footColor, maxLines = 1, softWrap = false,
+                if (foot != null) Text(foot, style = MaterialTheme.typography.labelMedium, color = footColor, maxLines = 2,
                     modifier = Modifier.weight(1f).padding(start = 8.dp))
             }
         }
@@ -314,29 +328,72 @@ private fun CellText(t: String, color: Color, modifier: Modifier = Modifier, on:
     }
 
 /** v116: one repeat of a pan pattern: ● on, ○ off ("●●●○" = 3 on · 1 off) */
-/** v129: every feeding of the day with its own pans: hour, bags, ●●●○ and the pattern, pans open in the house; amber when its bags can't feed the lines */
+/**
+ * v129: every feeding of the day with its own pans. v145 (asked 21 Dec): "Feeding N" as the title with its hour, the one running and the one
+ * next marked and tinted, the pans under it; its bags stand in the split bar above and the feedings below, not again here.
+ */
 @Composable
-fun FeedingPans(d: OutputData, n: Int) {
+fun FeedingPans(d: OutputData, n: Int, nowH: Double? = null) {
     val feeds = d.daySchedule(n).feeds; if (feeds.isEmpty()) return
     val num = MaterialTheme.typography.labelLarge.copy(fontFamily = com.example.ui.theme.NumberFont)
     val lines = kotlin.math.max(1, d.feederLines)
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("feeding_pans"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("feeding_pans"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (k in 0 until n) {
             val done = k < d.poured.size
             val b = if (done) d.poured[k].second ?: d.bagsOf(k, n) else d.bagsOf(k, n)
             val p = d.panFor(b)
-            Row(Modifier.fillMaxWidth().testTag("feeding_pans_$k"), verticalAlignment = Alignment.CenterVertically) {
-                Text("${k + 1}", style = num, color = Color.White, modifier = Modifier.width(18.dp))
-                Text(hhmm(if (done) d.poured[k].first else feeds.getOrElse(k) { feeds.last() }), style = num, color = if (done) Ok else Calm, maxLines = 1, softWrap = false, modifier = Modifier.width(52.dp))
-                Text(Fmt.n(b, 1), style = num, color = Color.White, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
-                if (p == null) Text("  too few for the lines", style = MaterialTheme.typography.labelLarge, color = Attn, maxLines = 1, modifier = Modifier.weight(1f))
-                else {
-                    Text("  " + panDots(p), style = num, color = Calm, maxLines = 1, softWrap = false)
-                    Text("  " + p.label, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), maxLines = 1, modifier = Modifier.weight(1f))
-                    Text(Fmt.i(p.openPerLine * lines) + " pans", style = num, color = Color.White, maxLines = 1, softWrap = false)
+            val st = feedState(d, k, nowH)
+            Column(Modifier.fillMaxWidth().background(stateTint(st), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 7.dp).testTag("feeding_pans_$k")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Feeding ${k + 1}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, softWrap = false)
+                    Text("  " + hhmm(if (done) d.poured[k].first else feeds.getOrElse(k) { feeds.last() }), style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.example.ui.theme.NumberFont),
+                        color = if (done) Ok else Calm, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    StateChip(st, "feeding_state_$k")
+                }
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (p == null) Text("too few bags for the lines", style = MaterialTheme.typography.labelLarge, color = Attn, maxLines = 1, modifier = Modifier.weight(1f))
+                    else {
+                        Text(panDots(p) + "  ", style = num, color = Calm, maxLines = 1, softWrap = false)
+                        Text(p.label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(Fmt.i(p.openPerLine * lines) + " pans", style = num, color = Color.White, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }
+    }
+}
+
+/** v145: where a feeding stands today: its pans still being eaten from (running), the next to load, done, or later */
+enum class FeedState { DONE, RUNNING, NEXT, LATER }
+fun feedState(d: OutputData, k: Int, nowH: Double?): FeedState {
+    val fed = d.poured.size
+    if (nowH == null) return if (k < fed) FeedState.DONE else FeedState.LATER
+    return when {
+        k < fed - 1 -> FeedState.DONE
+        k == fed - 1 -> (if (k == 0) d.e.firstEmpty() else d.e.laterEmpties()[hhmm(d.poured[k].first)] ?: "").let { if (it.isBlank()) FeedState.RUNNING else FeedState.DONE }
+        k == fed -> FeedState.NEXT
+        else -> FeedState.LATER
+    }
+}
+private val RunGreen = Color(0xFF8FD4B0); private val NextBlue = Color(0xFF9EC3EA)
+fun stateTint(st: FeedState): Color = when (st) { FeedState.RUNNING -> RunGreen.copy(alpha = 0.16f); FeedState.NEXT -> NextBlue.copy(alpha = 0.12f); else -> Color.Transparent }
+/** running: a filled green pill with a beating dot; next: a blue outline; done: plain grey; later: nothing */
+@Composable
+fun StateChip(st: FeedState, tag: String) {
+    when (st) {
+        FeedState.RUNNING -> {
+            val beat by androidx.compose.animation.core.rememberInfiniteTransition(label = "run").animateFloat(initialValue = 0.35f, targetValue = 1f, animationSpec =
+                androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse), label = "runDot")
+            Row(Modifier.background(RunGreen, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 3.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).graphicsLayer { alpha = beat }.background(Color(0xFF0F2E1E), androidx.compose.foundation.shape.CircleShape))
+                Text("  running", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFF0F2E1E), maxLines = 1, softWrap = false)
+            }
+        }
+        FeedState.NEXT -> Text("next", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = NextBlue, maxLines = 1, softWrap = false,
+            modifier = Modifier.border(1.5.dp, NextBlue, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 3.dp).testTag(tag))
+        FeedState.DONE -> Text("done", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f), maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(horizontal = 6.dp).testTag(tag))
+        FeedState.LATER -> {}
     }
 }
 
@@ -535,9 +592,8 @@ fun SplitSlider(d: OutputData, n: Int, /** v137: the shares while the finger mov
                 val pat = d.panFor(b)
                 Column(Modifier.weight(kotlin.math.max(b, left * 0.2 / k).toFloat().coerceAtLeast(0.01f)),
                     horizontalAlignment = if (k == 1) Alignment.Start else if (j == 0) Alignment.Start else if (j == k - 1) Alignment.End else Alignment.CenterHorizontally) {
-                    if (k == 1 || left <= 0) Text(Fmt.n(b, 1), style = MaterialTheme.typography.titleMedium.copy(fontFamily = num), color = if (pat == null) Red else pr, maxLines = 1, softWrap = false,
-                        modifier = Modifier.testTag("feed_split_$j"))
-                    Text(pat?.let { panDots(it) } ?: "too few", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = if (pat == null) Red else Color.White,
+                    // v145: no lone number or dots under the bar (the bags are in the bar, each feeding's pans follow); only what is short
+                    Text(if (pat == null) "too few" else "", style = MaterialTheme.typography.labelLarge.copy(fontFamily = num), color = Red,
                         maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_pans_$j"))
                     if (b > most + 1e-6) Text("+" + Fmt.n(b - most, 1) + " hopper", style = MaterialTheme.typography.labelMedium.copy(fontFamily = num), color = pr,
                         maxLines = 1, softWrap = false, modifier = Modifier.testTag("feed_split_hopper_$j"))
@@ -545,7 +601,7 @@ fun SplitSlider(d: OutputData, n: Int, /** v137: the shares while the finger mov
             }
         }
         // least to most: a line, a feeding, the day at this many feedings
-        val dim = Color.White.copy(alpha = 0.7f)
+        val dim = Color.White.copy(alpha = 0.85f)
         val lst = least
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_split_range")) {
             for ((name, mul) in listOf("a line" to 1.0 / lines, "a feeding" to 1.0, "the day" to n.toDouble())) {

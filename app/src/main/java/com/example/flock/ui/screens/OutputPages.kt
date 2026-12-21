@@ -650,7 +650,7 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v124: 3 each feeding's bags (the split) right under how many, then 4 when (the feedings and their times), then the ladder
         if (onSplit != null) SplitSlider(d, o.feedings, onMove = { splitNow = it }, onSplit = { splitNow = it; onSplit(it) })
         // v129: each feeding's pans on its own line, under the split (asked 18 Dec): its hour, bags, the pattern and the pans open
-        if (!o.manual) FeedingPans(d, o.feedings)
+        if (!o.manual) FeedingPans(d, o.feedings, nowH)
         CardRule()
         // v142 (asked 21 Dec): not "When" in grey: the feedings with the day's date, and the time now when it is today
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp).testTag("group_when"), verticalAlignment = Alignment.CenterVertically) {
@@ -1352,5 +1352,5 @@ fun BagsSlider(bags: Double, marks0: List<BagMark>, picked: Boolean, onMove: (Do
 
 /** v128: the name of one group of a card (How much, How, When, Where, Numbers) */
 @Composable
-fun GroupTitle(t: String) = Text(t, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1,
+fun GroupTitle(t: String) = Text(t, style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Color.White, maxLines = 1,
     modifier = Modifier.padding(top = 2.dp, bottom = 2.dp).testTag("group_" + t.lowercase().replace(' ', '_')))

@@ -208,6 +208,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 |---|---|---|---|
 | v140 | The app showed no new data until the phone was unlocked | `FarmWatchService` read only the sensor rows; day rows only with the screen on, 3 min after it | `refreshFromCloud` every 10 min in the watch, a restart timer, `lastLoadedAt` shared; O197 closed by it |
 | v140 | No "time to load" with one feeding planned and 11 of 31 bags poured (found in test) | `allLoaded` counts feedings, not bags | `FarmNotices.load`: bags left of the day count as the next feeding |
+| v145 | ★ on 1 × at 32 bags (day 21); running feeding not marked; titles faint; hold buttons dark | options at 90 % in, night first under the lines | 95 % in as the pan rows; split least = reach all pans; running/next chips; bright titles; light hold buttons |
 | v144 | Widget arrows and colours were not the app's, top line crowded | ↑ ↓ – text, sage/rose numbers (v142) | app's ▲ ▼ = and trendOf, number green today / white earlier; taller top line |
 | v143 | The feeding entry stood under the whole list, the heading "When" was faint | one entry box after the table (v115) | under its own feeding; dated heading and clock |
 | v142 | Refresh on the widget seemed to do nothing; projected cFCR off by up to ~0.01 | Refresh only on the no-readings cover, no sign it ran; cFCR used the morning weight with the clock's FCR | top line with Updated time and ⚠; cFCR with the clock's weight (`V142Test`) |
