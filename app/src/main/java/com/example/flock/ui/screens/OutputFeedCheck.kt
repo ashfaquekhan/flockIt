@@ -150,48 +150,11 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
     }
     var picked by remember(d.day, d.e.feedLoadedAt, d.e.feedings, d.e.pansEmptyAt, night?.third) { mutableStateOf<Edit?>(null) }
     val at = picked ?: next
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times")) {
-        if (nightShown) FeedRow("yesterday", { CellText(hhmm(night!!.first), past) }, { CellText(night!!.second?.let { Fmt.n(it, 1) } ?: "—", past) },
-            { EmptyCell(night!!.third, false, null, "feed_night_empty", at?.night == true) { picked = Edit(0, true, night = true) } }, Modifier.testTag("feed_night"), done = true)
-        for (k in 0 until max(feeds.size, fed)) {
-            val done = k < fed
-            val mine = at != null && !at.night && at.k == k
-            val b = if (done) d.poured[k].second else d.bagsOf(k, feeds.size)
-            val tap = if (canLoad(k) || canPlan(k)) Modifier.clickable { picked = Edit(k, false) } else Modifier
-            val tag = if (k == 0) "feedcheck_loaded" else if (done) "feed_fed_$k" else "feed_load_$k"
-            // v116: a feeding to come shows the pans its own bags take (● on, ○ off, one repeat); too few bags for the lines: red
-            val pans = if (done || o.manual || b == null) null else d.panFor(b)
-            FeedRow("${k + 1}",
-                { CellText(hhmm(if (done) d.poured[k].first else feeds[k]), if (done) seen else pr, if (canLoad(k) || canPlan(k)) tap.testTag(tag) else tap, mine && !at!!.empty) },
-                { CellText(b?.let { Fmt.n(it, 1) } ?: "—", if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
-                    if (k == 0 && done) tap.testTag("feedcheck_bags") else tap, mine && !at!!.empty,
-                    sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
-                { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH ?: outs.getOrNull(k) else outs.getOrNull(k), if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
-                    if (canEmpty(k)) { { picked = Edit(k, true) } } else null)
-                  else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) },
-                done = done, foot = footOf(k), footColor = if ((gaps.getOrNull(k + 1) ?: 0.0) > limit) Red else Color.White.copy(alpha = 0.6f))
-            // only what is wrong is said: the bar under the table shows every hour the pans stand empty
-            val g = gaps.getOrElse(k) { 0.0 }
-            if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")
-            // v127: its feed gone before every bird of a pan had a turn
-            turns.short.getOrNull(k)?.let { (last, need) -> GapText("⚠ empty in " + hm(last / 60) + " · turns " + hm(need / 60), "feed_turns_$k") }
-        }
-        val g = gaps.lastOrNull() ?: 0.0
-        if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before tomorrow", "feed_gap_after")
-        val allEmpty = gaps.sum()
-        if (allEmpty > d.dayEmptyMostH + 0.25) GapText("⚠ pans empty " + Fmt.n(allEmpty, 1) + " h in the day", "feed_gap_day")
-        // v138: birds without feed make less heat: a house under its target now is the worst time for empty pans
-        if (nowH != null) d.houseDay?.getOrNull(nowH.toInt())?.let { h -> val under = (h.targetC ?: return@let) - h.houseC
-            if (h.measured && under >= com.example.flock.notify.FarmAlarms.COOL_EMPTY_C && d.emptySince(nowH) != null)
-                GapText("⚠ pans empty · house " + Fmt.n(under, 1) + " °C low", "feed_cold_empty") }
-        if (turns.feedH != null && turns.needH != null && turns.feedH + 0.25 < turns.needH)
-            GapText("⚠ feed in pans " + Fmt.n(turns.feedH, 1) + " h · turns " + Fmt.n(turns.needH, 1) + " h", "feed_turns_day")
-        // one more than planned
-        if (fed > 0 && fed >= feeds.size && canLoad(fed)) Text("+ feeding", style = MaterialTheme.typography.labelLarge, color = Color.White,
-            modifier = Modifier.padding(vertical = 4.dp).border(1.dp, Color.White.copy(alpha = if (at?.k == fed) 1f else 0.35f), RoundedCornerShape(10.dp))
-                .clickable { picked = Edit(fed, false) }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("feed_load_$fed"))
-
-        if (at != null) androidx.compose.runtime.key(at) {
+    /** v142: the date of an hour [h] of the day [back] days from this one (hours past 24 are the next day): "Mon 21 Dec" */
+    fun dayOf(back: Int, h: Double): String = runCatching { java.time.LocalDate.parse(d.e.date).plusDays(back + (h / 24).toLong())
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)) }.getOrDefault("time")
+    // v142 (asked 21 Dec): the entry opens under the feeding it is for, not under the list
+    val entry: @Composable () -> Unit = { if (at != null) androidx.compose.runtime.key(at) {
             if (at.empty) {
                 val from = if (at.night) night!!.first else d.poured[at.k].first
                 val was = if (at.night) night!!.third else emptyOf(at.k)
@@ -201,7 +164,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 val expected = if (at.night) d.pansOutNightH else if (at.k == fed - 1) d.pansOutH else null
                 // an empty time that can't be (03:50 for 15:50) opens on the one it was meant to be
                 val start = hourOf(was)?.let { if (wrong && at.k == 0 && !at.night) (it + 12) % 24 else it } ?: expected?.takeIf { now == null || it <= now } ?: now ?: from
-                FeedEntry(if (at.night) "Last night, empty" else "Feeding ${at.k + 1} empty", start, null, 0.0, was.isNotBlank(), true,
+                FeedEntry(if (at.night) "Last night, empty" else "Feeding ${at.k + 1} empty", start, null, 0.0, was.isNotBlank(), true, dayLabel = dayOf(if (at.night) -1 else 0, start),
                     note = { h -> val took = ((h - from) % 24 + 24) % 24
                         when {
                             now != null && from + took > now + 0.02 -> "after now" to false
@@ -229,6 +192,7 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                 }
                 FeedEntry(if (ahead) "Feeding ${at.k + 1} plan" else "Feeding ${at.k + 1} loaded",
                     was?.first ?: (if (ahead) feeds.getOrNull(at.k) else nowH) ?: feeds.getOrNull(at.k) ?: 8.0, was?.second, plan, was != null, false,
+                    dayLabel = dayOf(0, was?.first ?: feeds.getOrNull(at.k) ?: 8.0),
                     toHeat = { h -> d.bagsUntilHeat(h) },
                     note = { h ->
                         when {
@@ -245,7 +209,52 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                         picked = null
                     })
             }
+        } }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times")) {
+        if (nightShown) FeedRow("yesterday", { CellText(hhmm(night!!.first), past) }, { CellText(night!!.second?.let { Fmt.n(it, 1) } ?: "—", past) },
+            { EmptyCell(night!!.third, false, null, "feed_night_empty", at?.night == true) { picked = Edit(0, true, night = true) } }, Modifier.testTag("feed_night"), done = true)
+        if (nightShown && at?.night == true) entry()
+        for (k in 0 until max(feeds.size, fed)) {
+            val done = k < fed
+            val mine = at != null && !at.night && at.k == k
+            val b = if (done) d.poured[k].second else d.bagsOf(k, feeds.size)
+            val tap = if (canLoad(k) || canPlan(k)) Modifier.clickable { picked = Edit(k, false) } else Modifier
+            val tag = if (k == 0) "feedcheck_loaded" else if (done) "feed_fed_$k" else "feed_load_$k"
+            // v116: a feeding to come shows the pans its own bags take (● on, ○ off, one repeat); too few bags for the lines: red
+            val pans = if (done || o.manual || b == null) null else d.panFor(b)
+            FeedRow("${k + 1}",
+                { CellText(hhmm(if (done) d.poured[k].first else feeds[k]), if (done) seen else pr, if (canLoad(k) || canPlan(k)) tap.testTag(tag) else tap, mine && !at!!.empty) },
+                { CellText(b?.let { Fmt.n(it, 1) } ?: "—", if (done && b != null) seen else if (done) Color.White.copy(alpha = 0.6f) else pr,
+                    if (k == 0 && done) tap.testTag("feedcheck_bags") else tap, mine && !at!!.empty,
+                    sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
+                { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH ?: outs.getOrNull(k) else outs.getOrNull(k), if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
+                    if (canEmpty(k)) { { picked = Edit(k, true) } } else null)
+                  else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) },
+                done = done, foot = footOf(k), footColor = if ((gaps.getOrNull(k + 1) ?: 0.0) > limit) Red else Color.White.copy(alpha = 0.6f))
+            // only what is wrong is said: the bar under the table shows every hour the pans stand empty
+            val g = gaps.getOrElse(k) { 0.0 }
+            if (at != null && !at.night && at.k == k) entry()
+            if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")
+            // v127: its feed gone before every bird of a pan had a turn
+            turns.short.getOrNull(k)?.let { (last, need) -> GapText("⚠ empty in " + hm(last / 60) + " · turns " + hm(need / 60), "feed_turns_$k") }
         }
+        val g = gaps.lastOrNull() ?: 0.0
+        if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before tomorrow", "feed_gap_after")
+        val allEmpty = gaps.sum()
+        if (allEmpty > d.dayEmptyMostH + 0.25) GapText("⚠ pans empty " + Fmt.n(allEmpty, 1) + " h in the day", "feed_gap_day")
+        // v138: birds without feed make less heat: a house under its target now is the worst time for empty pans
+        if (nowH != null) d.houseDay?.getOrNull(nowH.toInt())?.let { h -> val under = (h.targetC ?: return@let) - h.houseC
+            if (h.measured && under >= com.example.flock.notify.FarmAlarms.COOL_EMPTY_C && d.emptySince(nowH) != null)
+                GapText("⚠ pans empty · house " + Fmt.n(under, 1) + " °C low", "feed_cold_empty") }
+        if (turns.feedH != null && turns.needH != null && turns.feedH + 0.25 < turns.needH)
+            GapText("⚠ feed in pans " + Fmt.n(turns.feedH, 1) + " h · turns " + Fmt.n(turns.needH, 1) + " h", "feed_turns_day")
+        // one more than planned
+        if (fed > 0 && fed >= feeds.size && canLoad(fed)) Text("+ feeding", style = MaterialTheme.typography.labelLarge, color = Color.White,
+            modifier = Modifier.padding(vertical = 4.dp).border(1.dp, Color.White.copy(alpha = if (at?.k == fed) 1f else 0.35f), RoundedCornerShape(10.dp))
+                .clickable { picked = Edit(fed, false) }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("feed_load_$fed"))
+        if (at != null && !at.night && at.k >= max(feeds.size, fed)) entry()
+
+
     }
 }
 
@@ -566,6 +575,7 @@ private fun EmptyCell(value: String, wrong: Boolean, expected: Double?, tag: Str
 @Composable
 private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Double, entered: Boolean, empty: Boolean, note: (Double) -> Pair<String, Boolean>,
                       /** v129: the bags that last from the hour given to the heat: (the heat's hour, bags) */ toHeat: ((Double) -> Pair<Double, Double>?)? = null,
+                      /** v142: the day it is for, by its date ("Mon 21 Dec"), not "time" */ dayLabel: String = "time",
                       onSave: (String, Double?) -> Unit) {
     var time by remember { mutableStateOf<String?>(null) }
     var typed by remember { mutableStateOf<Double?>(null) }
@@ -590,7 +600,7 @@ private fun FeedEntry(title: String, atH: Double, bags: Double?, planBags: Doubl
                 modifier = Modifier.testTag("feedcheck_note"))
         }
         // one under the other: side by side they run into their buttons on a narrow phone or with large text
-        TimeStepper(t, "time", "feedcheck_time", color = if (can) Color.White else Attn, dialOpen = true) { time = it }
+        TimeStepper(t, dayLabel, "feedcheck_time", color = if (can) Color.White else Attn, dialOpen = true) { time = it }
         // half bags
         if (!empty) Stepper(Fmt.n(b, 1), "bags", "feedcheck_bags_n", Modifier.fillMaxWidth()) { n ->
             val half = if (n > 0) floor(bNow * 2 + 1e-6) else ceil(bNow * 2 - 1e-6)

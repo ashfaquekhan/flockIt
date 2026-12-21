@@ -652,7 +652,13 @@ fun FeedSection(d0: OutputData, pick0: Int, onPick: (Int) -> Unit, needs: com.ex
         // v129: each feeding's pans on its own line, under the split (asked 18 Dec): its hour, bags, the pattern and the pans open
         if (!o.manual) FeedingPans(d, o.feedings)
         CardRule()
-        GroupTitle("When")
+        // v142 (asked 21 Dec): not "When" in grey: the feedings with the day's date, and the time now when it is today
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp).testTag("group_when"), verticalAlignment = Alignment.CenterVertically) {
+            Text("Feedings", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
+            val date = runCatching { java.time.LocalDate.parse(d.e.date).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)) }.getOrDefault("")
+            Text(date + (nowH?.let { h -> val m = (h * 60).toInt(); String.format(" · %02d:%02d", (m / 60) % 24, m % 60) } ?: ""),
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = Color.White, maxLines = 1, softWrap = false)
+        }
         // v123: a feeding to come set ahead: its hour goes to the day's times, its bags to the split (the last one left: the day's bags)
         val onPlan: ((Int, Double, Double) -> Unit)? = onPlanChoice?.let { set -> { k, h, b ->
             val feeds = d.daySchedule(o.feedings).feeds; val n = feeds.size; val fed = d.poured.size.coerceAtMost(n)

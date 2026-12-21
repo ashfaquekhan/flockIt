@@ -8,6 +8,12 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v143 — 2026-12-21 · Each feeding's entry under it, dates instead of "When" · no DB change
+Asked for by the farm the same day.
+- **Loaded / Empty entry opens under the feeding it is for** (feeding 1's under feeding 1, then feeding 2), not under the whole list; last night's under last night.
+- **"When" in grey is gone:** the part is headed "Feedings" with the day's date and the time now ("Mon 21 Dec · 16:10"), white. The entry's clock is
+  labelled with the date it is for (the next day for an hour past midnight), not "time".
+
 ## v142 — 2026-12-21 · Refresh that shows it worked, the night first on cool days, cFCR checked · no DB change
 Asked for by the farm the same day.
 - **Widget top line:** farm and day on the left; on the right "⟳ Updated 04:12" (when this phone last read the sheet), a Refresh tap at any time,
