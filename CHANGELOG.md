@@ -8,6 +8,13 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v144 — 2026-12-21 · Widget marks as in the app, roomier top line · no DB change
+Asked for by the farm the same day.
+- **The app's own marks on the widget:** ▲ ▼ filled triangles and = (drawn like the app's TrendIcon), the app's rule (trendOf, within 3 % on par),
+  green when that is good, rose when bad. The number itself coloured as in the app: green when entered today, white from an earlier day
+  (with its day); FCR shows its day when not today's.
+- **Top line less crowded:** taller (26 dp) with room under it, farm and day larger and white, the Updated chip wider with more padding.
+
 ## v143 — 2026-12-21 · Each feeding's entry under it, dates instead of "When" · no DB change
 Asked for by the farm the same day.
 - **Loaded / Empty entry opens under the feeding it is for** (feeding 1's under feeding 1, then feeding 2), not under the whole list; last night's under last night.

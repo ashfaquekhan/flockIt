@@ -1,6 +1,9 @@
 package com.example.flock.widget
 
 import android.graphics.Bitmap
+import com.example.flock.ui.screens.Better
+import com.example.flock.ui.screens.Grade
+import com.example.flock.ui.screens.trendOf
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -27,7 +30,8 @@ data class WidgetFacts(val farm: String, val day: Int?, val house: House?, /** w
     class Feed(val head: String, val at: String, val bags: Double?, val pans: Triple<Int, Int, Int>?, val few: Boolean, val byHand: Boolean)
     /** the days are named when the number is not today's entry */
     class Flock(val weightG: Double?, val weightDay: Int?, val dead: Int?, val deadDay: Int?, val deadPct: Double?, val fcr: Double?, val cFcr: Double?,
-                /** v142: the company's for the same days, to colour them */ val weightCom: Double? = null, val deadPctCom: Double? = null, val fcrCom: Double? = null, val cFcrCom: Double? = null)
+                /** v142: the company's for the same days, to colour them */ val weightCom: Double? = null, val deadPctCom: Double? = null, val fcrCom: Double? = null, val cFcrCom: Double? = null,
+                /** v144: the FCR's day when it is not today's */ val fcrDay: Int? = null)
 }
 
 /**
@@ -153,27 +157,40 @@ object FarmWidgetDraw {
     // ---- the numbers beside it ----
     fun Canvas.side(x: WidgetFacts, w: Float, h: Float) {
         val l = 10f; val most = w - l; val step = (h - 4f) / 3
-        // v142: coloured as in the app against the company's (green better, rose worse), the arrow the way it is off, a plain mark when on it
-        fun cell(cx: Float, y: Float, wd: Float, k: String, v: String?, unit: String, m: Mark? = null) { line(cx, y + 11f, wd, false, Triple(k, 11.5f, GREY))
-            if (v == null) line(cx, y + 29f, wd, false, Triple("—", 17f, GREY))
-            else line(cx, y + 29f, wd, false, *listOfNotNull(Triple(v, 17f, m?.color ?: Color.WHITE), Triple(unit, 11.5f, GREY), m?.let { Triple(" " + it.sign, 13f, it.color) }).toTypedArray()) }
+        // v144: as in the app: the number green when entered for today, white from an earlier day; the app's mark after it (▲ ▼ =, green good, rose bad)
+        fun cell(cx: Float, y: Float, wd: Float, k: String, v: String?, unit: String, m: Mark? = null, today: Boolean = true) { line(cx, y + 11f, wd, false, Triple(k, 11.5f, GREY))
+            if (v == null) { line(cx, y + 29f, wd, false, Triple("—", 17f, GREY)); return }
+            val end = line(cx, y + 29f, wd - 13f, false, Triple(v, 17f, if (today) PRESENT else EARLIER), Triple(unit, 11.5f, GREY))
+            if (m != null) trend(end + 3f, y + 29f - 11f, 10f, m) }
         val f = x.feed
         line(l, 11f, most, false, Triple("Next feed" + (f?.let { " · " + it.head } ?: ""), 11.5f, GREY))
         if (f == null) line(l, 29f, most, false, Triple("—", 17f, GREY))
         else line(l, 29f, most, false, Triple(f.at + " ", 17f, SKY), Triple(f.bags?.let { " " + f1(it) + " bags" } ?: "", 13f, Color.WHITE))
         val k = x.flock; val c2 = l + most * 0.52f; val cw = most * 0.5f; fun of(d: Int?) = d?.let { " d$it" } ?: ""
-        cell(l, step, cw, "Weight" + of(k?.weightDay), k?.weightG?.let { String.format(java.util.Locale.US, "%.3f", it / 1000) }, " kg", mark(k?.weightG, k?.weightCom, true, 0.02))
-        cell(c2, step, most * 0.48f, "Dead" + of(k?.deadDay) + (k?.dead?.let { " · $it" } ?: ""), k?.deadPct?.let { String.format(java.util.Locale.US, "%.2f", it) }, " %", mark(k?.deadPct, k?.deadPctCom, false, 0.10))
-        cell(l, step * 2, cw, "FCR", k?.fcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.fcr, k?.fcrCom, false, 0.02))
-        cell(c2, step * 2, most * 0.48f, "cFCR", k?.cFcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.cFcr, k?.cFcrCom, false, 0.02))
+        cell(l, step, cw, "Weight" + of(k?.weightDay), k?.weightG?.let { String.format(java.util.Locale.US, "%.3f", it / 1000) }, " kg", mark(k?.weightG, k?.weightCom, true), k?.weightDay == null)
+        cell(c2, step, most * 0.48f, "Dead" + of(k?.deadDay) + (k?.dead?.let { " · $it" } ?: ""), k?.deadPct?.let { String.format(java.util.Locale.US, "%.2f", it) }, " %", mark(k?.deadPct, k?.deadPctCom, false), k?.deadDay == null)
+        cell(l, step * 2, cw, "FCR" + of(k?.fcrDay), k?.fcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.fcr, k?.fcrCom, false), k?.fcrDay == null)
+        cell(c2, step * 2, most * 0.48f, "cFCR", k?.cFcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.cFcr, k?.cFcrCom, false), k?.fcrDay == null)
     }
 
-    class Mark(val sign: String, val color: Int)
-    /** v142: [v] against the company's [com]: within [band] (a share of it) a plain mark; else the arrow the way it is off, green when that is better */
-    fun mark(v: Double?, com: Double?, higherBetter: Boolean, band: Double): Mark? {
-        if (v == null || com == null || com <= 0) return null
-        val d = (v - com) / com; if (kotlin.math.abs(d) <= band) return Mark("–", Color.WHITE)
-        return Mark(if (d > 0) "↑" else "↓", if ((d > 0) == higherBetter) SAGE else ROSE)
+    /** the app's colours: a number entered for the day shown, one from an earlier day; the trend marks' good and bad */
+    val PRESENT = Color.parseColor("#8FE3BE"); val EARLIER = Color.parseColor("#E8EAED"); val GOOD = Color.parseColor("#8FD4B0"); val BAD = Color.parseColor("#E8A0A0")
+    /** [dir] 1 over the company's, −1 under, 0 on it; [color] the grade's */
+    class Mark(val dir: Int, val color: Int) { val sign: String get() = when (dir) { 1 -> "▲"; -1 -> "▼"; else -> "=" } }
+    /** v144: the app's own rule (trendOf): within 3 % on par and good; else the way it is off, good when that is the better way */
+    fun mark(v: Double?, com: Double?, higherBetter: Boolean): Mark? {
+        val t = trendOf(v, com, if (higherBetter) Better.HIGHER else Better.LOWER) ?: return null
+        return Mark(t.dir, if (t.grade == Grade.GOOD) GOOD else BAD)
+    }
+    /** the app's TrendIcon drawn here: ▲ / ▼ filled, = two bars, in a [s] square from ([x], [y]) */
+    private fun Canvas.trend(x: Float, y: Float, s: Float, m: Mark) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = m.color }
+        when (m.dir) {
+            1 -> drawPath(Path().apply { moveTo(x + s / 2, y + s * 0.12f); lineTo(x + s * 0.95f, y + s * 0.88f); lineTo(x + s * 0.05f, y + s * 0.88f); close() }, p)
+            -1 -> drawPath(Path().apply { moveTo(x + s * 0.05f, y + s * 0.12f); lineTo(x + s * 0.95f, y + s * 0.12f); lineTo(x + s / 2, y + s * 0.88f); close() }, p)
+            else -> { p.strokeWidth = s * 0.14f; p.strokeCap = Paint.Cap.ROUND
+                drawLine(x + s * 0.15f, y + s * 0.36f, x + s * 0.85f, y + s * 0.36f, p); drawLine(x + s * 0.15f, y + s * 0.64f, x + s * 0.85f, y + s * 0.64f, p) }
+        }
     }
 
     // ---- the two lines under it ----

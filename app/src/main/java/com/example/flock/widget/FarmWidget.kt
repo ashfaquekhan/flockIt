@@ -86,7 +86,7 @@ object FarmWidget {
     fun flockOf(d: OutputData): WidgetFacts.Flock { val w = d.lastWeighedRow; val m = d.lastMortRow; val mass = d.lastFcrDay?.let { d.massByDay[it] }
         val S = com.example.flock.engine.CompanyStandard; val fd = d.lastFcrDay
         return WidgetFacts.Flock(w?.avgWeight, w?.dayNumber?.takeIf { it != d.day }, m?.mortality, m?.dayNumber?.takeIf { it != d.day }, m?.cumMortPct, mass?.fcr, mass?.cFcrCompany,
-            w?.let { S.bw(it.dayNumber) }, m?.let { S.cumMortPct(S.deathRow(it.dayNumber)) }, fd?.let { S.fcr(it) }, fd?.let { S.cfcr(it) }) }
+            w?.let { S.bw(it.dayNumber) }, m?.let { S.cumMortPct(S.deathRow(it.dayNumber)) }, fd?.let { S.fcr(it) }, fd?.let { S.cfcr(it) }, fd?.takeIf { it != d.day }) }
 
     fun houseOf(farm: FarmEntity, rs: List<SensorReadingEntity>, r: SensorReadingEntity, nowS: Long, zone: ZoneId): WidgetFacts.House {
         val L = farm.usableLengthFt; val v = Probes.values(r.temps); val ft = 3.28084
@@ -138,13 +138,13 @@ object FarmWidget {
 
     /** all that is seen on it, to draw it again only when that changed */
     private fun keyOf(x: WidgetFacts?): String = if (x == null) "-" else listOf(x.farm, x.day, x.house?.run { listOf(at, avg, set, out, posts.map { it.name + it.ft + it.value }, humAbove, fans.on, fans.onS, fans.cycleS, fans.avgCfm > 0, heater, padsWet) },
-        x.none?.run { listOf(title, sub, busy) }, x.status.run { listOf(text, warn, busy) }, x.house?.level, x.feed?.run { listOf(head, at, bags, pans, few, byHand) }, x.flock?.run { listOf(weightG, weightDay, dead, deadDay, deadPct, fcr, cFcr, weightCom, deadPctCom, fcrCom, cFcrCom) }, x.lenFt, x.widFt, x.highFt, x.fanCount, x.padFt2).toString()
+        x.none?.run { listOf(title, sub, busy) }, x.status.run { listOf(text, warn, busy) }, x.house?.level, x.feed?.run { listOf(head, at, bags, pans, few, byHand) }, x.flock?.run { listOf(weightG, weightDay, dead, deadDay, deadPct, fcr, cFcr, weightCom, deadPctCom, fcrCom, cFcrCom, fcrDay) }, x.lenFt, x.widFt, x.highFt, x.fanCount, x.padFt2).toString()
 
     // ---- drawing it ----
     /** the pictures for a widget of [wDp] × [hDp], [dens] px a dp */
     class Pictures(val farm: List<Bitmap>, val fans: List<Bitmap>, val side: Bitmap, val fanText: Bitmap, val pans: Bitmap, val heat: Bitmap) { val bytes: Long get() = (farm + fans + listOf(side, fanText, pans, heat)).sumOf { it.byteCount.toLong() } }
     fun pictures(x: WidgetFacts, wDp: Float, hDp: Float, dens: Float, moving: Boolean): Pictures {
-        val w = (wDp - 20f).coerceAtLeast(120f); val h = (hDp - 14f - 9f - 20f).coerceAtLeast(60f)          // the padding, the top line and the line between, as in widget_farm.xml
+        val w = (wDp - 20f).coerceAtLeast(120f); val h = (hDp - 14f - 9f - 30f).coerceAtLeast(60f)          // the padding, the top line and the line between, as in widget_farm.xml
         val u = minOf(w / 352f, h / 170f).coerceIn(0.5f, 2.5f) * dens
         fun part(pw: Float, ph: Float, draw: android.graphics.Canvas.(Float, Float) -> Unit) = FarmWidgetDraw.box((w * pw * dens).toInt(), (h * ph * dens).toInt(), u, draw)
         val top = 128f / 166; val row = 19f / 166; val off = x.none != null; val n = if (moving && !off && !x.house?.fans?.on.isNullOrEmpty()) FarmWidgetDraw.FRAMES else 1

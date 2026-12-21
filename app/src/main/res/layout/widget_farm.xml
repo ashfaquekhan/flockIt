@@ -4,9 +4,9 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
     android:background="@drawable/widget_back" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="7dp" android:paddingBottom="7dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="20dp" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/wg_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:textColor="#C4C9D0" android:textSize="12sp" android:fontFamily="sans-serif-medium" />
-        <TextView android:id="@+id/wg_status" android:layout_width="wrap_content" android:layout_height="20dp" android:gravity="center" android:paddingLeft="8dp" android:paddingRight="8dp" android:background="@drawable/widget_chip" android:maxLines="1" android:textColor="#C4C9D0" android:textSize="11.5sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:layout_marginBottom="4dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/wg_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:paddingLeft="2dp" android:textColor="#E8EAED" android:textSize="13sp" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/wg_status" android:layout_width="wrap_content" android:layout_height="24dp" android:layout_marginLeft="10dp" android:gravity="center" android:paddingLeft="12dp" android:paddingRight="12dp" android:background="@drawable/widget_chip" android:maxLines="1" android:textColor="#C4C9D0" android:textSize="12sp" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="128" android:orientation="horizontal">
         <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="58">

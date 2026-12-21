@@ -45,8 +45,10 @@ class V142Test {
     }
     @Test fun widgetMarks() {
         val D = com.example.flock.widget.FarmWidgetDraw
-        assertEquals("–", D.mark(1010.0, 1000.0, true, 0.02)!!.sign); assertEquals("↑", D.mark(1100.0, 1000.0, true, 0.02)!!.sign)
-        assertEquals(D.SAGE, D.mark(1100.0, 1000.0, true, 0.02)!!.color); assertEquals(D.ROSE, D.mark(1.30, 1.20, false, 0.02)!!.color)
+        // v144: the app's own marks and rule (trendOf, 3 %): = on par, ▲ ▼ the way it is off, green good, rose bad
+        assertEquals("=", D.mark(1010.0, 1000.0, true)!!.sign); assertEquals("▲", D.mark(1100.0, 1000.0, true)!!.sign)
+        assertEquals(D.GOOD, D.mark(1100.0, 1000.0, true)!!.color); assertEquals(D.BAD, D.mark(1.30, 1.20, false)!!.color)
+        assertEquals("▼", D.mark(1.10, 1.20, false)!!.sign); assertEquals(D.GOOD, D.mark(1.10, 1.20, false)!!.color)
     }
     @Test fun enoughBagsStillShared() {
         val b = FeedSplit.pours(listOf(5.0, 17.5), 29.0, 45.0, r, null, 4.0)
