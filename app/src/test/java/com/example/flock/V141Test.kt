@@ -44,7 +44,9 @@ class V141Test {
         SensorReadingEntity("S", day0 + (h * 3600).toLong(), "ok", avgTemp = t, targetTemp = 26.0, humidity = rh, heaterOn = heat, onSec = on, cycleSec = cyc, airM3h = air, fans = fans, pads = pads, ventLevel = 3,
             temps = "${t - 0.5};;${t + 0.5};;;;;", gpsTemp = out)
     private fun facts(h: Double, r: SensorReadingEntity?, readS: Long? = null, busy: Boolean = false, failed: String? = null, d: OutputData = day()): WidgetFacts { val now = day0 + (h * 3600).toLong()
-        return WidgetFacts("KGF", 20, r?.let { FarmWidget.houseOf(farm, listOf(it), it, now, zone) }, FarmWidget.noneOf(r, 5, now, readS ?: now, zone, busy, failed), FarmWidget.feedOf(d, h), FarmWidget.flockOf(d), 299.0, 39.0, 7.5, 10, 720.0) }
+        val none = FarmWidget.noneOf(r, 5, now, readS ?: now, zone, busy, failed)
+        return WidgetFacts("KGF", 20, r?.let { FarmWidget.houseOf(farm, listOf(it), it, now, zone) }, none, FarmWidget.feedOf(d, h), FarmWidget.flockOf(d), 299.0, 39.0, 7.5, 10, 720.0,
+            FarmWidget.statusOf(none, r?.epoch, readS ?: (now - 120), now, zone, busy, failed)) }
 
     /** the widget as the home screen builds it, [w] × [h] dp */
     private fun shown(x: WidgetFacts?, w: Int = 372, h: Int = 193, frame: Int = 0): Pair<View, Bitmap> {

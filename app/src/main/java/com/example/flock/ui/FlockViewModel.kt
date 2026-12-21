@@ -354,6 +354,12 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private var lastFarmsSync = 0L
+    /** v142: a farm or a flock opened: its newest sensor rows at once, then the whole sheet (unless a load is running) */
+    private fun refreshOnOpen() {
+        val id = _selectedSpreadsheetId.value; if (id == "local_default") return
+        viewModelScope.launch { runCatching { repository.refreshSensors(id) } }
+        refreshCurrentFarm(quiet = true)
+    }
 
     // No auto-selection of a farm/flock: the user opens one explicitly from the lists.
 
@@ -376,8 +382,8 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
     fun openFlock(flockId: String) {
         selectFlock(flockId)
         _appScreen.value = AppScreen.DASHBOARD
-        // the latest from the sheet when a flock is opened (another phone's entries) — unless it was just loaded
-        refreshIfStale(20_000L)
+        // v142: the latest from the sheet every time a flock is opened (another phone's entries, the newest readings); one load at a time
+        refreshOnOpen()
     }
 
     fun selectFarm(spreadsheetId: String) {
@@ -386,8 +392,8 @@ class FlockViewModel(application: Application) : AndroidViewModel(application) {
         com.example.flock.widget.FarmWidget.farmOpened(getApplication(), spreadsheetId)
         if (changed) _loadedAt.value = repository.lastLoadedAt[spreadsheetId] ?: 0L
         loadFarmData(spreadsheetId)
-        // the latest workspace from the sheet (another phone's changes), with the loading bar showing
-        refreshIfStale(20_000L)
+        // the latest workspace from the sheet (another phone's changes), with the loading bar showing (v142: every time)
+        refreshOnOpen()
     }
 
     private fun loadFarmData(spreadsheetId: String) {

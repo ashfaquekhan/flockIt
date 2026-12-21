@@ -16,15 +16,18 @@ import kotlin.math.sin
 
 /** What the home screen widget shows. Everything from the controller is [house]; the rest is from the farm's entries and the plan. */
 data class WidgetFacts(val farm: String, val day: Int?, val house: House?, /** why the house is not shown as now; null: it is */ val none: None?, val feed: Feed?, val flock: Flock?,
-                       val lenFt: Double, val widFt: Double, val highFt: Double, val fanCount: Int, val padFt2: Double) {
+                       val lenFt: Double, val widFt: Double, val highFt: Double, val fanCount: Int, val padFt2: Double,
+                       /** v142: the top line's right side: when this phone last read the sheet; [Status.warn]: what is shown is old */ val status: Status = Status("", false, false)) {
+    class Status(val text: String, val warn: Boolean, val busy: Boolean)
     class Post(val name: String, val ft: Double, val highFt: Double, val value: String, /** °C of a temperature sensor */ val temp: Double?, val hum: Double?)
     /** [at]: the hour of the reading, with its date when it is not today's */
-    class House(val at: String, val avg: Double?, val set: Double?, val out: Double?, val posts: List<Post>, val humAbove: Double, val fans: FansNow, val heater: Boolean?, val padsWet: Boolean?)
+    class House(val at: String, val avg: Double?, val set: Double?, val out: Double?, val posts: List<Post>, val humAbove: Double, val fans: FansNow, val heater: Boolean?, val padsWet: Boolean?, /** v142: the controller's ventilation level */ val level: Int? = null)
     class None(val title: String, val sub: String, val busy: Boolean)
     /** [pans]: on, off, pans open in the house; null with [few] = too few bags for the lines */
     class Feed(val head: String, val at: String, val bags: Double?, val pans: Triple<Int, Int, Int>?, val few: Boolean, val byHand: Boolean)
     /** the days are named when the number is not today's entry */
-    class Flock(val weightG: Double?, val weightDay: Int?, val dead: Int?, val deadDay: Int?, val deadPct: Double?, val fcr: Double?, val cFcr: Double?)
+    class Flock(val weightG: Double?, val weightDay: Int?, val dead: Int?, val deadDay: Int?, val deadPct: Double?, val fcr: Double?, val cFcr: Double?,
+                /** v142: the company's for the same days, to colour them */ val weightCom: Double? = null, val deadPctCom: Double? = null, val fcrCom: Double? = null, val cFcrCom: Double? = null)
 }
 
 /**
@@ -145,22 +148,32 @@ object FarmWidgetDraw {
             line(0f, 20f, w * 0.4f, false, Triple((o.avg?.let { f1(it) } ?: "—") + "°", 23f, tempColor(o.avg, o.set)))
             o.set?.let { line(0f, 34f, 70f, false, Triple("set " + f1(it), 11f, GREY)) }; o.out?.let { line(0f, 48f, 70f, false, Triple("out " + f1(it), 11f, GREY)) }
         }
-        line(w, h - 17f, 90f, true, Triple(x.day?.let { "Day $it" } ?: x.farm, 11.5f, GREY)); if (o != null) line(w, h - 3f, 90f, true, Triple(o.at, 11.5f, GREY))
     }
 
     // ---- the numbers beside it ----
     fun Canvas.side(x: WidgetFacts, w: Float, h: Float) {
         val l = 10f; val most = w - l; val step = (h - 4f) / 3
-        fun cell(cx: Float, y: Float, wd: Float, k: String, v: String?, unit: String) { line(cx, y + 11f, wd, false, Triple(k, 11.5f, GREY))
-            if (v == null) line(cx, y + 29f, wd, false, Triple("—", 17f, GREY)) else line(cx, y + 29f, wd, false, Triple(v, 17f, Color.WHITE), Triple(unit, 11.5f, GREY)) }
+        // v142: coloured as in the app against the company's (green better, rose worse), the arrow the way it is off, a plain mark when on it
+        fun cell(cx: Float, y: Float, wd: Float, k: String, v: String?, unit: String, m: Mark? = null) { line(cx, y + 11f, wd, false, Triple(k, 11.5f, GREY))
+            if (v == null) line(cx, y + 29f, wd, false, Triple("—", 17f, GREY))
+            else line(cx, y + 29f, wd, false, *listOfNotNull(Triple(v, 17f, m?.color ?: Color.WHITE), Triple(unit, 11.5f, GREY), m?.let { Triple(" " + it.sign, 13f, it.color) }).toTypedArray()) }
         val f = x.feed
         line(l, 11f, most, false, Triple("Next feed" + (f?.let { " · " + it.head } ?: ""), 11.5f, GREY))
         if (f == null) line(l, 29f, most, false, Triple("—", 17f, GREY))
         else line(l, 29f, most, false, Triple(f.at + " ", 17f, SKY), Triple(f.bags?.let { " " + f1(it) + " bags" } ?: "", 13f, Color.WHITE))
         val k = x.flock; val c2 = l + most * 0.52f; val cw = most * 0.5f; fun of(d: Int?) = d?.let { " d$it" } ?: ""
-        cell(l, step, cw, "Weight" + of(k?.weightDay), k?.weightG?.let { String.format(java.util.Locale.US, "%.3f", it / 1000) }, " kg")
-        cell(c2, step, most * 0.48f, "Dead" + of(k?.deadDay) + (k?.dead?.let { " · $it" } ?: ""), k?.deadPct?.let { String.format(java.util.Locale.US, "%.2f", it) }, " %")
-        cell(l, step * 2, cw, "FCR", k?.fcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, ""); cell(c2, step * 2, most * 0.48f, "cFCR", k?.cFcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "")
+        cell(l, step, cw, "Weight" + of(k?.weightDay), k?.weightG?.let { String.format(java.util.Locale.US, "%.3f", it / 1000) }, " kg", mark(k?.weightG, k?.weightCom, true, 0.02))
+        cell(c2, step, most * 0.48f, "Dead" + of(k?.deadDay) + (k?.dead?.let { " · $it" } ?: ""), k?.deadPct?.let { String.format(java.util.Locale.US, "%.2f", it) }, " %", mark(k?.deadPct, k?.deadPctCom, false, 0.10))
+        cell(l, step * 2, cw, "FCR", k?.fcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.fcr, k?.fcrCom, false, 0.02))
+        cell(c2, step * 2, most * 0.48f, "cFCR", k?.cFcr?.let { String.format(java.util.Locale.US, "%.2f", it) }, "", mark(k?.cFcr, k?.cFcrCom, false, 0.02))
+    }
+
+    class Mark(val sign: String, val color: Int)
+    /** v142: [v] against the company's [com]: within [band] (a share of it) a plain mark; else the arrow the way it is off, green when that is better */
+    fun mark(v: Double?, com: Double?, higherBetter: Boolean, band: Double): Mark? {
+        if (v == null || com == null || com <= 0) return null
+        val d = (v - com) / com; if (kotlin.math.abs(d) <= band) return Mark("–", Color.WHITE)
+        return Mark(if (d > 0) "↑" else "↓", if ((d > 0) == higherBetter) SAGE else ROSE)
     }
 
     // ---- the two lines under it ----
@@ -172,8 +185,9 @@ object FarmWidgetDraw {
     }
     fun fanWords(x: WidgetFacts): Pair<String, String> { val f = x.house?.fans ?: return "Fans" to " —"
         return if (f.avgCfm <= 0) "0 of ${x.fanCount}" to " fans" else if (f.on.isEmpty()) "Fans" to " on" else "${f.on.size} of ${x.fanCount}" to " fans · " + (if (f.timed) "${f.onS} of ${f.cycleS} s" else "all the time") }
-    fun Canvas.fanText(x: WidgetFacts, w: Float, h: Float) { val (a, b) = fanWords(x)
-        line(w, h / 2 + 4.2f, w - 6f, true, Triple(a, 13f, if (x.house?.fans?.on.isNullOrEmpty()) GREY else SAGE), Triple(b, 11.5f, GREY)) }
+    fun Canvas.fanText(x: WidgetFacts, w: Float, h: Float) { val (a, b) = fanWords(x); val lv = x.house?.level
+        line(w, h / 2 + 4.2f, w - 6f, true, *listOfNotNull(lv?.let { Triple("Level ", 11.5f, GREY) }, lv?.let { Triple("$it   ", 13f, SKY) },
+            Triple(a, 13f, if (x.house?.fans?.on.isNullOrEmpty()) GREY else SAGE), Triple(b, 11.5f, GREY)).toTypedArray()) }
     fun Canvas.pans(x: WidgetFacts, w: Float, h: Float) {
         val f = x.feed ?: return; val y = h / 2 + 4.2f; val p = f.pans
         if (p == null) { if (f.byHand) line(0f, y, w, false, Triple("By hand", 13f, SAND)) else if (f.few) line(0f, y, w, false, Triple("Too few bags for the lines", 12f, SAND)); return }

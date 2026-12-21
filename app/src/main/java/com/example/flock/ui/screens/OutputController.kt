@@ -2,6 +2,7 @@ package com.example.flock.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -162,78 +163,137 @@ fun ControllerSection(d: OutputData, all: List<SensorReadingEntity>, latest: Sen
         val dayStart = java.time.Instant.ofEpochMilli(viewMs).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond()
         val outside = d.hourly.filter { it.date == d.e.date }.map { (dayStart + it.hour * 3600L) to (it.tempC to it.rhPct) }
         ClimateChart(remember(readings, outside) { airPointsOf(readings, outside) }, viewMs / 1000, dayStart, d.e, zone)
-        AlarmSettings(d.farm, onFarmChange)
+        AlarmSettings(d.farm, onFarmChange, readings.lastOrNull { it.isReading })
     }
 }
 
 /**
- * The farm alarms (v69; v72: the settings are the farm's). When they ring — no reading for so many minutes, the house so
- * many °C under or over the controller's setting — is kept with the farm in the sheet, the same on every phone; a change
- * is saved for everyone with "Save for all phones". Whether this phone rings is its own switch.
+ * The farm alarms (v69; v72: the settings are the farm's, saved for every phone with "Save for all phones"; whether this phone rings is its own switch).
+ * v142: folded to one line until opened; the house's limits as four tiles, each sensor its own switch and limits ("like house" until set), and
+ * how long a value must last before it rings (the same wait for all).
  */
 @Composable
-private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange: ((com.example.flock.data.FarmEntity) -> Unit)?) {
+private fun AlarmSettings(farm: com.example.flock.data.FarmEntity, onFarmChange: ((com.example.flock.data.FarmEntity) -> Unit)?, r: SensorReadingEntity? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val FA = com.example.flock.notify.FarmAlarms
     val S = com.example.flock.sync.SheetSchema
+    val SN = com.example.flock.domain.Sensors
     var here by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FA.ringsHere(ctx)) }
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     // the farm's settings being edited; follows the farm when it changes (another phone, a sync)
-    var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove) {
-        androidx.compose.runtime.mutableStateOf(FA.rulesOf(farm)) }
-    val saved = FA.rulesOf(farm)
+    val savedRules = FA.rulesOf(farm)
+    var edit by androidx.compose.runtime.remember(farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove) { androidx.compose.runtime.mutableStateOf(savedRules) }
+    val savedList = remember(farm.sensorSetup) { SN.parse(farm.sensorSetup) }
+    var list by androidx.compose.runtime.remember(farm.sensorSetup) { androidx.compose.runtime.mutableStateOf(savedList) }
+    var wait by androidx.compose.runtime.remember(farm.sensorSetup) { androidx.compose.runtime.mutableStateOf(SN.waitOf(farm.sensorSetup)) }
+    var tile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val changed = edit.copy(sensors = savedRules.sensors, waitMin = savedRules.waitMin) != savedRules || list != savedList || wait != SN.waitOf(farm.sensorSetup)
     val dim = Color.White.copy(alpha = 0.6f)
     val mono = MaterialTheme.typography.labelMedium.copy(fontFamily = com.example.ui.theme.NumberFont)
-    Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val sky = Color(0xFF9EC3EA); val rose = Color(0xFFE8A0A0); val sand = Color(0xFFE9C48A); val sage = Color(0xFF8FD4B0)
+    val canEdit = onFarmChange != null
+    @Composable fun Toggle(on: Boolean, tag: String, set: (Boolean) -> Unit) = androidx.compose.material3.Switch(checked = on, modifier = Modifier.testTag(tag), onCheckedChange = set,
+        colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
+            uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
+    @Composable fun Slide(name: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, text: String, color: Color, tag: String, set: (Float) -> Unit) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
+                Text(text, style = mono, color = color, modifier = Modifier.testTag(tag))
+            }
+            androidx.compose.material3.Slider(value = value, onValueChange = { set((Math.round(it / step) * step)) }, valueRange = range, enabled = canEdit,
+                steps = (((range.endInclusive - range.start) / step).toInt() - 1).coerceAtLeast(0), modifier = Modifier.fillMaxWidth().height(28.dp).testTag(tag + "_slider"),
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = color, inactiveTrackColor = Color.White.copy(alpha = 0.15f),
+                    activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent))
+        }
+    }
+    fun deg(x: Double) = (if (x >= 0) "+" else "−") + Fmt.n(kotlin.math.abs(x), 1) + " °C"
+    val offAt = S.ALARM_HUM_MAX
+    Column(Modifier.fillMaxWidth().testTag("alarm_settings"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // folded: one line that says what rings
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 6.dp).testTag("alarm_open"), verticalAlignment = Alignment.CenterVertically) {
+            Text("Alarms", style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text("  " + listOfNotNull(if (here) "on" else "off here", "${edit.sensors.size.let { SN.alarmed(SN.encode(list)).size }} sensors", if (wait > 0) "wait $wait min" else null).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium, color = if (here) dim else sand, modifier = Modifier.weight(1f))
+            Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium, color = Color.White)
+        }
+        if (!open) return@Column
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Alarms on this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(checked = here, modifier = Modifier.testTag("alarm_on"),
-                onCheckedChange = {
-                    FA.setRingsHere(ctx, it); here = it
-                    if (it) com.example.flock.notify.FarmWatch.start(ctx) else com.example.flock.notify.FarmWatch.stop(ctx)
-                },
-                colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White,
-                    uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.Black, uncheckedBorderColor = Color.White.copy(alpha = 0.5f)))
+            Text("On this phone", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            Toggle(here, "alarm_on") { FA.setRingsHere(ctx, it); here = it
+                if (it) com.example.flock.notify.FarmWatch.start(ctx) else com.example.flock.notify.FarmWatch.stop(ctx) }
         }
         // v140: whether the phone lets the watch run while it is locked, and when it last did not
         if (here) {
             val W = com.example.flock.notify.FarmWatch
             var free by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(W.runsFreely(ctx)) }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { free = W.runsFreely(ctx) }
-            Row(Modifier.fillMaxWidth().then(if (free) Modifier else Modifier.clickable { W.askToRunFreely(ctx) }).padding(vertical = 4.dp).testTag("watch_free"), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().then(if (free) Modifier else Modifier.clickable { W.askToRunFreely(ctx) }).padding(vertical = 2.dp).testTag("watch_free"), verticalAlignment = Alignment.CenterVertically) {
                 Text("With the phone locked", style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
-                Text(if (free) "allowed" else "Allow", style = MaterialTheme.typography.labelLarge, color = if (free) kindColor(I) else Color(0xFFE9C48A))
+                Text(if (free) "allowed" else "Allow", style = MaterialTheme.typography.labelLarge, color = if (free) sage else sand)
             }
             W.lastGap(ctx)?.let { (a, b) -> Row(Modifier.fillMaxWidth().testTag("watch_gap"), verticalAlignment = Alignment.CenterVertically) {
                 fun t(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).let { String.format("%02d:%02d", it.hour, it.minute) }
                 Text("Sheet not read", style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
-                Text(t(a) + "–" + t(b) + " · " + durText((b - a) / 3_600_000.0), style = mono, color = Color(0xFFE9C48A)) } }
+                Text(t(a) + "–" + t(b) + " · " + durText((b - a) / 3_600_000.0), style = mono, color = sand) } }
         }
-        val canEdit = onFarmChange != null
-        @Composable fun Step(name: String, value: String, tag: String, minus: () -> Unit, plus: () -> Unit) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.weight(1f))
-                if (canEdit) Text("−", style = MaterialTheme.typography.titleMedium, color = Color.White,
-                    modifier = Modifier.clickable { minus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_minus"))
-                Text(value, style = mono, color = kindColor(I), modifier = Modifier.width(64.dp).testTag(tag),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (canEdit) Text("+", style = MaterialTheme.typography.titleMedium, color = Color.White,
-                    modifier = Modifier.clickable { plus() }.padding(horizontal = 12.dp, vertical = 2.dp).testTag(tag + "_plus"))
+        // the house: four tiles, one opens its slider
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("House", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+            r?.avgTemp?.let { t -> Text(Fmt.n(t, 1) + " °C" + (r.targetTemp?.let { " · set " + Fmt.n(it, 1) } ?: ""), style = mono, color = dim) }
+        }
+        val tiles = listOf(Triple("alarm_cold", "Colder", "−" + Fmt.n(edit.coldBelow, 1) + " °C" to sky), Triple("alarm_hot", "Hotter", "+" + Fmt.n(edit.hotAbove, 1) + " °C" to rose),
+            Triple("alarm_hum", "Humid", (if (edit.humAbove >= offAt) "off" else Fmt.n(edit.humAbove, 0) + " %") to sand), Triple("alarm_offline", "No reading", "${edit.offlineMin} min" to Color.White),
+            Triple("alarm_wait", "Wait", (if (wait == 0) "none" else "$wait min") to Color.White))
+        tiles.chunked(2).forEach { two -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            two.forEach { (tag, name, vc) -> Column(Modifier.weight(1f).background(if (tile == tag) Color(0xFF262C34) else Color(0xFF161A1F), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .clickable { tile = if (tile == tag) "" else tag }.padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag + "_tile")) {
+                Text(name, style = MaterialTheme.typography.labelSmall, color = dim)
+                Text(vc.first, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.example.ui.theme.NumberFont), color = vc.second, modifier = Modifier.testTag(tag)) } }
+            if (two.size == 1) Spacer(Modifier.weight(1f)) } }
+        when (tile) {
+            "alarm_cold" -> Slide("Colder than set by", edit.coldBelow.toFloat(), S.ALARM_MARGIN_MIN.toFloat()..S.ALARM_MARGIN_MAX.toFloat(), 0.5f, "−" + Fmt.n(edit.coldBelow, 1) + " °C", sky, "alarm_cold_set") { edit = edit.copy(coldBelow = it.toDouble()) }
+            "alarm_hot" -> Slide("Hotter than set by", edit.hotAbove.toFloat(), S.ALARM_MARGIN_MIN.toFloat()..S.ALARM_MARGIN_MAX.toFloat(), 0.5f, "+" + Fmt.n(edit.hotAbove, 1) + " °C", rose, "alarm_hot_set") { edit = edit.copy(hotAbove = it.toDouble()) }
+            "alarm_hum" -> Slide("Humidity over", edit.humAbove.toFloat(), S.ALARM_HUM_MIN.toFloat()..S.ALARM_HUM_MAX.toFloat(), 5f, if (edit.humAbove >= offAt) "off" else Fmt.n(edit.humAbove, 0) + " %", sand, "alarm_hum_set") { edit = edit.copy(humAbove = it.toDouble()) }
+            "alarm_offline" -> Slide("No reading for", edit.offlineMin.toFloat(), S.ALARM_OFFLINE_MIN.toFloat()..S.ALARM_OFFLINE_MAX.toFloat(), 1f, "${edit.offlineMin} min", Color.White, "alarm_offline_set") { edit = edit.copy(offlineMin = it.toInt()) }
+            "alarm_wait" -> Slide("Rings when it lasts", wait.toFloat(), 0f..30f, 1f, if (wait == 0) "at once" else "$wait min", Color.White, "alarm_wait_set") { wait = it.toInt() }
+        }
+        // each sensor: its reading, its limit, its own switch; a tap opens its sliders
+        if (list.isNotEmpty()) Text("Each sensor", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+        val temps = r?.let { com.example.flock.domain.Probes.values(it.temps) }.orEmpty()
+        var sOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        list.forEach { s ->
+            val value = if (s.kind == 'T') temps[s.n] else r?.humidity
+            val lim = if (!s.on) "" else if (s.kind == 'T') listOfNotNull(s.cold?.let { "cold −" + Fmt.n(it, 1) }, s.hot?.let { "hot +" + Fmt.n(it, 1) }).joinToString(" · ").ifBlank { "like house" }
+                else s.hum?.let { "over " + Fmt.n(it, 0) + " %" } ?: "like house"
+            val over = value != null && r?.targetTemp != null && s.kind == 'T' && (value > r.targetTemp!! + (s.hot ?: edit.hotAbove) || value < r.targetTemp!! - (s.cold ?: edit.coldBelow))
+            Row(Modifier.fillMaxWidth().then(if (s.on) Modifier.clickable { sOpen = if (sOpen == s.name) "" else s.name } else Modifier).padding(vertical = 2.dp).testTag("alarm_sensor_" + s.name),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(s.name, style = MaterialTheme.typography.titleMedium, color = if (s.on) Color.White else dim, modifier = Modifier.width(44.dp))
+                Text(if (s.on) Math.round(s.lengthFt).toString() + " ft" else "—", style = MaterialTheme.typography.labelMedium, color = dim, modifier = Modifier.width(64.dp))
+                Text(if (!s.on) "off" else value?.let { if (s.kind == 'T') Fmt.n(it, 1) + "°" else Fmt.n(it, 0) + " %" } ?: "—", style = mono,
+                    color = if (!s.on) dim else if (over) sand else sage, modifier = Modifier.width(64.dp))
+                Text(lim, style = MaterialTheme.typography.labelMedium, color = if (lim == "like house") dim else sand, modifier = Modifier.weight(1f))
+                if (s.on) Toggle(s.alarm, "alarm_sensor_on_" + s.name) { v -> list = list.map { if (it.name == s.name) it.copy(alarm = v) else it } }
+            }
+            if (sOpen == s.name && s.on) Column(Modifier.fillMaxWidth().background(Color(0xFF161A1F), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                fun set(f: (com.example.flock.domain.Sensors.Sensor) -> com.example.flock.domain.Sensors.Sensor) { list = list.map { if (it.name == s.name) f(it) else it } }
+                if (s.kind == 'T') {
+                    Slide("Colder", (s.cold ?: edit.coldBelow).toFloat(), S.ALARM_MARGIN_MIN.toFloat()..S.ALARM_MARGIN_MAX.toFloat(), 0.5f, "−" + Fmt.n(s.cold ?: edit.coldBelow, 1) + " °C", sky, "alarm_${s.name}_cold") { v -> set { it.copy(cold = v.toDouble()) } }
+                    Slide("Hotter", (s.hot ?: edit.hotAbove).toFloat(), S.ALARM_MARGIN_MIN.toFloat()..S.ALARM_MARGIN_MAX.toFloat(), 0.5f, "+" + Fmt.n(s.hot ?: edit.hotAbove, 1) + " °C", rose, "alarm_${s.name}_hot") { v -> set { it.copy(hot = v.toDouble()) } }
+                } else Slide("Humidity over", (s.hum ?: edit.humAbove).toFloat(), S.ALARM_HUM_MIN.toFloat()..(S.ALARM_HUM_MAX - 5).toFloat(), 5f, Fmt.n(s.hum ?: edit.humAbove, 0) + " %", sand, "alarm_${s.name}_hum") { v -> set { it.copy(hum = v.toDouble()) } }
+                if (s.cold != null || s.hot != null || s.hum != null) Text("Like house", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                    modifier = Modifier.clickable { set { it.copy(cold = null, hot = null, hum = null) } }.padding(vertical = 6.dp).testTag("alarm_${s.name}_reset"))
             }
         }
-        fun mins(v: Int) = v.coerceIn(S.ALARM_OFFLINE_MIN, S.ALARM_OFFLINE_MAX)
-        fun deg(v: Double) = v.coerceIn(S.ALARM_MARGIN_MIN, S.ALARM_MARGIN_MAX)
-        Step("No reading for", "${edit.offlineMin} min", "alarm_offline", { edit = edit.copy(offlineMin = mins(edit.offlineMin - 1)) }, { edit = edit.copy(offlineMin = mins(edit.offlineMin + 1)) })
-        Step("Colder than set by", Fmt.n(edit.coldBelow, 1) + " °C", "alarm_cold", { edit = edit.copy(coldBelow = deg(edit.coldBelow - 0.5)) }, { edit = edit.copy(coldBelow = deg(edit.coldBelow + 0.5)) })
-        Step("Hotter than set by", Fmt.n(edit.hotAbove, 1) + " °C", "alarm_hot", { edit = edit.copy(hotAbove = deg(edit.hotAbove - 0.5)) }, { edit = edit.copy(hotAbove = deg(edit.hotAbove + 0.5)) })
-        fun hum(v: Double) = v.coerceIn(S.ALARM_HUM_MIN, S.ALARM_HUM_MAX)
-        Step("Humidity over", if (edit.humAbove >= S.ALARM_HUM_MAX) "off" else Fmt.n(edit.humAbove, 0) + " %", "alarm_hum",
-            { edit = edit.copy(humAbove = hum(edit.humAbove - 5)) }, { edit = edit.copy(humAbove = hum(edit.humAbove + 5)) })
-        if (canEdit && edit != saved) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Save", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                modifier = Modifier.clickable { onFarmChange?.invoke(farm.copy(alarmOfflineMin = edit.offlineMin, alarmColdBelow = edit.coldBelow, alarmHotAbove = edit.hotAbove, alarmHumAbove = edit.humAbove)) }
-                    .padding(vertical = 6.dp).testTag("alarm_save"))
+        if (canEdit && changed) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Save for all phones", style = MaterialTheme.typography.labelLarge, color = Color.Black,
+                modifier = Modifier.weight(1f).background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(50)).clickable {
+                    onFarmChange?.invoke(farm.copy(alarmOfflineMin = edit.offlineMin, alarmColdBelow = edit.coldBelow, alarmHotAbove = edit.hotAbove, alarmHumAbove = edit.humAbove,
+                        sensorSetup = SN.encode(list, wait)))
+                }.padding(vertical = 10.dp).testTag("alarm_save"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Text("Undo", style = MaterialTheme.typography.labelLarge, color = dim,
-                modifier = Modifier.clickable { edit = saved }.padding(vertical = 6.dp).testTag("alarm_undo"))
+                modifier = Modifier.clickable { edit = savedRules; list = savedList; wait = SN.waitOf(farm.sensorSetup) }.padding(vertical = 6.dp).testTag("alarm_undo"))
         }
     }
 }

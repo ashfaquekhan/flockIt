@@ -84,7 +84,9 @@ object FarmWidget {
     }
     /** what was entered last, with its day when that is not today */
     fun flockOf(d: OutputData): WidgetFacts.Flock { val w = d.lastWeighedRow; val m = d.lastMortRow; val mass = d.lastFcrDay?.let { d.massByDay[it] }
-        return WidgetFacts.Flock(w?.avgWeight, w?.dayNumber?.takeIf { it != d.day }, m?.mortality, m?.dayNumber?.takeIf { it != d.day }, m?.cumMortPct, mass?.fcr, mass?.cFcrCompany) }
+        val S = com.example.flock.engine.CompanyStandard; val fd = d.lastFcrDay
+        return WidgetFacts.Flock(w?.avgWeight, w?.dayNumber?.takeIf { it != d.day }, m?.mortality, m?.dayNumber?.takeIf { it != d.day }, m?.cumMortPct, mass?.fcr, mass?.cFcrCompany,
+            w?.let { S.bw(it.dayNumber) }, m?.let { S.cumMortPct(S.deathRow(it.dayNumber)) }, fd?.let { S.fcr(it) }, fd?.let { S.cfcr(it) }) }
 
     fun houseOf(farm: FarmEntity, rs: List<SensorReadingEntity>, r: SensorReadingEntity, nowS: Long, zone: ZoneId): WidgetFacts.House {
         val L = farm.usableLengthFt; val v = Probes.values(r.temps); val ft = 3.28084
@@ -92,7 +94,7 @@ object FarmWidget {
         val posts = Sensors.probes(farm.sensorSetup, L, v.keys).filter { it.on }.map { WidgetFacts.Post("T${it.k}", it.lengthFt, it.heightM * ft, v[it.k]?.let(f1) ?: "—", v[it.k], null) } +
             listOfNotNull(Sensors.humidity(farm.sensorSetup, L, r.humidity != null)?.let { WidgetFacts.Post("H1", it.lengthFt, it.heightM * ft, r.humidity?.let { h -> Math.round(h).toString() + " %" } ?: "—", null, r.humidity) })
         fun lit(s: String): Boolean? = if (s.isBlank()) null else s.any { it in '1'..'9' }
-        return WidgetFacts.House(clock(r.epoch, nowS, zone), r.avgTemp, r.targetTemp, r.gpsTemp, posts, farm.alarmHumAbove, fansAt(rs, r, farm.fanCount), r.heaterOn?.let { it > 0 } ?: lit(r.heaters), lit(r.pads))
+        return WidgetFacts.House(clock(r.epoch, nowS, zone), r.avgTemp, r.targetTemp, r.gpsTemp, posts, farm.alarmHumAbove, fansAt(rs, r, farm.fanCount), r.heaterOn?.let { it > 0 } ?: lit(r.heaters), lit(r.pads), r.ventLevel)
     }
 
     /** why the house is not shown as now; null: it is. [readS]: when this phone last read the sheet (0: not known) */
@@ -120,20 +122,29 @@ object FarmWidget {
         val d = kept.d; val nowH = d?.let { CheckNotify.hoursInto(it.e.date, now) }
         val near = last?.let { db.sensorDao().betweenOnce(sid, it.epoch - 1800, it.epoch) }.orEmpty()
         val readS = maxOf(FarmWatch.lastRead(ctx), p(ctx).getLong("read", 0L)) / 1000
-        return WidgetFacts(farm.farmName, d?.day, last?.let { houseOf(farm, near, it, nowS, zone) }, noneOf(last, farm.alarmOfflineMin, nowS, readS, zone, busy, failed),
+        val none = noneOf(last, farm.alarmOfflineMin, nowS, readS, zone, busy, failed)
+        return WidgetFacts(farm.farmName, d?.day, last?.let { houseOf(farm, near, it, nowS, zone) }, none,
             if (d != null && nowH != null) runCatching { feedOf(d, nowH) }.getOrNull() else null, d?.let { runCatching { flockOf(it) }.getOrNull() },
-            farm.usableLengthFt, farm.usableWidthFt, farm.heightFt.takeIf { it > 0 } ?: 8.0, farm.fanCount, farm.padAreaFt2)
+            farm.usableLengthFt, farm.usableWidthFt, farm.heightFt.takeIf { it > 0 } ?: 8.0, farm.fanCount, farm.padAreaFt2, statusOf(none, last?.epoch, readS, nowS, zone, busy, failed))
+    }
+
+    /** v142: the top line's right side, always there and a Refresh: when this phone last read the sheet, ⚠ when what is shown is old */
+    fun statusOf(none: WidgetFacts.None?, lastS: Long?, readS: Long, nowS: Long, zone: ZoneId, busy: Boolean, failed: String?): WidgetFacts.Status {
+        if (busy) return WidgetFacts.Status("Reading…", false, true)
+        val at = if (readS > 0) readS else lastS
+        val warn = none != null || failed != null
+        return WidgetFacts.Status((if (warn) "⚠ " else "⟳ ") + (if (failed != null) "Not read · " else "Updated ") + (at?.let { clock(it, nowS, zone) } ?: "—"), warn, false)
     }
 
     /** all that is seen on it, to draw it again only when that changed */
     private fun keyOf(x: WidgetFacts?): String = if (x == null) "-" else listOf(x.farm, x.day, x.house?.run { listOf(at, avg, set, out, posts.map { it.name + it.ft + it.value }, humAbove, fans.on, fans.onS, fans.cycleS, fans.avgCfm > 0, heater, padsWet) },
-        x.none?.run { listOf(title, sub, busy) }, x.feed?.run { listOf(head, at, bags, pans, few, byHand) }, x.flock?.run { listOf(weightG, weightDay, dead, deadDay, deadPct, fcr, cFcr) }, x.lenFt, x.widFt, x.highFt, x.fanCount, x.padFt2).toString()
+        x.none?.run { listOf(title, sub, busy) }, x.status.run { listOf(text, warn, busy) }, x.house?.level, x.feed?.run { listOf(head, at, bags, pans, few, byHand) }, x.flock?.run { listOf(weightG, weightDay, dead, deadDay, deadPct, fcr, cFcr, weightCom, deadPctCom, fcrCom, cFcrCom) }, x.lenFt, x.widFt, x.highFt, x.fanCount, x.padFt2).toString()
 
     // ---- drawing it ----
     /** the pictures for a widget of [wDp] × [hDp], [dens] px a dp */
     class Pictures(val farm: List<Bitmap>, val fans: List<Bitmap>, val side: Bitmap, val fanText: Bitmap, val pans: Bitmap, val heat: Bitmap) { val bytes: Long get() = (farm + fans + listOf(side, fanText, pans, heat)).sumOf { it.byteCount.toLong() } }
     fun pictures(x: WidgetFacts, wDp: Float, hDp: Float, dens: Float, moving: Boolean): Pictures {
-        val w = (wDp - 20f).coerceAtLeast(120f); val h = (hDp - 14f - 9f).coerceAtLeast(60f)          // the padding and the line between, as in widget_farm.xml
+        val w = (wDp - 20f).coerceAtLeast(120f); val h = (hDp - 14f - 9f - 20f).coerceAtLeast(60f)          // the padding, the top line and the line between, as in widget_farm.xml
         val u = minOf(w / 352f, h / 170f).coerceIn(0.5f, 2.5f) * dens
         fun part(pw: Float, ph: Float, draw: android.graphics.Canvas.(Float, Float) -> Unit) = FarmWidgetDraw.box((w * pw * dens).toInt(), (h * ph * dens).toInt(), u, draw)
         val top = 128f / 166; val row = 19f / 166; val off = x.none != null; val n = if (moving && !off && !x.house?.fans?.on.isNullOrEmpty()) FarmWidgetDraw.FRAMES else 1
@@ -147,7 +158,13 @@ object FarmWidget {
     fun views(ctx: Context, x: WidgetFacts?, wDp: Float, hDp: Float, moving: Boolean = true): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_farm); val m = ctx.resources.displayMetrics
         v.setOnClickPendingIntent(android.R.id.background, FlockItOpen.intent(ctx, REQ))
-        v.setOnClickPendingIntent(R.id.wg_refresh, PendingIntent.getBroadcast(ctx, REQ + 1, Intent(ctx, FarmWidgetProvider::class.java).setAction(ACTION_REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                val refresh = PendingIntent.getBroadcast(ctx, REQ + 1, Intent(ctx, FarmWidgetProvider::class.java).setAction(ACTION_REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        v.setOnClickPendingIntent(R.id.wg_status, refresh)
+        v.setTextViewText(R.id.wg_title, x?.let { listOfNotNull(it.farm, it.day?.let { d -> "Day $d" }).joinToString(" · ") } ?: "FlockIt")
+        v.setTextViewText(R.id.wg_status, x?.status?.text ?: "")
+        v.setTextColor(R.id.wg_status, if (x?.status?.warn == true) FarmWidgetDraw.SAND else android.graphics.Color.parseColor("#C4C9D0"))
+        v.setViewVisibility(R.id.wg_status, if (x == null) View.GONE else View.VISIBLE)
+        v.setOnClickPendingIntent(R.id.wg_refresh, refresh)
         if (x == null) { v.setViewVisibility(R.id.wg_none, View.VISIBLE); v.setTextViewText(R.id.wg_none_title, "No farm yet"); v.setTextViewText(R.id.wg_none_sub, "Open FlockIt"); v.setViewVisibility(R.id.wg_refresh, View.GONE)
             v.setViewVisibility(R.id.wg_farm_flip, View.GONE); v.setViewVisibility(R.id.wg_fans_flip, View.GONE); return v }
         // Android takes pictures of 1.5 screens in all; well under it, sharper screens drawn a little coarser
@@ -208,13 +225,16 @@ object FarmWidget {
             else {
                 val had = db.sensorDao().lastRow(sid) != null
                 val n = withTimeoutOrNull(20_000) { runCatching { sync.checkSensors(sid, overlap = 5) }.getOrNull() }
-                if (n != null) p(ctx).edit().putLong("read", System.currentTimeMillis()).apply() else if (had) failed = if (sync.isOnline()) "Google did not answer" else "No internet"
+                if (n != null) p(ctx).edit().putLong("read", System.currentTimeMillis()).apply() else if (had) failed = if (netUp(ctx)) "Google did not answer" else "No internet"
                 runCatching { update(ctx, db, force = true, failed = failed) }
                 if (n != null || !had) withTimeoutOrNull(22_000) { runCatching { FlockRepository(db).also { it.sync = sync }.refreshFromCloud(sid, quiet = true) } }
             }
         }
         runCatching { update(ctx, db, force = true, failed = failed) }
     }
+    private fun netUp(ctx: Context): Boolean = try { val c = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (android.os.Build.VERSION.SDK_INT >= 23) c.getNetworkCapabilities(c.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        else @Suppress("DEPRECATION") (c.activeNetworkInfo?.isConnected == true) } catch (e: Exception) { true }
     internal fun launch(work: suspend () -> Unit, done: () -> Unit) { scope.launch { try { withTimeoutOrNull(50_000) { work() } } catch (e: Exception) { } finally { done() } } }
 }
 

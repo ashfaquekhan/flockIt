@@ -78,7 +78,7 @@ fun BatchSettingsDialog(batchName: String, setup: String, houseFt: Double, onSav
             }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onSave(Sensors.encode(withTyped())) }, modifier = Modifier.testTag("batch_settings_save")) { Text("Save") }
+                    TextButton(onClick = { onSave(Sensors.encode(withTyped(), Sensors.waitOf(setup))) }, modifier = Modifier.testTag("batch_settings_save")) { Text("Save") }
                 }
             }
         }

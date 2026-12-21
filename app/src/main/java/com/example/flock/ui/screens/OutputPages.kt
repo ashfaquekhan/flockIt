@@ -242,7 +242,10 @@ fun BirdsSection(d: OutputData, view: OutputData.NowView, entryHHmm: String?, li
     val fcrPresent: Double? = lf?.let { d.massByDay[it]?.fcr }
     val fcrProj: Double? = if (pre != null) pre.fcr else view.fcr?.takeIf { lf != d.day }
     val cfcrPresent: Double? = lf?.let { d.massByDay[it]?.cFcrCompany }
-    val cfcrProj: Double? = fcrProj?.let { PhysiologicalEngine.computeCorrectedFcr(m?.cumBwKg ?: (view.weightG / 1000.0), it) }   // the one company formula
+    // v142: the bird weight the projected FCR was made with (the clock's), with the lifted birds, not the morning's
+    val cfcrBwKg: Double = run { val w = pv.weightG / 1000.0; val lb = m?.liftedBirds ?: 0; val lv = pv.live
+        if (lb > 0 && lv + lb > 0) (lv * w + (m?.liftedKg ?: 0.0)) / (lv + lb) else w }
+    val cfcrProj: Double? = fcrProj?.let { PhysiologicalEngine.computeCorrectedFcr(cfcrBwKg, it) }   // the one company formula
     // mortality (the dead and the culls): through the last day entered; the projection adds today's expected deaths
     val mortPresent: Double? = if (d.mortEntered) d.mortTDPct else lm?.cumMortPct
     val lostBefore = d.lostBefore

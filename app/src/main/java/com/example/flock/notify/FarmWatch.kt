@@ -42,7 +42,8 @@ import kotlinx.coroutines.launch
  * comes: after [ATTEND_MAX_MS]). Snooze rings again after its minutes if still true.
  */
 object FarmAlarms {
-    data class Rules(val on: Boolean = true, val offlineMin: Int = 5, val coldBelow: Double = 3.0, val hotAbove: Double = 6.0, val humAbove: Double = 80.0)
+    data class Rules(val on: Boolean = true, val offlineMin: Int = 5, val coldBelow: Double = 3.0, val hotAbove: Double = 6.0, val humAbove: Double = 80.0,
+                     /** v142: each sensor's own alarm, and the minutes a value must last before it rings */ val sensors: List<com.example.flock.domain.Sensors.Sensor> = emptyList(), val waitMin: Int = 0)
     data class Alarm(val key: String, val title: String, val text: String)
 
     val KEYS = listOf("offline", "cold", "hot", "humid")
@@ -53,7 +54,12 @@ object FarmAlarms {
     /** a phone that could not read the sheet for this long says so (a quiet notice, not an alarm) */
     const val CANT_CHECK_S = 5 * 60L
 
-    fun rulesOf(farm: FarmEntity, on: Boolean = true) = Rules(on, farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove)
+    fun rulesOf(farm: FarmEntity, on: Boolean = true) = Rules(on, farm.alarmOfflineMin, farm.alarmColdBelow, farm.alarmHotAbove, farm.alarmHumAbove,
+        com.example.flock.domain.Sensors.alarmed(farm.sensorSetup), com.example.flock.domain.Sensors.waitOf(farm.sensorSetup))
+    /** v142: every alarm that can ring, the sensors' too (to clear one no longer true) */
+    fun keysOf(r: Rules): List<String> = KEYS + (1..com.example.flock.domain.Sensors.MAX).flatMap { listOf("T${it}_cold", "T${it}_hot") } + "H1_hum"
+    /** readings to ask for: enough to cover the wait */
+    fun readingsFor(r: Rules): Int = ATTEND_READINGS + 2 + r.waitMin
 
     private fun f(x: Double) = String.format(java.util.Locale.US, "%.1f", x)
     private fun hm(s: Long) = java.time.Instant.ofEpochSecond(s).atZone(java.time.ZoneId.systemDefault()).let { String.format("%02d:%02d", it.hour, it.minute) }
@@ -149,15 +155,32 @@ object FarmAlarms {
         }
         val n = newest ?: return emptyList()
         val out = mutableListOf<Alarm>()
+        // v142: true in every reading of the last [Rules.waitMin] minutes (and the readings reach that far back), else not yet
+        val from = n.epoch - r.waitMin * 60L
+        val span = recent.filter { it.isReading && it.epoch >= from }
+        val covered = r.waitMin == 0 || recent.any { it.isReading && it.epoch <= from + 90 }
+        fun lasts(c: (SensorReadingEntity) -> Boolean): Boolean = c(n) && covered && span.all(c)
+        val waited = if (r.waitMin > 0) " · ${r.waitMin} min" else ""
         val t = n.avgTemp; val set = n.targetTemp
         val rh = n.humidity?.let { " · " + it.toInt() + " %" } ?: ""
         if (t != null && set != null) {
-            if (t < set - r.coldBelow) out += Alarm("cold", "$farm: house too cold", "${f(t)} °C · set ${f(set)} (${f(t - set)})$rh · ${hm(n.epoch)}")
-            if (t > set + r.hotAbove) out += Alarm("hot", "$farm: house too hot", "${f(t)} °C · set ${f(set)} (+${f(t - set)})$rh · ${hm(n.epoch)}")
+            if (lasts { x -> x.avgTemp != null && x.targetTemp != null && x.avgTemp < x.targetTemp - r.coldBelow }) out += Alarm("cold", "$farm: house too cold", "${f(t)} °C · set ${f(set)} (${f(t - set)})$rh$waited · ${hm(n.epoch)}")
+            if (lasts { x -> x.avgTemp != null && x.targetTemp != null && x.avgTemp > x.targetTemp + r.hotAbove }) out += Alarm("hot", "$farm: house too hot", "${f(t)} °C · set ${f(set)} (+${f(t - set)})$rh$waited · ${hm(n.epoch)}")
         }
         val h = n.humidity
-        if (h != null && r.humAbove < 100.0 && h > r.humAbove)
-            out += Alarm("humid", "$farm: house too humid", "${h.toInt()} % · most ${r.humAbove.toInt()} %" + (t?.let { " · ${f(it)} °C" } ?: "") + " · ${hm(n.epoch)}")
+        if (h != null && r.humAbove < 100.0 && lasts { x -> (x.humidity ?: 0.0) > r.humAbove })
+            out += Alarm("humid", "$farm: house too humid", "${h.toInt()} % · most ${r.humAbove.toInt()} %" + (t?.let { " · ${f(it)} °C" } ?: "") + "$waited · ${hm(n.epoch)}")
+        // v142: each sensor on its own, against the controller's setting, with its own limits or the house's
+        for (s in r.sensors) {
+            if (s.kind == 'T') {
+                fun v(x: SensorReadingEntity) = com.example.flock.domain.Probes.values(x.temps)[s.n]
+                val now = v(n) ?: continue; val st = set ?: continue
+                val cold = s.cold ?: r.coldBelow; val hot = s.hot ?: r.hotAbove
+                if (lasts { x -> val a = v(x); val b = x.targetTemp; a != null && b != null && a < b - cold }) out += Alarm("${s.name}_cold", "$farm: ${s.name} too cold", "${f(now)} °C · set ${f(st)} (${f(now - st)})$waited · ${hm(n.epoch)}")
+                if (lasts { x -> val a = v(x); val b = x.targetTemp; a != null && b != null && a > b + hot }) out += Alarm("${s.name}_hot", "$farm: ${s.name} too hot", "${f(now)} °C · set ${f(st)} (+${f(now - st)})$waited · ${hm(n.epoch)}")
+            } else if (s.hum != null && h != null && lasts { x -> (x.humidity ?: 0.0) > s.hum })
+                out += Alarm("H1_hum", "$farm: H1 too humid", "${h.toInt()} % · most ${s.hum.toInt()} %$waited · ${hm(n.epoch)}")
+        }
         return out
     }
 
@@ -440,7 +463,7 @@ class FarmWatchService : Service() {
                 if (refreshRules) runCatching { sync.pullAlarmRules(sid) }
                 val rules = db.farmDao().getFarm(sid)?.let { FarmAlarms.rulesOf(it) } ?: FarmAlarms.Rules()
                 val latest = db.sensorDao().latestOnce(sid)
-                val recent = db.sensorDao().recentReadings(sid, FarmAlarms.ATTEND_READINGS + 2)
+                val recent = db.sensorDao().recentReadings(sid, FarmAlarms.readingsFor(rules))
                 recent.firstOrNull()?.let { r ->
                     notes += farm.farmName + "  " + FarmAlarms.watchLine(r)
                     FarmAlarms.equipLine(r).takeIf { it.isNotBlank() }?.let { notes += "    $it" }
@@ -477,7 +500,7 @@ class FarmWatchService : Service() {
                     // "Pans empty?" at the hour the last feeding should run out, also for one loaded on another phone
                     live?.let { FeedCheckNotify.follow(this, it.d, it.zone) }
                 }
-                for (key in FarmAlarms.KEYS) {
+                for (key in FarmAlarms.keysOf(rules)) {
                     val id = FarmAlarmNotify.idOf(sid, key)
                     val a = active[key]
                     val since = FarmAlarms.attendedAt(this, id)?.let { at -> recent.count { it.epoch * 1000 > at } } ?: 0

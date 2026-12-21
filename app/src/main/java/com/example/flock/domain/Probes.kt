@@ -60,7 +60,9 @@ object Probes {
  * "T1,1,65,1.20;H1,1,150,1.00"; the v86 form "1,1,65,1.20" reads as temperature.
  */
 object Sensors {
-    data class Sensor(val kind: Char, val n: Int, val on: Boolean, val lengthFt: Double, val heightM: Double) {
+    /** v142: [alarm] rings for this sensor; [cold] / [hot] °C off the controller's setting, [hum] % (null: as the house's) */
+    data class Sensor(val kind: Char, val n: Int, val on: Boolean, val lengthFt: Double, val heightM: Double,
+                      val alarm: Boolean = true, val cold: Double? = null, val hot: Double? = null, val hum: Double? = null) {
         val name: String get() = "$kind$n"
     }
     const val MAX = 8
@@ -70,12 +72,21 @@ object Sensors {
         val head = f.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         val kind = head.firstOrNull()?.uppercaseChar()?.takeIf { it == 'T' || it == 'H' } ?: 'T'
         val n = (if (head.first().isLetter()) head.drop(1) else head).toIntOrNull()?.takeIf { it in 1..MAX } ?: return@mapNotNull null
-        Sensor(kind, n, f.getOrNull(1) != "0", f.getOrNull(2)?.toDoubleOrNull() ?: 0.0, f.getOrNull(3)?.toDoubleOrNull() ?: Probes.DEFAULT_HEIGHT_M)
+        Sensor(kind, n, f.getOrNull(1) != "0", f.getOrNull(2)?.toDoubleOrNull() ?: 0.0, f.getOrNull(3)?.toDoubleOrNull() ?: Probes.DEFAULT_HEIGHT_M,
+            f.getOrNull(4) != "0", f.getOrNull(5)?.toDoubleOrNull(), f.getOrNull(6)?.toDoubleOrNull(), f.getOrNull(7)?.toDoubleOrNull())
     }.distinctBy { it.name }.sortedWith(compareBy({ if (it.kind == 'T') 0 else 1 }, { it.n }))
 
-    fun encode(ss: List<Sensor>): String = ss.joinToString(";") {
-        "${it.name},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.3f", it.heightM)}"
-    }
+    private fun o(x: Double?) = x?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: ""
+    /** [waitMin]: v142, how long an alarm's value must last before it rings (kept in the same text, "wait,10") */
+    fun encode(ss: List<Sensor>, waitMin: Int = 0): String = (ss.map {
+        "${it.name},${if (it.on) 1 else 0},${String.format(java.util.Locale.US, "%.1f", it.lengthFt)},${String.format(java.util.Locale.US, "%.3f", it.heightM)}" +
+            (if (!it.alarm || it.cold != null || it.hot != null || it.hum != null) ",${if (it.alarm) 1 else 0},${o(it.cold)},${o(it.hot)},${o(it.hum)}" else "")
+    } + listOfNotNull(if (waitMin > 0) "wait,$waitMin" else null)).joinToString(";")
+    /** v142: the minutes an alarm waits (0: rings at the first reading) */
+    fun waitOf(s: String): Int = s.split(";").firstOrNull { it.trim().startsWith("wait,") }?.substringAfter(",")?.trim()?.toIntOrNull()?.coerceIn(0, WAIT_MAX) ?: 0
+    const val WAIT_MAX = 60
+    /** the temperature sensors that ring, and H1 when it has its own limit (else the house's humidity alarm is it) */
+    fun alarmed(s: String): List<Sensor> = parse(s).filter { it.on && it.alarm && (it.kind == 'T' || it.hum != null) }
 
     /**
      * [count] sensors of [kind]: more adds the lowest numbers not listed (spread along the house at the default height);

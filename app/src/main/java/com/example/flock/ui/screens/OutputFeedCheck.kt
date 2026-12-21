@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,12 +139,20 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
         fed < feeds.size && canLoad(fed) -> Edit(fed, false)
         else -> null
     }
+    // v142: under each feeding: how long it lasted (or will) and the wait to the next one
+    fun footOf(k: Int): String? {
+        val from = if (k < fed) d.poured[k].first else feeds.getOrNull(k) ?: return null
+        val out = (if (k < fed) hourOf(emptyOf(k))?.let { e -> from - from % 24 + e + (if (e < from % 24) 24 else 0) } else null) ?: (if (k == fed - 1) d.pansOutH else null) ?: outs.getOrNull(k) ?: return null
+        val took = out - from; if (took <= 0) return null
+        val past = k < fed && emptyOf(k).let { it.isNotBlank() && it != "none" }
+        val wait = gaps.getOrNull(k + 1)
+        return listOfNotNull((if (past) "lasted " else "lasts ") + hm(took), wait?.takeIf { it >= 1.0 / 60 }?.let { "wait " + hm(it) }).joinToString(" · ")
+    }
     var picked by remember(d.day, d.e.feedLoadedAt, d.e.feedings, d.e.pansEmptyAt, night?.third) { mutableStateOf<Edit?>(null) }
     val at = picked ?: next
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("feed_times")) {
-        FeedRow("", { HeadText("loaded") }, { HeadText("bags") }, { HeadText("empty") })
         if (nightShown) FeedRow("yesterday", { CellText(hhmm(night!!.first), past) }, { CellText(night!!.second?.let { Fmt.n(it, 1) } ?: "—", past) },
-            { EmptyCell(night!!.third, false, null, "feed_night_empty", at?.night == true) { picked = Edit(0, true, night = true) } }, Modifier.testTag("feed_night"))
+            { EmptyCell(night!!.third, false, null, "feed_night_empty", at?.night == true) { picked = Edit(0, true, night = true) } }, Modifier.testTag("feed_night"), done = true)
         for (k in 0 until max(feeds.size, fed)) {
             val done = k < fed
             val mine = at != null && !at.night && at.k == k
@@ -159,7 +168,8 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
                     sub = if (done || o.manual || b == null) null else pans?.let { panDots(it) } ?: "too few", subColor = if (pans == null) Red else pr, subTag = "feed_pans_$k") },
                 { if (done) EmptyCell(emptyOf(k), k == 0 && wrong, if (k == fed - 1) d.pansOutH ?: outs.getOrNull(k) else outs.getOrNull(k), if (k == 0) "feedcheck_empty" else "feed_empty_$k", mine && at!!.empty,
                     if (canEmpty(k)) { { picked = Edit(k, true) } } else null)
-                  else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) })
+                  else EmptyCell("", false, outs.getOrNull(k), "feed_out_$k", false, null) },
+                done = done, foot = footOf(k), footColor = if ((gaps.getOrNull(k + 1) ?: 0.0) > limit) Red else Color.White.copy(alpha = 0.6f))
             // only what is wrong is said: the bar under the table shows every hour the pans stand empty
             val g = gaps.getOrElse(k) { 0.0 }
             if (g > limit) GapText("⚠ pans empty " + Fmt.n(g, 1) + " h before it", "feed_gap_$k")
@@ -243,14 +253,38 @@ fun FeedingRows(d: OutputData, o: OutputData.FeedOption, nowH: Double?, onCheck:
 private fun GapText(t: String, tag: String) =
     Text(t, style = MaterialTheme.typography.labelLarge, color = Red, maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp).testTag(tag))
 
-/** one line of the feedings' table: its name, then loaded, bags and empty in their columns */
+/**
+ * v142: one feeding on the day's line (asked 21 Dec: simpler than the table): a dot on the rail, its hour, name and bags, then under it when
+ * its pans run empty, how long it lasted and the wait to the next one. The rail is solid once loaded, dashed for what is to come.
+ */
 @Composable
-private fun FeedRow(name: String, loaded: @Composable () -> Unit, bags: @Composable () -> Unit, empty: @Composable () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f), maxLines = 1, softWrap = false, modifier = Modifier.width(74.dp))
-        Box(Modifier.weight(1f)) { loaded() }
-        Box(Modifier.weight(0.8f)) { bags() }
-        Box(Modifier.weight(1.2f)) { empty() }
+private fun FeedRow(name: String, loaded: @Composable () -> Unit, bags: @Composable () -> Unit, empty: @Composable () -> Unit, modifier: Modifier = Modifier,
+                    done: Boolean = false, foot: String? = null, footColor: Color = Color.White.copy(alpha = 0.6f)) {
+    val rail = kindColor(ValueKind.PREDICTED)
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 2.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.width(22.dp).fillMaxHeight()) {
+            val x = size.width / 2; val y = 22.dp.toPx(); val r = 6.dp.toPx(); val w = 2.5.dp.toPx()
+            if (done) drawLine(rail, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, size.height), w)
+            else drawLine(Color.White.copy(alpha = 0.35f), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, size.height), w,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+            if (done) drawCircle(rail, r, androidx.compose.ui.geometry.Offset(x, y))
+            else { drawCircle(Color.Black, r, androidx.compose.ui.geometry.Offset(x, y)); drawCircle(rail, r, androidx.compose.ui.geometry.Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
+        }
+        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(82.dp)) { loaded() }
+                Text(if (name.toIntOrNull() != null) "Feeding $name" else name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = Color.White,
+                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                Box(Modifier.width(70.dp)) { bags() }
+                Text("bags", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("empty", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.width(52.dp).padding(start = 4.dp))
+                Box(Modifier.width(96.dp)) { empty() }
+                if (foot != null) Text(foot, style = MaterialTheme.typography.labelMedium, color = footColor, maxLines = 1, softWrap = false,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp))
+            }
+        }
     }
 }
 

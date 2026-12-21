@@ -7,6 +7,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 ## Open / to watch
 | # | Issue | Notes |
 |---|---|---|
+| O203 | Night first on cool days: 2 feedings only | v142, not tried on the farm. With 3 or more the gaps are shared by length, as before (night first left the middle feeding 0.13 bags a line). The day gap is held at the age's limit (4 h on day 21). With the night first, the day pour is the small one: with 2 feedings its pans can be fewer than with 3 (day 12: 12 against 24 pans in the house). |
 | O202 | The home screen widget was not seen on a real phone | v141: drawn and checked in tests through Android's own widget views. Some home screens may show the moving part still, or give it less height than 2 rows need (then make it 3 rows). With the farm alarms off on a phone it is only read every half hour. |
 | O199 | The cause of "no data until I unlock the phone" was not seen on the phone itself | v140 reads everything in the background and restarts the watch; a phone maker's own battery saver can still stop it. "Sheet not read" in the alarm settings shows when. |
 | O200 | Limits that are judgements: 1.5 °C / 4 °C off usual, a feeding 20 % and 1 h longer, notices every 2 h, the cool notice's 1 °C and 15 min | Set from one flock's days 8–19. Cold's effect on feed has no number: trials disagree. |
@@ -207,6 +208,7 @@ is not made twice. Newest first. Open items at the top. Update together with
 |---|---|---|---|
 | v140 | The app showed no new data until the phone was unlocked | `FarmWatchService` read only the sensor rows; day rows only with the screen on, 3 min after it | `refreshFromCloud` every 10 min in the watch, a restart timer, `lastLoadedAt` shared; O197 closed by it |
 | v140 | No "time to load" with one feeding planned and 11 of 31 bags poured (found in test) | `allLoaded` counts feedings, not bags | `FarmNotices.load`: bags left of the day count as the next feeding |
+| v142 | Refresh on the widget seemed to do nothing; projected cFCR off by up to ~0.01 | Refresh only on the no-readings cover, no sign it ran; cFCR used the morning weight with the clock's FCR | top line with Updated time and ⚠; cFCR with the clock's weight (`V142Test`) |
 | v141 | Widget (before release): thin stripes over the house, words hard to read over the blur | half-clear strips overlapped; the blur at full brightness | strips meet without smoothing; blur at 60 % with the corner words left out |
 | v139 | The ★ option and the pans on the 2 ×/3 ×/4 × options were for an even split (O198; day 16: 336 pans, the small feeding fills 224) | Since v129: `recommendedOption`, `chosen` and the alerts were worked out while `OutputData` was set up, before `autoShares`, and `feedOptions` kept that | They are lazy; `autoBusy` is per thread, so two threads can't bring the even split back (`V139Test`) |
 | v139 | First feeding planned at 00:00 (day 13) when the evening loading of the day before was not entered | v138 dropped the 04:00 floor; the day's only Empty (15:50) was read as the night's | `eveningMissing`: not before 04:00 |

@@ -8,6 +8,26 @@ anything. A DB bump clears the phone's local cache and re-pulls everything from 
 
 ---
 
+## v142 — 2026-12-21 · Refresh that shows it worked, the night first on cool days, cFCR checked · no DB change
+Asked for by the farm the same day.
+- **Widget top line:** farm and day on the left; on the right "⟳ Updated 04:12" (when this phone last read the sheet), a Refresh tap at any time,
+  "Reading…" while it reads. "⚠" in sand when what is shown is old (house out of focus as before) or the sheet could not be read ("⚠ Not read · 04:12").
+  Before, Refresh was only there with no readings and nothing showed that a refresh had happened. "No internet" now asks the phone's network (before: the sign-in).
+- **Vent level** of the controller on the fan line: "Level 3  4 of 8 fans · …". Day and reading hour left the house picture (now on the top line).
+- **Opening a farm or a flock reads the sheet every time** (before: not within 20 s of the last load), its newest sensor rows first.
+- **Split, the night first also with no warm hours** (day 21: 16.5 | 15.5 → 14.0 | 18.0 of 32): the evening pour lasts as long as the bags allow;
+  the stretch before it takes the gap, up to the day's limit, the night giving up to 2 h only past it. A fuller evening pour is never too much: what the lines
+  do not take is poured a little later.
+- **Alarms for each sensor, with a wait** (sample approved 21 Dec): every T sensor rings on its own when it is colder or hotter than the controller's setting by the house's
+  margins or its own (tap the sensor: two sliders, "Like house" to go back); H1 with its own limit. A switch per sensor. "Wait": a value must last that many minutes
+  (every reading in between) before it rings, for the house's alarms too; 0 = at once. Kept with the sensor setup, saved for all phones.
+- **Alarm settings folded** to one line ("Alarms on · 3 sensors · wait 10 min ▾"); open: house as tiles (Colder, Hotter, Humid, No reading, Wait), one slider under the one tapped.
+- **Feedings as one line down the day:** each feeding a dot on a rail (solid once loaded, dashed to come), its hour, bags, then its empty time with "lasted / lasts" and
+  "wait" to the next one (rose past the limit). The column headings are gone; the cells, taps and entry under it are as before.
+- **Widget numbers coloured as in the app:** weight, dead %, FCR, cFCR against the company's for the same day: green better, rose worse, ↑ ↓ the way they are off, – on it.
+- **FCR / cFCR checked** on the farm's days 1–19 against a hand sum (cumulative feed ÷ live kg; + (2 − kg) × 0.25): equal to 4 places. One fix: the projected
+  cFCR used the morning's weight with the clock's FCR; now the weight that FCR was made with (and the lifted birds).
+
 ## v141 — 2026-12-20 · The farm on the home screen (widget) · no DB change
 Design approved by the farm the same day. Phone's home screen → hold → Widgets → FlockIt → Farm (4 × 2, can be made bigger).
 - **Shown:** the house from a corner as on the Air card, coloured by its sensors, with the wind and the running fans moving; T and H sensors that

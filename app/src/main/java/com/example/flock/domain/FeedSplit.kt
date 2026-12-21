@@ -114,7 +114,9 @@ object FeedSplit {
         val n = times.size; if (n == 0) return emptyList(); if (left <= 0) return List(n) { 0.0 }
         val to = List(n) { if (it < n - 1) times[it + 1] else end }
         val need = List(n) { eaten(times[it], to[it], rate) }
-        val k = if (warm == null || n < 2) -1 else (0 until n).indexOfFirst { warm.to - 0.25 > times[it] && warm.to - 0.25 <= to[it] }
+        // v142 (asked 21 Dec): with no warm hours the night still comes first, the stretch before it takes the gap (a fuller evening pour
+        // only lasts longer; what does not fit the lines is poured a little later)
+        val k = if (n < 2) -1 else if (warm == null) (if (maxGap >= 1 && n == 2) 0 else -1) else (0 until n).indexOfFirst { warm.to - 0.25 > times[it] && warm.to - 0.25 <= to[it] }
         if (k >= 0 && need.sum() > left + 1e-9) {
             val b = MutableList(n) { 0.0 }; var rem = left
             val keep = min(least, left / n)
@@ -130,6 +132,12 @@ object FeedSplit {
                     val x = min(eaten(max(times[last], nightOut - room), nightOut, rate), eaten(out, out + over, rate)).coerceAtMost(b[last])
                     b[last] -= x; b[k] += x
                 }
+            }
+            // v142: no warm hours: the day's gap never past its limit; what is still short comes off the night
+            if (warm == null && maxGap > 0) {
+                val most = eaten(times[k], max(times[k], to[k] - maxGap), rate)
+                if (b[k] < most - 1e-9) { var lack = most - b[k]
+                    for (i in (0 until n).reversed()) if (i != k && lack > 1e-9) { val take = min(lack, max(0.0, b[i] - least)); b[i] -= take; b[k] += take; lack -= take } }
             }
             if (b[k] < least - 1e-9 && least * n <= left) {
                 // the warm one must still reach the sensor pans: the others give it what it lacks, the earliest first

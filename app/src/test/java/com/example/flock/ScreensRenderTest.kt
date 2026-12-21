@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onAllNodesWithText
@@ -779,15 +780,24 @@ class ScreensRenderTest {
         assertTrue(rule.onAllNodesWithTag("ctl_sensors", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("T1", substring = true).fetchSemanticsNodes().isEmpty())
         // v72: the alarm settings are the farm's — changed here, saved for every phone only with "Save for all phones"
+        // v142: folded until opened; a tile opens its slider
+        rule.onNodeWithTag("alarm_cold_tile", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("alarm_open", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithTag("alarm_save", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithTag("alarm_cold_plus", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        rule.mainClock.autoAdvance = true
+        fun slide(tag: String, v: Float) { rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(v) }; rule.waitForIdle() }
+        rule.onNodeWithTag("alarm_cold_tile", useUnmergedTree = true).performClick(); rule.waitForIdle()
+        slide("alarm_cold_set_slider", 3.5f)
         assertEquals(null, savedFarm)
-        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.waitForIdle()
         assertEquals(3.5, savedFarm!!.alarmColdBelow, 0.0); assertEquals(5, savedFarm!!.alarmOfflineMin)
-        // v73: the humidity alarm, in 5 % steps
-        rule.onNodeWithTag("alarm_hum_minus", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
-        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.mainClock.advanceTimeBy(300)
-        assertEquals(75.0, savedFarm!!.alarmHumAbove, 0.0)
+        // v73: the humidity alarm, in 5 % steps; v142: the wait, saved with the sensors
+        rule.onNodeWithTag("alarm_hum_tile", useUnmergedTree = true).performClick(); rule.waitForIdle()
+        slide("alarm_hum_set_slider", 75f)
+        rule.onNodeWithTag("alarm_wait_tile", useUnmergedTree = true).performClick(); rule.waitForIdle()
+        slide("alarm_wait_set_slider", 10f)
+        rule.onNodeWithTag("alarm_save", useUnmergedTree = true).performClick(); rule.waitForIdle()
+        assertEquals(75.0, savedFarm!!.alarmHumAbove, 0.0); assertEquals(10, com.example.flock.domain.Sensors.waitOf(savedFarm!!.sensorSetup))
         rule.onRoot().captureRoboImage("src/test/screenshots/screen_controller.png")
     }
     @Config(qualifiers = "w360dp-h3200dp-xhdpi") @Test fun aClosedBatchTakesNoEntry() {
